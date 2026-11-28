@@ -20,27 +20,29 @@ type Body interface{ kind() EntryKind }
 type EntryKind string
 
 const (
-	KindTurnQueued     EntryKind = "turnQueued"
-	KindTurnEnded      EntryKind = "turnEnded"
-	KindUserMessage    EntryKind = "userMessage"
-	KindAgentMessage   EntryKind = "agentMessage"
-	KindReasoning      EntryKind = "reasoning"
-	KindModelResponded EntryKind = "modelResponded"
-	KindModelFailed    EntryKind = "modelFailed"
-	KindToolCall       EntryKind = "toolCall"
-	KindApprovalAsked  EntryKind = "approvalAsked"
-	KindDecided        EntryKind = "decided"
-	KindToolStarted    EntryKind = "toolStarted"
-	KindInputAsked     EntryKind = "inputAsked"
-	KindAnswered       EntryKind = "answered"
-	KindToolResult     EntryKind = "toolResult"
-	KindChildLaunched  EntryKind = "childLaunched"
-	KindChildReported  EntryKind = "childReported"
-	KindTaskLaunched   EntryKind = "taskLaunched"
-	KindTaskReported   EntryKind = "taskReported"
-	KindCompacted      EntryKind = "compacted"
-	KindRecalled       EntryKind = "recalled"
-	KindNotice         EntryKind = "notice"
+	KindTurnQueued      EntryKind = "turnQueued"
+	KindTurnEnded       EntryKind = "turnEnded"
+	KindUserMessage     EntryKind = "userMessage"
+	KindAgentMessage    EntryKind = "agentMessage"
+	KindReasoning       EntryKind = "reasoning"
+	KindModelResponded  EntryKind = "modelResponded"
+	KindModelFailed     EntryKind = "modelFailed"
+	KindToolCall        EntryKind = "toolCall"
+	KindApprovalAsked   EntryKind = "approvalAsked"
+	KindDecided         EntryKind = "decided"
+	KindToolStarted     EntryKind = "toolStarted"
+	KindInputAsked      EntryKind = "inputAsked"
+	KindAnswered        EntryKind = "answered"
+	KindClientAsked     EntryKind = "clientAsked"
+	KindClientDescribed EntryKind = "clientDescribed"
+	KindToolResult      EntryKind = "toolResult"
+	KindChildLaunched   EntryKind = "childLaunched"
+	KindChildReported   EntryKind = "childReported"
+	KindTaskLaunched    EntryKind = "taskLaunched"
+	KindTaskReported    EntryKind = "taskReported"
+	KindCompacted       EntryKind = "compacted"
+	KindRecalled        EntryKind = "recalled"
+	KindNotice          EntryKind = "notice"
 )
 
 func KindOf(b Body) EntryKind { return b.kind() }
@@ -49,6 +51,9 @@ type TurnQueued struct {
 	Model   llm.Model
 	Role    string
 	CronJob string
+	// Device is the user's device the turn was sent from, whose tools its
+	// calls go to first; empty when none sent it, as a scheduled task.
+	Device string
 }
 
 type TurnEnded struct {
@@ -133,6 +138,46 @@ type InputAsked struct {
 	Request json.RawMessage
 }
 
+// ClientStage is what a call that runs on one of the user's devices waits
+// for: the device to say what the call would touch (describe), or to run it
+// (call).
+type ClientStage string
+
+const (
+	ClientDescribe ClientStage = "describe"
+	ClientCall     ClientStage = "call"
+)
+
+var ClientStages = []ClientStage{ClientDescribe, ClientCall}
+
+// ClientAsked hands a call to one of the user's devices, which picks it up
+// from the conversation and answers by the deadline; the turn waits, holding
+// no slot.
+type ClientAsked struct {
+	Stage ClientStage
+	// Device is the id of the device that is to answer, and DeviceName what
+	// it calls itself; every other device leaves the call alone.
+	Device     string
+	DeviceName string
+	// Moved is the name of the device the thread's earlier calls of the
+	// same provider ran on, when this one goes to another.
+	Moved string
+	// Match is what the call was judged by, from the description: the device
+	// runs it only while what it acts on still matches.
+	Match string
+	// Files are the paths in the environment the call names, which the
+	// device may read.
+	Files    []string
+	Deadline time.Time
+}
+
+// ClientDescribed is a device's description of a call it was asked to
+// describe: what the permission rules judge it by.
+type ClientDescribed struct {
+	Text  string
+	Match string
+}
+
 type Answered struct {
 	Output  json.RawMessage
 	Skipped bool
@@ -184,27 +229,29 @@ type Notice struct {
 	Text string
 }
 
-func (TurnQueued) kind() EntryKind     { return KindTurnQueued }
-func (TurnEnded) kind() EntryKind      { return KindTurnEnded }
-func (UserMessage) kind() EntryKind    { return KindUserMessage }
-func (AgentMessage) kind() EntryKind   { return KindAgentMessage }
-func (Reasoning) kind() EntryKind      { return KindReasoning }
-func (ModelResponded) kind() EntryKind { return KindModelResponded }
-func (ModelFailed) kind() EntryKind    { return KindModelFailed }
-func (ToolCall) kind() EntryKind       { return KindToolCall }
-func (ApprovalAsked) kind() EntryKind  { return KindApprovalAsked }
-func (Decided) kind() EntryKind        { return KindDecided }
-func (ToolStarted) kind() EntryKind    { return KindToolStarted }
-func (InputAsked) kind() EntryKind     { return KindInputAsked }
-func (Answered) kind() EntryKind       { return KindAnswered }
-func (ToolResult) kind() EntryKind     { return KindToolResult }
-func (ChildLaunched) kind() EntryKind  { return KindChildLaunched }
-func (ChildReported) kind() EntryKind  { return KindChildReported }
-func (TaskLaunched) kind() EntryKind   { return KindTaskLaunched }
-func (TaskReported) kind() EntryKind   { return KindTaskReported }
-func (Compacted) kind() EntryKind      { return KindCompacted }
-func (Recalled) kind() EntryKind       { return KindRecalled }
-func (Notice) kind() EntryKind         { return KindNotice }
+func (TurnQueued) kind() EntryKind      { return KindTurnQueued }
+func (TurnEnded) kind() EntryKind       { return KindTurnEnded }
+func (UserMessage) kind() EntryKind     { return KindUserMessage }
+func (AgentMessage) kind() EntryKind    { return KindAgentMessage }
+func (Reasoning) kind() EntryKind       { return KindReasoning }
+func (ModelResponded) kind() EntryKind  { return KindModelResponded }
+func (ModelFailed) kind() EntryKind     { return KindModelFailed }
+func (ToolCall) kind() EntryKind        { return KindToolCall }
+func (ApprovalAsked) kind() EntryKind   { return KindApprovalAsked }
+func (Decided) kind() EntryKind         { return KindDecided }
+func (ToolStarted) kind() EntryKind     { return KindToolStarted }
+func (InputAsked) kind() EntryKind      { return KindInputAsked }
+func (Answered) kind() EntryKind        { return KindAnswered }
+func (ClientAsked) kind() EntryKind     { return KindClientAsked }
+func (ClientDescribed) kind() EntryKind { return KindClientDescribed }
+func (ToolResult) kind() EntryKind      { return KindToolResult }
+func (ChildLaunched) kind() EntryKind   { return KindChildLaunched }
+func (ChildReported) kind() EntryKind   { return KindChildReported }
+func (TaskLaunched) kind() EntryKind    { return KindTaskLaunched }
+func (TaskReported) kind() EntryKind    { return KindTaskReported }
+func (Compacted) kind() EntryKind       { return KindCompacted }
+func (Recalled) kind() EntryKind        { return KindRecalled }
+func (Notice) kind() EntryKind          { return KindNotice }
 
 type Decision string
 

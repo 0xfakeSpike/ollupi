@@ -26,9 +26,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
 	"github.com/0xfakeSpike/ollupi/server"
+	"github.com/0xfakeSpike/ollupi/skill"
 )
 
 const (
@@ -69,6 +71,8 @@ func serve(args []string) int {
 		cloudflareURL  = fs.String("cloudflare-sandbox", "", "URL of a Cloudflare sandbox bridge this server offers (its token comes from SANDBOX_API_KEY; SANDBOX_API_URL also works)")
 		cloudflareRoot = fs.String("cloudflare-root", "/workspace", "the folder of a Cloudflare sandbox an environment is rooted at")
 		firstSandbox   = fs.String("default-sandbox", "", "the provider a new profile's first environment is of: local (default), or cloudflare when it is offered")
+		scratch        = fs.String("scratch", "", "a folder of the home the first profile's first environment uses, instead of users/<profile>/<environment>")
+		starterSkills  = fs.String("starter-skills", "", "a folder of skill folders (SKILL.md and the files beside it) every new profile's main agent starts with")
 	)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -120,7 +124,25 @@ func serve(args []string) int {
 		sandboxes["cloudflare"] = p
 	}
 
-	h, err := newServer(ctx, homeDir, secret, operator, splitList(*origins), splitList(*hosts), sandboxes, *firstSandbox)
+	if *scratch != "" && (filepath.Base(*scratch) != *scratch || *scratch == "." || *scratch == "..") {
+		slog.Error("serve: --scratch names one folder of the home", "scratch", *scratch)
+		return 2
+	}
+	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), sandboxes: sandboxes, firstSandbox: *firstSandbox, scratch: *scratch}
+	if *starterSkills != "" {
+		dir, err := filepath.Abs(*starterSkills)
+		if err != nil {
+			slog.Error("serve: the starter skills", "error", err)
+			return 2
+		}
+		opts.starter = skill.Starter(dir, mainRoles)
+		// A folder that cannot be read is said now, not when a profile is made.
+		if _, err := opts.starter(); err != nil {
+			slog.Error("serve: the starter skills", "error", err)
+			return 2
+		}
+	}
+	h, err := newServer(ctx, homeDir, secret, operator, opts)
 	if err != nil {
 		slog.Error("serve: the server was not built", "error", err)
 		return 1
@@ -160,18 +182,34 @@ func serve(args []string) int {
 	return 0
 }
 
+// options are what the flags make of a server beyond its home and tokens.
+type options struct {
+	origins, hosts []string
+	sandboxes      map[string]sandbox.Provider
+	firstSandbox   string
+	scratch        string
+	starter        func() ([]skill.Package, error)
+}
+
+// mainRoles are the main agent's: ollupi runs it as one or the other by the
+// size of the model, so a conversation that moves to a model of another
+// size keeps the starter skills.
+var mainRoles = []string{string(agent.FullMain), string(agent.CompactMain)}
+
 // newServer builds the standalone deployment: the engine's shared server
 // starting with the admin's profile.
-func newServer(ctx context.Context, home, secret, operator string, origins, hosts []string, sandboxes map[string]sandbox.Provider, firstSandbox string) (*server.Server, error) {
+func newServer(ctx context.Context, home, secret, operator string, o options) (*server.Server, error) {
 	return server.New(ctx, server.Config{
 		Home:           home,
 		Token:          secret,
 		OperatorToken:  operator,
-		AllowedOrigins: origins,
-		AllowedHosts:   hosts,
-		Sandboxes:      sandboxes,
-		Sandbox:        firstSandbox,
+		AllowedOrigins: o.origins,
+		AllowedHosts:   o.hosts,
+		Sandboxes:      o.sandboxes,
+		Sandbox:        o.firstSandbox,
 		First:          server.Profile{ID: AdminProfile, Name: AdminName},
+		StarterSkills:  o.starter,
+		Scratch:        o.scratch,
 	})
 }
 

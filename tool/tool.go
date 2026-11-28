@@ -35,6 +35,11 @@ type Spec struct {
 	Content     bool
 	Serial      bool
 	Background  Background
+	// Client is a tool one of the user's devices runs; Content then means the
+	// device describes a call before it is judged. Files are the arguments
+	// that name files in the caller's environment.
+	Client bool
+	Files  []string
 }
 
 type Background string

@@ -309,6 +309,16 @@ func (r reader) Waiting(owner string) ([]string, error) {
 	return ids, err
 }
 
+func (r reader) WaitingOnClient(owner string) ([]string, error) {
+	q := r.g.Table("threads").Where("own_status = ?", string(conversation.ThreadWaitingOnClient))
+	if owner != "" {
+		q = q.Where("user_id = ?", owner)
+	}
+	var ids []string
+	err := q.Pluck("id", &ids).Error
+	return ids, err
+}
+
 const (
 	listed  = "(parent_id IS NULL)"
 	listedT = "(t.parent_id IS NULL)"
@@ -778,7 +788,7 @@ func (t *tx) DeleteUser(id string) ([]string, error) {
 		return nil, err
 	}
 	if busy > 0 {
-		return nil, fmt.Errorf("store: user %s has a turn in progress or queued", id)
+		return nil, fmt.Errorf("user %s: %w", id, store.ErrBusy)
 	}
 	var threads []string
 	if err := t.g.Raw("SELECT id FROM threads WHERE user_id = ?", id).Scan(&threads).Error; err != nil {

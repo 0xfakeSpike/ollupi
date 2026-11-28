@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -29,12 +31,20 @@ const (
 	closeTimeout       = 5 * time.Second
 )
 
+// Devices are the tools the user's connected devices run, which join the
+// user's own from the next run on.
+type Devices interface {
+	Version(user string) uint64
+	Providers(user string) []kit.Provider
+}
+
 type Users struct {
 	ctx      context.Context
 	client   *mcp.Client
 	st       store.Store
 	boxes    sandbox.Boxes
 	builtins []kit.Provider
+	devices  Devices
 	sub      *store.Subscription
 
 	mu    sync.Mutex
@@ -44,7 +54,12 @@ type Users struct {
 type connected struct {
 	mu    sync.Mutex
 	links []link
-	set   tool.Set
+	// own are the builtins and the MCP servers that connected; set is them
+	// with the devices' tools as they were at version.
+	own         []kit.Provider
+	unavailable []string
+	set         tool.Set
+	version     uint64
 }
 
 type link struct {
@@ -55,9 +70,9 @@ type link struct {
 
 // NewUsers runs each user's MCP servers in the user's first environment:
 // the servers are the user's, not one conversation's.
-func NewUsers(ctx context.Context, client Client, st store.Store, boxes sandbox.Boxes, builtins ...kit.Provider) *Users {
+func NewUsers(ctx context.Context, client Client, st store.Store, boxes sandbox.Boxes, devices Devices, builtins ...kit.Provider) *Users {
 	u := &Users{ctx: ctx, client: mcp.NewClient(&mcp.Implementation{Name: client.Name, Version: client.Version}, nil),
-		st: st, boxes: boxes, builtins: builtins, users: map[string]*connected{}}
+		st: st, boxes: boxes, builtins: builtins, devices: devices, users: map[string]*connected{}}
 	u.sub = st.Feed().SubscribeAll(u.hear)
 	return u
 }
@@ -86,11 +101,14 @@ func (u *Users) of(name string) (*connected, error) {
 	u.mu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.set != nil && !c.gone() {
-		return c, nil
+	if c.own == nil || c.gone() {
+		c.closeLocked()
+		if err := u.connect(c, name); err != nil {
+			return nil, err
+		}
 	}
-	c.closeLocked()
-	if err := u.connect(c, name); err != nil {
+	if err := u.withDevices(c, name); err != nil {
+		c.closeLocked()
 		return nil, err
 	}
 	return c, nil
@@ -101,7 +119,53 @@ func (u *Users) Tools(ctx context.Context, name string) (tool.Set, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.set, nil
+}
+
+// withDevices makes the user's set their own tools and their devices' as
+// the devices are now. A device provider that would clash with one of the
+// user's own, as an MCP server of the same name, is left out: the user's
+// own tools stay whole.
+func (u *Users) withDevices(c *connected, name string) error {
+	if u.devices == nil {
+		if c.set == nil {
+			set, err := kit.New(u.ctx, c.unavailable, c.own...)
+			c.set = set
+			return err
+		}
+		return nil
+	}
+	version := u.devices.Version(name)
+	if c.set != nil && c.version == version {
+		return nil
+	}
+	own, err := kit.New(u.ctx, c.unavailable, c.own...)
+	if err != nil {
+		return err
+	}
+	taken := map[string]bool{}
+	for _, s := range own.Specs() {
+		taken[s.Provider], taken[s.Name] = true, true
+	}
+	providers := slices.Clone(c.own)
+	for _, p := range u.devices.Providers(name) {
+		id, _ := p.Name()
+		specs, err := p.Tools(u.ctx)
+		clash := err != nil || taken[id] || slices.ContainsFunc(specs, func(s kit.Spec) bool { return taken[s.Name] })
+		if clash {
+			slog.Warn("mcp: a device's tools are left out: they clash with the user's own", "user", name, "provider", id)
+			continue
+		}
+		providers = append(providers, p)
+	}
+	set, err := kit.New(u.ctx, c.unavailable, providers...)
+	if err != nil {
+		return err
+	}
+	c.set, c.version = set, version
+	return nil
 }
 
 func (u *Users) Statuses(name string) ([]account.MCPStatus, error) {
@@ -170,12 +234,7 @@ func (u *Users) connect(c *connected, name string) error {
 			unavailable = append(unavailable, l.server.Name)
 		}
 	}
-	set, err := kit.New(u.ctx, unavailable, providers...)
-	if err != nil {
-		c.closeLocked()
-		return err
-	}
-	c.set = set
+	c.own, c.unavailable = providers, unavailable
 	return nil
 }
 
@@ -207,6 +266,6 @@ func (c *connected) closeLocked() error {
 			errs = append(errs, l.sess.sess.Close())
 		}
 	}
-	c.links, c.set = nil, nil
+	c.links, c.own, c.unavailable, c.set = nil, nil, nil, nil
 	return errors.Join(errs...)
 }

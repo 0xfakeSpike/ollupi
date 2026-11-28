@@ -117,7 +117,7 @@ func (c *conn) turnStart(ctx context.Context, p TurnStartParams) (TurnResult, er
 	if err != nil {
 		return TurnResult{}, err
 	}
-	in.Connection = p.Connection
+	in.Connection, in.Device = p.Connection, c.device
 	turn, inProgress, err := c.s.app.Send(ctx, c.user, p.ThreadID, in)
 	return TurnResult{Turn: turnRow(p.ThreadID, turn, inProgress)}, err
 }

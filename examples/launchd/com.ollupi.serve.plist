@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  ollupi serve as a launchd agent of the logged-in user: it starts at login
+  and again when it stops. Replace YOU with your user name and the two
+  tokens with secrets of your own (openssl rand -hex 32 makes one each);
+  keep this file readable by you alone (chmod 600). See README.md.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.ollupi.serve</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOU/go/bin/ollupi</string>
+    <string>serve</string>
+    <string>--home</string>
+    <string>/Users/YOU/.ollupi</string>
+    <string>--listen</string>
+    <string>127.0.0.1:7777</string>
+    <!-- The desktop app's pages connect from app://ollupi. -->
+    <string>--allow-origin</string>
+    <string>ollupi</string>
+    <!-- A home the desktop app's own backend used before keeps its first
+         environment in scratch; leave these two out for a new home. -->
+    <string>--scratch</string>
+    <string>scratch</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>OLLUPI_GATEWAY_TOKEN</key>
+    <string>REPLACE-WITH-A-SECRET</string>
+    <key>OLLUPI_OPERATOR_TOKEN</key>
+    <string>REPLACE-WITH-ANOTHER-SECRET</string>
+    <!-- Commands and MCP servers find what a login shell would. -->
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/YOU/Library/Logs/ollupi/serve.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOU/Library/Logs/ollupi/serve.log</string>
+</dict>
+</plist>

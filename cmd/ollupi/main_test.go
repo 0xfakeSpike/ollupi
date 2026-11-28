@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/0xfakeSpike/ollupi/skill"
 )
 
 func TestServeNeedsBothTokens(t *testing.T) {
@@ -27,7 +28,7 @@ func TestServeRefusesOneSecretForBoth(t *testing.T) {
 
 func TestANewStoreStartsWithTheAdmin(t *testing.T) {
 	ctx := context.Background()
-	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", nil, nil, nil, "")
+	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestANewStoreStartsWithTheAdmin(t *testing.T) {
 func TestASecondStartKeepsTheStore(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
-	h, err := newServer(ctx, home, "gateway", "operator", nil, nil, nil, "")
+	h, err := newServer(ctx, home, "gateway", "operator", options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +70,28 @@ func TestASecondStartKeepsTheStore(t *testing.T) {
 	}
 	h.Close()
 
-	h, err = newServer(ctx, home, "gateway", "operator", nil, nil, nil, "")
+	h, err = newServer(ctx, home, "gateway", "operator", options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h.Close()
 	if got := h.Profiles(ctx); len(got) != 2 {
 		t.Fatalf("the store holds %v", got)
+	}
+}
+
+func TestANewProfileStartsWithTheStarterSkills(t *testing.T) {
+	ctx := context.Background()
+	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", options{starter: skill.Starter("../../examples/skills", mainRoles), scratch: "scratch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	// A profile the operator makes later is welcomed the same way, by user/create.
+	for _, user := range []string{AdminProfile} {
+		skills, _, err := h.App.Skills(ctx, user)
+		if err != nil || len(skills) != 1 || skills[0].Name != "zhou-shenghua-woodcut-style" || !slices.Equal(slices.Sorted(slices.Values(skills[0].Roles)), slices.Sorted(slices.Values(mainRoles))) {
+			t.Fatalf("%s's skills %+v, %v", user, skills, err)
+		}
 	}
 }

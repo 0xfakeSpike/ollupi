@@ -23,6 +23,7 @@ type Turn struct {
 	Model     llm.Model
 	Role      string
 	CronJob   string
+	Device    string
 	QueuedAt  time.Time
 	Ended     *Ending
 	Usage     Usage
@@ -95,6 +96,7 @@ type Item struct {
 	Call        *ToolCall
 	Approval    *Approval
 	Input       *InputRequest
+	Client      *ClientRequest
 	Result      *Result
 	Error       string
 	Child       string
@@ -130,6 +132,14 @@ type InputRequest struct {
 	Answered bool
 }
 
+// ClientRequest is what a call that runs on one of the user's devices last
+// asked of it, and the device's description once it gave one.
+type ClientRequest struct {
+	ClientAsked
+	AskedAt   time.Time
+	Described *ClientDescribed
+}
+
 type Result struct {
 	Output    json.RawMessage
 	Artifacts []Artifact
@@ -143,7 +153,7 @@ func (v *View) Apply(e Entry) {
 	switch b := e.Body.(type) {
 	case TurnQueued:
 		v.turn[e.Turn] = len(v.Turns)
-		v.Turns = append(v.Turns, Turn{ID: e.Turn, Model: b.Model, Role: b.Role, CronJob: b.CronJob, QueuedAt: e.At})
+		v.Turns = append(v.Turns, Turn{ID: e.Turn, Model: b.Model, Role: b.Role, CronJob: b.CronJob, Device: b.Device, QueuedAt: e.At})
 	case TurnEnded:
 		v.Turns[v.turn[e.Turn]].Ended = &Ending{Status: b.Status, Reason: b.Reason, At: e.At}
 	case UserMessage:
@@ -179,6 +189,19 @@ func (v *View) Apply(e Entry) {
 		v.update(e, func(it *Item) { it.Status = InProgress })
 	case InputAsked:
 		v.update(e, func(it *Item) { it.Input = &InputRequest{Request: b.Request, AskedAt: e.At} })
+	case ClientAsked:
+		v.update(e, func(it *Item) {
+			req := &ClientRequest{ClientAsked: b, AskedAt: e.At}
+			if it.Client != nil {
+				req.Described = it.Client.Described
+			}
+			it.Client = req
+		})
+	case ClientDescribed:
+		v.update(e, func(it *Item) {
+			described := b
+			it.Client.Described = &described
+		})
 	case Answered:
 		v.update(e, func(it *Item) {
 			it.Input.Answered = true
@@ -310,6 +333,7 @@ const (
 	WaitNone     Wait = ""
 	WaitApproval Wait = "approval"
 	WaitInput    Wait = "input"
+	WaitClient   Wait = "client"
 	WaitReports  Wait = "reports"
 )
 
@@ -324,6 +348,8 @@ func (v View) Waiting() Wait {
 		return WaitApproval
 	case slices.ContainsFunc(items, Item.WaitsForInput):
 		return WaitInput
+	case slices.ContainsFunc(items, Item.WaitsForClient):
+		return WaitClient
 	case v.Answered(active.ID) && slices.ContainsFunc(items, Item.AwaitsReport):
 		return WaitReports
 	}
@@ -338,6 +364,22 @@ func (v View) Requests() []Item {
 	var out []Item
 	for _, it := range v.ItemsOf(active.ID) {
 		if it.WaitsForApproval() || it.WaitsForInput() {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// ClientRequests are the calls of the active turn that wait for one of the
+// user's devices.
+func (v View) ClientRequests() []Item {
+	active, ok := v.Active()
+	if !ok {
+		return nil
+	}
+	var out []Item
+	for _, it := range v.ItemsOf(active.ID) {
+		if it.WaitsForClient() {
 			out = append(out, it)
 		}
 	}
@@ -379,9 +421,12 @@ const (
 	ThreadActive             ThreadStatus = "active"
 	ThreadWaitingOnApproval  ThreadStatus = "waitingOnApproval"
 	ThreadWaitingOnUserInput ThreadStatus = "waitingOnUserInput"
+	// ThreadWaitingOnClient is a thread whose call runs on one of the user's
+	// devices: the agent is at work, not waiting on the person.
+	ThreadWaitingOnClient ThreadStatus = "waitingOnClient"
 )
 
-var ThreadStatuses = []ThreadStatus{ThreadIdle, ThreadActive, ThreadWaitingOnApproval, ThreadWaitingOnUserInput}
+var ThreadStatuses = []ThreadStatus{ThreadIdle, ThreadActive, ThreadWaitingOnApproval, ThreadWaitingOnUserInput, ThreadWaitingOnClient}
 
 func (v View) Status() ThreadStatus {
 	if _, ok := v.Active(); !ok {
@@ -392,6 +437,8 @@ func (v View) Status() ThreadStatus {
 		return ThreadWaitingOnApproval
 	case WaitInput:
 		return ThreadWaitingOnUserInput
+	case WaitClient:
+		return ThreadWaitingOnClient
 	}
 	return ThreadActive
 }
@@ -418,6 +465,18 @@ func (it Item) WaitsForApproval() bool {
 
 func (it Item) WaitsForInput() bool {
 	return it.Kind == ItemToolCall && it.Status == InProgress && it.Input != nil && !it.Input.Answered
+}
+
+// WaitsForClient is a call that waits for one of the user's devices: to
+// describe it, before it is judged, or to run it.
+func (it Item) WaitsForClient() bool {
+	if !it.Open() || it.Client == nil {
+		return false
+	}
+	if it.Client.Stage == ClientDescribe {
+		return it.Status == Pending && it.Client.Described == nil
+	}
+	return it.Status == InProgress
 }
 
 func (it Item) AwaitsReport() bool {

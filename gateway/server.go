@@ -14,6 +14,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/device"
 	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/wshub"
@@ -37,6 +38,7 @@ type Server struct {
 	admit        func(ctx context.Context, user string) error
 	hosts        []string
 	origins      []string
+	devices      *device.Registry
 	hub          *wshub.Hub
 	handler      http.Handler
 	ready        sync.Map
@@ -69,10 +71,13 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	c := &conn{s: s, user: user, operator: id.Operator, ws: ws, rpc: jsonrpc.NewConn(ws), asked: make(map[string]bool)}
 	s.hub.Serve(r.Context(), user, ws, c.rpc.Silent, func(ctx context.Context) error { return c.rpc.Serve(ctx, c.Call, concurrent) })
 	c.mu.Lock()
-	sub := c.sub
+	sub, leave := c.sub, c.leave
 	c.mu.Unlock()
 	if sub != nil {
 		sub.Close()
+	}
+	if leave != nil {
+		leave()
 	}
 }
 
@@ -85,10 +90,15 @@ type conn struct {
 	ws       *websocket.Conn
 	rpc      *jsonrpc.Conn
 
+	// device is the id of the user's device the connection is from, which
+	// picks up the calls handed to it; empty for a connection from none.
+	device string
+
 	mu          sync.Mutex
 	initialized bool
 	sub         *store.Subscription
 	asked       map[string]bool
+	leave       func()
 }
 
 func (c *conn) Call(ctx context.Context, method string, params json.RawMessage) (any, func(), *jsonrpc.Error) {
@@ -111,8 +121,14 @@ func (c *conn) Call(ctx context.Context, method string, params json.RawMessage) 
 	return m.call(c, ctx, params)
 }
 
-func (c *conn) initialize(ctx context.Context, _ InitializeParams) (InitializeResult, func(), error) {
+func (c *conn) initialize(ctx context.Context, p InitializeParams) (InitializeResult, func(), error) {
+	d, err := deviceOf(p.Device, p.Tools)
+	if err != nil {
+		return InitializeResult{}, nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "%v", err)
+	}
+	c.device = d.ID
 	after := func() {
+		c.connectDevice(d)
 		sub := c.s.feed.Subscribe(c.user, c.event)
 		c.mu.Lock()
 		c.initialized, c.sub = true, sub

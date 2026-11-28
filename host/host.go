@@ -16,6 +16,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/blob"
 	"github.com/0xfakeSpike/ollupi/cron"
+	"github.com/0xfakeSpike/ollupi/device"
 	"github.com/0xfakeSpike/ollupi/environment"
 	"github.com/0xfakeSpike/ollupi/extract"
 	"github.com/0xfakeSpike/ollupi/gateway"
@@ -88,6 +89,9 @@ type Host struct {
 	Store store.Store
 	App   *app.App
 	Users *mcp.Users
+	// Devices are the users' devices connected to the gateway now, which run
+	// the tools they declare, as the app's browser.
+	Devices *device.Registry
 
 	models    *models
 	envs      *environment.Boxes
@@ -138,7 +142,8 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 		builtins = append(builtins, hubTools)
 	}
 	builtins = append(builtins, cronjobs.New(st, h.cal))
-	h.Users = mcp.NewUsers(ctx, mcp.Client{Name: cfg.Name, Version: version()}, st, envs.In, builtins...)
+	h.Devices = device.New()
+	h.Users = mcp.NewUsers(ctx, mcp.Client{Name: cfg.Name, Version: version()}, st, envs.In, h.Devices, builtins...)
 	h.App = app.New(st, modelSet, h.Users.Tools, h.Users.Statuses, envs, files, h.cal, cfg.Permissions)
 	if err := h.App.ClearUploads(ctx); err != nil {
 		slog.Warn("host: the uploads of an earlier run are left in the store", "error", err)
@@ -147,7 +152,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	hubTools.App = h.App
 	runner := run.New(st, modelSet, h.Users.Tools, files,
 		run.Deployment{Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
-			Environment: h.describe})
+			Environment: h.describe, Devices: h.Devices})
 	slots := cmp.Or(cfg.Slots, defaultSlots)
 	h.scheduler = schedule.New(st, schedule.Threads(runner.Run), slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
@@ -155,7 +160,9 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	h.extractor = extract.New(st, modelSet.memory,
 		func(user string, m llm.Model) (llm.Client, error) { return modelSet.Client(user, m) })
 	if cfg.Gateway != nil {
-		if h.Gateway, err = gateway.NewServer(h.App, st.Feed(), *cfg.Gateway); err != nil {
+		opts := *cfg.Gateway
+		opts.Devices = h.Devices
+		if h.Gateway, err = gateway.NewServer(h.App, st.Feed(), opts); err != nil {
 			h.Close()
 			return nil, err
 		}
@@ -173,6 +180,7 @@ func (h *Host) Run(ctx context.Context) error {
 	g.Go(func() error { return cron.Run(ctx, h.Store, h.cal, h.App.Scheduled) })
 	g.Go(func() error { return h.usage.Run(ctx) })
 	g.Go(func() error { return h.extractor.Run(ctx) })
+	g.Go(func() error { return h.App.ExpireDeviceCalls(ctx) })
 	err := g.Wait()
 	if errors.Is(err, context.Canceled) {
 		return nil

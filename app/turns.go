@@ -29,6 +29,9 @@ type Input struct {
 	Text        string
 	Attachments []AttachmentInput
 	Connection  string
+	// Device is the user's device the message is sent from, whose tools the
+	// turn's calls go to first.
+	Device string
 	// From is the id of the user's hub conversation that sends the message on the user's behalf; empty when the user writes it.
 	From string
 }
@@ -47,7 +50,7 @@ func (a *App) Send(ctx context.Context, user, id string, in Input) (turn convers
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, "")
+		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, in.Device, "")
 		return err
 	})
 	if err != nil {
@@ -61,7 +64,7 @@ func (a *App) Scheduled(tx store.Tx, id, prompt, job string) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", job)
+	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", "", job)
 	return err
 }
 
@@ -76,7 +79,7 @@ func sender(r store.Reader, user, id string) (*conversation.Sender, error) {
 	return &conversation.Sender{Thread: th.ID, Title: th.Title}, nil
 }
 
-func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, job string) (conversation.Turn, bool, error) {
+func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job string) (conversation.Turn, bool, error) {
 	text, err := message(msg.Text, len(msg.Attachments))
 	if err != nil {
 		return conversation.Turn{}, false, err
@@ -118,7 +121,7 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	id := uuid.NewString()
 	msg.Text = text
 	v, err = tx.Append(th.ID,
-		conversation.Entry{Turn: id, Body: conversation.TurnQueued{Model: model, Role: role, CronJob: job}},
+		conversation.Entry{Turn: id, Body: conversation.TurnQueued{Model: model, Role: role, CronJob: job, Device: device}},
 		conversation.Entry{Turn: id, Item: uuid.NewString(), Body: msg})
 	if err != nil {
 		return conversation.Turn{}, false, err

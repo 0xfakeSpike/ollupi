@@ -70,7 +70,7 @@ func Check(v View, e Entry) error {
 	}
 	switch b := e.Body.(type) {
 	case ApprovalAsked:
-		if it.Status != Pending || it.Approval != nil || b.Approval == "" {
+		if it.Status != Pending || it.Approval != nil || it.WaitsForClient() || b.Approval == "" {
 			return refuse("call %s cannot ask for approval now", it.ID)
 		}
 	case Decided:
@@ -78,7 +78,7 @@ func Check(v View, e Entry) error {
 			return refuse("call %s does not wait for the decision %q", it.ID, b.Decision)
 		}
 	case ToolStarted:
-		if it.Status != Pending || it.WaitsForApproval() {
+		if it.Status != Pending || it.WaitsForApproval() || it.WaitsForClient() {
 			return refuse("call %s cannot start now", it.ID)
 		}
 	case InputAsked:
@@ -88,6 +88,14 @@ func Check(v View, e Entry) error {
 	case Answered:
 		if !it.WaitsForInput() {
 			return refuse("call %s does not wait for an answer", it.ID)
+		}
+	case ClientAsked:
+		if err := clientAsked(it, b); err != nil {
+			return err
+		}
+	case ClientDescribed:
+		if !it.WaitsForClient() || it.Client.Stage != ClientDescribe {
+			return refuse("call %s does not wait for a description", it.ID)
 		}
 	case ToolResult:
 		if !it.Open() || it.WaitsForInput() {
@@ -101,6 +109,26 @@ func Check(v View, e Entry) error {
 		if it.Status != InProgress || it.Child != "" || it.Task != "" || b.Task == "" {
 			return refuse("call %s cannot launch a task now", it.ID)
 		}
+	}
+	return nil
+}
+
+func clientAsked(it Item, b ClientAsked) error {
+	if b.Device == "" || b.Deadline.IsZero() {
+		return refuse("call %s is asked of no device, or by no deadline", it.ID)
+	}
+	switch b.Stage {
+	case ClientDescribe:
+		if it.Status != Pending || it.Client != nil || it.Approval != nil {
+			return refuse("call %s cannot ask for a description now", it.ID)
+		}
+	case ClientCall:
+		described := it.Client == nil || it.Client.Stage == ClientDescribe && it.Client.Described != nil
+		if it.Status != InProgress || it.Input != nil || !described {
+			return refuse("call %s cannot be handed to a device now", it.ID)
+		}
+	default:
+		return refuse("call %s is asked for %q, which is no stage", it.ID, b.Stage)
 	}
 	return nil
 }

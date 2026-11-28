@@ -44,6 +44,20 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 		return end(err.Error())
 	}
 	c := tool.Call{Caller: s.caller(item), Tool: call.Name, Arguments: args}
+	if spec.Client && spec.Content {
+		// The device says what the call would touch; it is judged by that
+		// once the description comes (runOnDevice). Preparing checks the
+		// arguments, as for any call.
+		if _, err := s.set.Prepare(ctx, c); err != nil {
+			return end(err.Error())
+		}
+		asked, reason := r.askDevice(s, call.Name, spec.Provider, conversation.ClientDescribe, "", nil)
+		if reason != "" {
+			return end(reason)
+		}
+		entries[0].Body = tc
+		return append(entries, conversation.Entry{Turn: s.turn.ID, Item: item, Body: asked})
+	}
 	pc := policy.Call{Tool: call.Name, ReadOnly: spec.Annotations.ReadOnlyHint, OpenWorld: spec.Annotations.OpenWorld()}
 	if spec.Content {
 		if pc.Content, err = s.set.Content(ctx, c); err != nil {
@@ -103,6 +117,9 @@ func (r *Runner) skip(ctx context.Context, s *step, a agent.SkipTools) error {
 const maxParallelCalls = 8
 
 func (r *Runner) runTools(ctx context.Context, s *step, calls []conversation.Item) error {
+	if first := calls[0]; s.specs[first.Call.Tool].Client || first.Client != nil {
+		return r.runOnDevice(ctx, s, first)
+	}
 	if background(s, calls[0]) {
 		return r.launchTask(ctx, s, calls[0])
 	}
@@ -255,7 +272,7 @@ func launch(tx store.Tx, s *step, it conversation.Item, l tool.Launch) error {
 	}
 	turn := uuid.NewString()
 	_, err := tx.Append(child.ID,
-		conversation.Entry{Turn: turn, Body: conversation.TurnQueued{Model: s.turn.Model, Role: l.Role}},
+		conversation.Entry{Turn: turn, Body: conversation.TurnQueued{Model: s.turn.Model, Role: l.Role, Device: s.turn.Device}},
 		conversation.Entry{Turn: turn, Item: uuid.NewString(), Body: conversation.UserMessage{Text: l.Task}})
 	if err != nil {
 		return err

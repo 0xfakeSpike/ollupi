@@ -129,6 +129,7 @@ type ItemRow struct {
 	PreparedExecution json.RawMessage            `json:"preparedExecution,omitempty"`
 	Approval          *Approval                  `json:"approval,omitempty"`
 	Input             *Input                     `json:"input,omitempty"`
+	Client            *ClientRow                 `json:"client,omitempty"`
 	Result            *Result                    `json:"result,omitempty"`
 	ChildThreadID     string                     `json:"childThreadId,omitempty"`
 	TaskID            string                     `json:"taskId,omitempty"`
@@ -159,6 +160,9 @@ func itemRow(it conversation.Item) ItemRow {
 	}
 	if in := it.Input; in != nil {
 		row.Input = &Input{Request: in.Request, AskedAt: in.AskedAt, Answered: in.Answered}
+	}
+	if c := it.Client; c != nil {
+		row.Client = clientRow(*c)
 	}
 	if r := it.Result; r != nil {
 		row.Result = &Result{Output: r.Output, Artifacts: r.Artifacts}

@@ -36,6 +36,7 @@ type Runner struct {
 	optIn       []string
 	allowlist   []string
 	environment func(ctx context.Context, user, environment string) (string, error)
+	devices     Devices
 }
 
 type Deployment struct {
@@ -47,11 +48,15 @@ type Deployment struct {
 	// Environment says where a conversation's commands and files are, for
 	// the system prompt: the environment it runs in.
 	Environment func(ctx context.Context, user, environment string) (string, error)
+	// Devices are the user's connected devices, which run the tools they
+	// declare; nil when none can connect.
+	Devices Devices
 }
 
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
 	return &Runner{st: st, models: models, tools: tools, attachments: attachments,
-		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment}
+		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
+		devices: d.Devices}
 }
 
 func (r *Runner) Run(ctx context.Context, thread string) error {
@@ -107,7 +112,8 @@ func (r *Runner) closeStranded(ctx context.Context, thread string) error {
 		}
 		var entries []conversation.Entry
 		for _, it := range v.ItemsOf(turn.ID) {
-			cutOff := it.Kind == conversation.ItemToolCall && it.Status == conversation.InProgress && !it.WaitsForInput()
+			// A call waiting for the user or a device is still theirs to answer.
+			cutOff := it.Kind == conversation.ItemToolCall && it.Status == conversation.InProgress && !it.WaitsForInput() && !it.WaitsForClient()
 			if cutOff {
 				entries = append(entries, conversation.Entry{Turn: turn.ID, Item: it.ID, Body: conversation.ToolResult{Error: stranded}})
 			}

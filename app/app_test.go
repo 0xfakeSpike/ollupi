@@ -589,7 +589,7 @@ func TestAMoveWaitsForATurnBeingQueued(t *testing.T) {
 	queued := make(chan error, 1)
 	go func() {
 		queued <- f.st.Update(f.ctx, func(tx store.Tx) error {
-			if _, _, err := f.a.queue(tx, th, conversation.UserMessage{Text: "work"}, "", ""); err != nil {
+			if _, _, err := f.a.queue(tx, th, conversation.UserMessage{Text: "work"}, "", "", ""); err != nil {
 				return err
 			}
 			close(checked)

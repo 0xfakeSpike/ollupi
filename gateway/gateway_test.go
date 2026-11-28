@@ -24,6 +24,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
+	"github.com/0xfakeSpike/ollupi/device"
 	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
@@ -155,7 +156,7 @@ func connect(t *testing.T) (store.Store, *client) {
 // serve runs a gateway whose catalog serves main/m. dial connects with a
 // token and initializes: "secret" acts as the user u, and "operator" as u
 // and the deployment's operator.
-func serve(t *testing.T) (store.Store, func(token string) *client) {
+func serve(t *testing.T) (store.Store, func(token string, init ...InitializeParams) *client) {
 	t.Helper()
 	st, dial, _ := serveWelcoming(t)
 	return st, dial
@@ -163,7 +164,7 @@ func serve(t *testing.T) (store.Store, func(token string) *client) {
 
 // serveWelcoming is serve, and the users the gateway welcomed as it made
 // them.
-func serveWelcoming(t *testing.T) (store.Store, func(token string) *client, *[]string) {
+func serveWelcoming(t *testing.T) (store.Store, func(token string, init ...InitializeParams) *client, *[]string) {
 	t.Helper()
 	welcomed := new([]string)
 	ctx := context.Background()
@@ -180,7 +181,8 @@ func serveWelcoming(t *testing.T) (store.Store, func(token string) *client, *[]s
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { envs.Close() })
-	users := mcp.NewUsers(ctx, mcp.Client{Name: "ollupi", Version: "test"}, st, envs.In)
+	devices := device.New()
+	users := mcp.NewUsers(ctx, mcp.Client{Name: "ollupi", Version: "test"}, st, envs.In, devices)
 	t.Cleanup(func() { users.Close() })
 	a := app.New(st, catalog(served), users.Tools, users.Statuses, envs, &files{}, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)})
 	if err := a.EnsureUser(ctx, "u"); err != nil {
@@ -197,13 +199,13 @@ func serveWelcoming(t *testing.T) (store.Store, func(token string) *client, *[]s
 			return auth.Identity{User: "u", Operator: true}, nil
 		}
 		return auth.Identity{}, auth.ErrUnknownToken
-	}})
+	}, Devices: devices})
 	if err != nil {
 		t.Fatal(err)
 	}
 	web := httptest.NewServer(server)
 	t.Cleanup(web.Close)
-	return st, func(token string) *client {
+	return st, func(token string, init ...InitializeParams) *client {
 		t.Helper()
 		ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(web.URL, "http"), &websocket.DialOptions{
 			HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
@@ -213,10 +215,10 @@ func serveWelcoming(t *testing.T) (store.Store, func(token string) *client, *[]s
 		}
 		t.Cleanup(func() { ws.CloseNow() })
 		c := &client{t: t, base: web.URL, ws: ws}
-		var init InitializeResult
-		c.call(methodInitialize, InitializeParams{}, &init)
-		if init.ProtocolSHA256 != protocolSHA256 {
-			t.Errorf("initialize %+v", init)
+		var result InitializeResult
+		c.call(methodInitialize, append(init, InitializeParams{})[0], &result)
+		if result.ProtocolSHA256 != protocolSHA256 {
+			t.Errorf("initialize %+v", result)
 		}
 		return c
 	}, welcomed
