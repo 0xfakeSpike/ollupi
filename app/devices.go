@@ -63,11 +63,12 @@ func (a *App) DeviceRequests(ctx context.Context, user, device string) ([]Reques
 	return out, err
 }
 
-// deviceRequest is the call item of thread that waits for device at stage.
-func deviceRequest(v conversation.View, item, device string, stage conversation.ClientStage) (conversation.Item, error) {
+// deviceRequest is the call item of thread that waits for device at one of
+// stages.
+func deviceRequest(v conversation.View, item, device string, stages ...conversation.ClientStage) (conversation.Item, error) {
 	requests := v.ClientRequests()
 	i := slices.IndexFunc(requests, func(it conversation.Item) bool {
-		return it.ID == item && it.Client.Device == device && it.Client.Stage == stage
+		return it.ID == item && it.Client.Device == device && slices.Contains(stages, it.Client.Stage)
 	})
 	if i < 0 {
 		return conversation.Item{}, ErrNoSuchRequest
@@ -110,8 +111,13 @@ type DeviceResult struct {
 
 // Report ends a call the device ran with its result. The files it made are
 // saved in the folder the call's environment keeps for the tool's provider
-// first, and the output says where each is.
+// first, and the output says where each is. A call the device was asked to
+// describe ends only with why it cannot be: it was not run.
 func (a *App) Report(ctx context.Context, user, thread, item, device string, res DeviceResult) error {
+	stages := []conversation.ClientStage{conversation.ClientCall}
+	if res.Error != "" {
+		stages = append(stages, conversation.ClientDescribe)
+	}
 	var it conversation.Item
 	var th store.Thread
 	err := a.st.Read(ctx, func(r store.Reader) error {
@@ -122,7 +128,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 		if th, err = r.Thread(thread); err != nil {
 			return err
 		}
-		it, err = deviceRequest(v, item, device, conversation.ClientCall)
+		it, err = deviceRequest(v, item, device, stages...)
 		return err
 	})
 	if err != nil {
@@ -151,7 +157,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 		if err != nil {
 			return err
 		}
-		if it, err = deviceRequest(v, item, device, conversation.ClientCall); err != nil {
+		if it, err = deviceRequest(v, item, device, stages...); err != nil {
 			return err
 		}
 		_, err = tx.Append(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: body})

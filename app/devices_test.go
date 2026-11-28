@@ -52,3 +52,28 @@ func TestACallTheDeviceDoesNotAnswerByItsDeadlineFails(t *testing.T) {
 		t.Errorf("the next deadline %v, the other call %+v", next, soon.Client)
 	}
 }
+
+func TestADeviceThatCannotDescribeACallFailsItUnrun(t *testing.T) {
+	f := setup(t)
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
+	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "press the button", Device: "mac"}))
+	err := f.st.Update(f.ctx, func(tx store.Tx) error {
+		_, err := tx.Append(th.ID,
+			conversation.Entry{Turn: turn.ID, Body: conversation.ModelResponded{Response: "r"}},
+			conversation.Entry{Turn: turn.ID, Item: "c1", Body: conversation.ToolCall{Tool: "browser_click", Server: "browser", Response: "r"}},
+			conversation.Entry{Turn: turn.ID, Item: "c1", Body: conversation.ClientAsked{Stage: conversation.ClientDescribe, Device: "mac", DeviceName: "Mac", Deadline: time.Now().UTC().Add(time.Minute)}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.a.Report(f.ctx, "u", th.ID, "c1", "mac", DeviceResult{Output: "clicked"}); err != ErrNoSuchRequest {
+		t.Fatalf("an undescribed call ran: %v", err)
+	}
+	if err := f.a.Report(f.ctx, "u", th.ID, "c1", "mac", DeviceResult{Error: "no page is open"}); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := f.view(th.ID).ItemOf("c1"); it.Status != conversation.Errored || it.Error != "no page is open" {
+		t.Errorf("the call %s: %q", it.Status, it.Error)
+	}
+}

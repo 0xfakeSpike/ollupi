@@ -106,7 +106,9 @@ type ClientToolResultParams struct {
 	ThreadID string `json:"threadId"`
 	ItemID   string `json:"itemId"`
 	// Output is what the agent reads; Error, when set, says why the call
-	// failed, as a page that refused the action, and Output is ignored.
+	// failed, as a page that refused the action, and Output is ignored. A
+	// call waiting to be described is answered only with Error, when the
+	// device cannot say what it would do (no page open): it fails unrun.
 	Output string           `json:"output,omitempty"`
 	Error  string           `json:"error,omitempty"`
 	Files  []ClientToolFile `json:"files,omitempty"`
