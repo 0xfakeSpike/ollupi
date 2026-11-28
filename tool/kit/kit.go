@@ -30,6 +30,13 @@ type Spec struct {
 	Prepare     func(ctx context.Context, c tool.Call) (tool.Plan, error)
 	Serial      bool
 	Background  tool.Background
+	// Client is a tool one of the user's devices runs: a call waits in the
+	// conversation for the device, and Invoke is never asked. Its Content,
+	// when set, says only that the device describes the call.
+	Client bool
+	// Files are the arguments of a Client tool that name files in the
+	// caller's environment, which the device may read.
+	Files []string
 }
 
 type Result struct {
@@ -93,8 +100,12 @@ func New(ctx context.Context, unavailable []string, providers ...Provider) (*Reg
 				return nil, fmt.Errorf("tool registry: tool %q: %w", s.Name, err)
 			}
 			r.tools[s.Name] = entry{owner: id, provider: r.providers[id], spec: s, schema: resolved}
+			if s.Client && s.Background != tool.BackgroundNever {
+				return nil, fmt.Errorf("tool registry: tool %q runs on a device, which cannot run it in the background", s.Name)
+			}
 			r.listed = append(r.listed, tool.Spec{Name: s.Name, Provider: id, Description: s.Description, Schema: schema,
-				Annotations: s.Annotations, Content: s.Content != nil, Serial: s.Serial, Background: s.Background})
+				Annotations: s.Annotations, Content: s.Content != nil, Serial: s.Serial, Background: s.Background,
+				Client: s.Client, Files: slices.Clone(s.Files)})
 		}
 	}
 	sort.Slice(r.listed, func(i, j int) bool {

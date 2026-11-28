@@ -79,7 +79,7 @@ func newUsers(t *testing.T, ctx context.Context, configs map[string][]account.MC
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewUsers(ctx, Client{Name: "ollupi", Version: "test"}, st, boxes), st
+	return NewUsers(ctx, Client{Name: "ollupi", Version: "test"}, st, boxes, nil), st
 }
 
 func invoke(set tool.Set, name string, caller tool.Caller) (string, string) {

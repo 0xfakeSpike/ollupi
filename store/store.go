@@ -17,6 +17,10 @@ var (
 	ErrShardLost = errors.New("store: a later holder of the shard writes to it now")
 )
 
+// ErrBusy is a change refused while a turn of what it changes is in progress
+// or queued.
+var ErrBusy = errors.New("store: a turn is in progress or queued")
+
 type Store interface {
 	Update(ctx context.Context, fn func(Tx) error) error
 	Read(ctx context.Context, fn func(Reader) error) error
@@ -47,6 +51,9 @@ type Reader interface {
 	NextRun() (time.Time, bool, error)
 	Threads(user string, f ThreadFilter) (threads []Thread, more bool, err error)
 	Waiting(user string) ([]string, error)
+	// WaitingOnClient are the threads with a call that waits for one of the
+	// user's devices; every user's when user is empty.
+	WaitingOnClient(user string) ([]string, error)
 	Children(thread string) ([]Thread, error)
 	Calls(user, workspace, tool string) ([]conversation.Item, error)
 	Todos(user string, f TodoFilter) (todos []account.Todo, more bool, err error)

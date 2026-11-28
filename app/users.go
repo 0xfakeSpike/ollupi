@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -44,4 +47,54 @@ func (a *App) RenameUser(ctx context.Context, id, name string) (account.User, er
 		return account.User{}, err
 	}
 	return account.User{ID: id, Name: name}, a.st.Update(ctx, func(tx store.Tx) error { return tx.SetUserName(id, name) })
+}
+
+// DeleteUser deletes a user and all that is theirs: their conversations and
+// the attachments of them, their memories, skills, settings, and their
+// environments with what each keeps in its sandbox. It refuses the user the
+// operator acts as, the last user, and a user with a turn in progress or
+// queued.
+func (a *App) DeleteUser(ctx context.Context, operator, id string) error {
+	if id == operator {
+		return fmt.Errorf("%w: a connection does not delete the user it acts as", ErrInvalidUser)
+	}
+	var threads []string
+	var envs []account.Environment
+	err := a.st.Update(ctx, func(tx store.Tx) error {
+		users, err := tx.Users()
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(users, id) {
+			return fmt.Errorf("user %s: %w", id, store.ErrNotFound)
+		}
+		if len(users) == 1 {
+			return fmt.Errorf("%w: the last user stays", ErrInvalidUser)
+		}
+		if envs, err = tx.Environments(id); err != nil {
+			return err
+		}
+		threads, err = tx.DeleteUser(id)
+		if errors.Is(err, store.ErrBusy) {
+			return ErrThreadBusy
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	a.closeTerminals(func(u, _ string) bool { return u != id })
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), attachmentTimeout)
+	defer cancel()
+	var errs []error
+	for _, e := range envs {
+		errs = append(errs, a.envs.Remove(ctx, id, e))
+	}
+	for _, thread := range threads {
+		errs = append(errs, a.attachments.DeletePrefix(ctx, thread+"/"))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("the user is deleted, but not all they kept: %w", err)
+	}
+	return nil
 }

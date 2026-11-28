@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 
@@ -46,6 +47,10 @@ func (c *conn) userRead(ctx context.Context, _ Empty) (UserResult, error) {
 func (c *conn) userList(ctx context.Context, _ Empty) (UserListResult, error) {
 	users, seq, err := c.s.app.Users(ctx)
 	return UserListResult{Data: each(users, userRow), Seq: seq}, err
+}
+
+func (c *conn) userDelete(ctx context.Context, p UserDeleteParams) (Empty, error) {
+	return Empty{}, c.s.app.DeleteUser(ctx, c.user, p.ID)
 }
 
 func (c *conn) userCreate(ctx context.Context, p UserCreateParams) (UserResult, error) {
@@ -358,6 +363,27 @@ func (c *conn) skillSet(ctx context.Context, p SkillSetParams) (SkillResult, err
 	}
 	s, err := c.s.app.SetSkill(ctx, c.user, pkg)
 	return SkillResult{Skill: skillRow(s)}, err
+}
+
+func (c *conn) skillParse(_ context.Context, p SkillParseParams) (SkillParseResult, error) {
+	files := make([]skill.File, len(p.Files))
+	for i, f := range p.Files {
+		body, err := base64.StdEncoding.DecodeString(f.Data)
+		if err != nil {
+			return SkillParseResult{}, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "%s: data is not base64: %v", f.Path, err)
+		}
+		files[i] = skill.File{Path: f.Path, Body: body, Executable: f.Executable}
+	}
+	pkg, skipped, err := skill.FromFiles(p.Folder, files)
+	if err != nil {
+		return SkillParseResult{}, err
+	}
+	out := SkillParseResult{Skipped: nonNil(skipped), Skill: SkillFields{Name: pkg.Name, Description: pkg.Description, Version: pkg.Version,
+		Instructions: pkg.Instructions, Files: make([]SkillFile, len(pkg.Files))}}
+	for i, f := range pkg.Files {
+		out.Skill.Files[i] = SkillFile{Path: f.Path, Text: string(f.Body), Executable: f.Executable}
+	}
+	return out, nil
 }
 
 func (c *conn) skillDelete(ctx context.Context, p SkillNameParams) (Empty, error) {

@@ -92,7 +92,7 @@ func (a *App) HandOff(ctx context.Context, user string, h HandOff) (HandedOff, e
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, "", "")
+		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, "", "", "")
 		if err != nil {
 			return err
 		}

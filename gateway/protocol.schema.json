@@ -355,6 +355,187 @@
       ],
       "additionalProperties": false
     },
+    "ClientRow": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "$ref": "#/$defs/ClientStage"
+        },
+        "deviceId": {
+          "type": "string"
+        },
+        "deviceName": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "askedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "described": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stage",
+        "deviceId",
+        "deviceName",
+        "askedAt",
+        "deadline"
+      ],
+      "additionalProperties": false
+    },
+    "ClientStage": {
+      "type": "string",
+      "enum": [
+        "describe",
+        "call"
+      ]
+    },
+    "ClientToolDescribeParams": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "itemId",
+        "text",
+        "match"
+      ],
+      "additionalProperties": false
+    },
+    "ClientToolFile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mimeType",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "ClientToolListResult": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/ClientToolRequest"
+          }
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "ClientToolReadFileParams": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "itemId",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "ClientToolRequest": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/ItemRow"
+        }
+      },
+      "required": [
+        "threadId",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "ClientToolResultParams": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/ClientToolFile"
+          }
+        }
+      },
+      "required": [
+        "threadId",
+        "itemId"
+      ],
+      "additionalProperties": false
+    },
     "CommandOutput": {
       "type": "object",
       "properties": {
@@ -727,6 +908,85 @@
         "type",
         "delta",
         "offset"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceProvider": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "tools": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/DeviceTool"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "tools"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceTool": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "annotations": {
+          "$ref": "#/$defs/Annotations"
+        },
+        "describe": {
+          "type": "boolean"
+        },
+        "fileArguments": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "inputSchema",
+        "annotations"
       ],
       "additionalProperties": false
     },
@@ -1681,6 +1941,25 @@
       "properties": {
         "clientInfo": {
           "$ref": "#/$defs/ClientInfo"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceInfo"
+            }
+          ]
+        },
+        "tools": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/DeviceProvider"
+          }
         }
       },
       "required": [
@@ -1818,6 +2097,16 @@
             },
             {
               "$ref": "#/$defs/Input"
+            }
+          ]
+        },
+        "client": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ClientRow"
             }
           ]
         },
@@ -3305,6 +3594,39 @@
       ],
       "additionalProperties": false
     },
+    "SkillFields": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/SkillFile"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "instructions",
+        "files"
+      ],
+      "additionalProperties": false
+    },
     "SkillFile": {
       "type": "object",
       "properties": {
@@ -3340,6 +3662,25 @@
       ],
       "additionalProperties": false
     },
+    "SkillFolderFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "executable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "data"
+      ],
+      "additionalProperties": false
+    },
     "SkillListResult": {
       "type": "object",
       "properties": {
@@ -3368,6 +3709,50 @@
       },
       "required": [
         "name"
+      ],
+      "additionalProperties": false
+    },
+    "SkillParseParams": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/SkillFolderFile"
+          }
+        }
+      },
+      "required": [
+        "folder",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "SkillParseResult": {
+      "type": "object",
+      "properties": {
+        "skill": {
+          "$ref": "#/$defs/SkillFields"
+        },
+        "skipped": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "skill",
+        "skipped"
       ],
       "additionalProperties": false
     },
@@ -3938,7 +4323,8 @@
         "idle",
         "active",
         "waitingOnApproval",
-        "waitingOnUserInput"
+        "waitingOnUserInput",
+        "waitingOnClient"
       ]
     },
     "TodoAddParams": {
@@ -4537,6 +4923,18 @@
       },
       "required": [
         "name"
+      ],
+      "additionalProperties": false
+    },
+    "UserDeleteParams": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },
@@ -5185,6 +5583,38 @@
         "$ref": "#/$defs/Empty"
       }
     },
+    "clientTool/describe": {
+      "params": {
+        "$ref": "#/$defs/ClientToolDescribeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "clientTool/list": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/ClientToolListResult"
+      }
+    },
+    "clientTool/readFile": {
+      "params": {
+        "$ref": "#/$defs/ClientToolReadFileParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ClientToolFile"
+      }
+    },
+    "clientTool/result": {
+      "params": {
+        "$ref": "#/$defs/ClientToolResultParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
     "cron/create": {
       "params": {
         "$ref": "#/$defs/CronCreateParams"
@@ -5409,6 +5839,14 @@
         "$ref": "#/$defs/SkillListResult"
       }
     },
+    "skill/parse": {
+      "params": {
+        "$ref": "#/$defs/SkillParseParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SkillParseResult"
+      }
+    },
     "skill/read": {
       "params": {
         "$ref": "#/$defs/SkillNameParams"
@@ -5591,6 +6029,14 @@
       },
       "result": {
         "$ref": "#/$defs/UserResult"
+      }
+    },
+    "user/delete": {
+      "params": {
+        "$ref": "#/$defs/UserDeleteParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "user/list": {
@@ -5902,7 +6348,11 @@
   "limits": {
     "searchRunes": 200,
     "searchTerms": 8,
-    "skillBytes": 2097152
+    "skillBytes": 2097152,
+    "messageBytes": 4194304,
+    "deviceOutputBytes": 1048576,
+    "deviceFileBytes": 8388608,
+    "deviceWaitSeconds": 120
   },
   "paths": {
     "attachment": "/attachments/{thread}/{attachment}",

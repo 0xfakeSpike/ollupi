@@ -38,6 +38,7 @@ var (
 	ErrInvalidTodo        = errors.New("invalid todo")
 	ErrInvalidPresence    = errors.New("invalid presence")
 	ErrSearchTimedOut     = errors.New("the search took too long; try longer or fewer words")
+	ErrInvalidUser        = errors.New("invalid user")
 )
 
 // Catalog is the deployment's models: the providers every user's turns run

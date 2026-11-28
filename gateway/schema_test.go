@@ -86,7 +86,7 @@ var preparedExecution = reflect.TypeFor[workspace.Prepared]()
 var providers = []string{agent.CronProvider, agent.SkillsProvider, account.MemoryProvider}
 
 var enums = []any{
-	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions,
+	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions, conversation.ClientStages,
 	TurnStatuses, memory.Scopes, memory.Kinds, memory.Statuses, memory.FailureCodes, policy.PolicyValues, agent.Names,
 	plan.StatusValues, account.WorkspaceKinds, account.ModelAPIs, store.UsageGroups, store.PresenceStates, store.PresenceGroups,
 	account.TodoStatuses,

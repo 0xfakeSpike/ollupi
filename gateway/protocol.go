@@ -22,6 +22,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/wshub"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -159,12 +160,14 @@ var protocol = struct {
 		"skill/read":                   read(handle((*conn).skillRead)),
 		"skill/set":                    handle((*conn).skillSet),
 		"skill/delete":                 handle((*conn).skillDelete),
+		"skill/parse":                  read(handle((*conn).skillParse)),
 		"catalog/read":                 operator(read(handle((*conn).catalogRead))),
 		"catalog/set":                  operator(handle((*conn).catalogSet)),
 		"user/read":                    read(handle((*conn).userRead)),
 		"user/update":                  handle((*conn).userUpdate),
 		"user/list":                    operator(read(handle((*conn).userList))),
 		"user/create":                  operator(handle((*conn).userCreate)),
+		"user/delete":                  operator(handle((*conn).userDelete)),
 		"usage/query":                  read(handle((*conn).usageQuery)),
 		"presence/record":              handle((*conn).presenceRecord),
 		"presence/summary":             read(handle((*conn).presenceSummary)),
@@ -175,6 +178,10 @@ var protocol = struct {
 		"settings/read":                read(handle((*conn).settingsRead)),
 		"settings/update":              handle((*conn).settingsUpdate),
 		"settings/updatePermissions":   handle((*conn).settingsPermissions),
+		"clientTool/list":              read(handle((*conn).clientToolList)),
+		"clientTool/describe":          handle((*conn).clientToolDescribe),
+		"clientTool/result":            handle((*conn).clientToolResult),
+		"clientTool/readFile":          read(handle((*conn).clientToolReadFile)),
 	},
 	notifications: map[string]reflect.Type{
 		notifyThreadChanged:      reflect.TypeFor[ThreadChangedNotification](),
@@ -235,14 +242,26 @@ var protocol = struct {
 		http.StatusInternalServerError: {"internalError", ReconnectBackoff},
 		http.StatusServiceUnavailable:  {"unavailable", ReconnectRetryAfter},
 	},
-	limits: Limits{SearchRunes: app.MaxSearchRunes, SearchTerms: app.MaxSearchTerms, SkillBytes: skill.MaxBytes},
-	paths:  map[string]string{"attachment": AttachmentPath, "upload": UploadPath, "workspaceFile": WorkspaceFilePath, "terminal": TerminalPath},
+	limits: Limits{SearchRunes: app.MaxSearchRunes, SearchTerms: app.MaxSearchTerms, SkillBytes: skill.MaxBytes,
+		DeviceOutputBytes: app.MaxDeviceOutputBytes, DeviceFileBytes: app.MaxDeviceFileBytes, MessageBytes: maxMessageBytes,
+		DeviceWaitSeconds: int(run.ClientWait / time.Second)},
+	paths: map[string]string{"attachment": AttachmentPath, "upload": UploadPath, "workspaceFile": WorkspaceFilePath, "terminal": TerminalPath},
 }
 
 type Limits struct {
 	SearchRunes int `json:"searchRunes"`
 	SearchTerms int `json:"searchTerms"`
 	SkillBytes  int `json:"skillBytes"`
+	// MessageBytes is the largest message a client may send; a device's
+	// result, its files in base64 among it, fits in one.
+	MessageBytes int `json:"messageBytes"`
+	// DeviceOutputBytes is the most of a device's output the agent reads,
+	// and DeviceFileBytes the largest file a device reads or saves.
+	DeviceOutputBytes int `json:"deviceOutputBytes"`
+	DeviceFileBytes   int `json:"deviceFileBytes"`
+	// DeviceWaitSeconds is how long a call waits for its device at each
+	// stage before it fails.
+	DeviceWaitSeconds int `json:"deviceWaitSeconds"`
 }
 
 type method struct {
@@ -314,6 +333,13 @@ type ClientInfo struct {
 
 type InitializeParams struct {
 	ClientInfo ClientInfo `json:"clientInfo"`
+	// Device names the user's device the connection is from; a connection
+	// from one picks up the calls handed to it (clientTool/list, and the
+	// items whose client names it).
+	Device *DeviceInfo `json:"device,omitempty"`
+	// Tools are the tools the device runs, for as long as it stays
+	// connected: the agent sees them from its next run on.
+	Tools []DeviceProvider `json:"tools,omitempty"`
 }
 
 type ServerInfo struct {
@@ -470,6 +496,10 @@ type UserCreateParams struct {
 	Name string `json:"name"`
 }
 
+type UserDeleteParams struct {
+	ID string `json:"id"`
+}
+
 type UserUpdateParams struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -564,6 +594,36 @@ type SkillSetParams struct {
 	Instructions string       `json:"instructions"`
 	Roles        []agent.Name `json:"roles"`
 	Files        []SkillFile  `json:"files,omitempty"`
+}
+
+// SkillParseParams is a skill folder in the Agent Skills format, as a client
+// read it: the folder's name, which is the skill's, and its files by their
+// paths in it, SKILL.md among them, each in base64.
+type SkillParseParams struct {
+	Folder string            `json:"folder"`
+	Files  []SkillFolderFile `json:"files"`
+}
+
+type SkillFolderFile struct {
+	Path       string `json:"path"`
+	Data       string `json:"data"`
+	Executable bool   `json:"executable,omitempty"`
+}
+
+// SkillParseResult is the folder's skill as skill/set takes it, without the
+// agents it is given to, which the person chooses. Skipped are the files
+// ollupi keeps none of.
+type SkillParseResult struct {
+	Skill   SkillFields `json:"skill"`
+	Skipped []string    `json:"skipped"`
+}
+
+type SkillFields struct {
+	Name         string      `json:"name"`
+	Description  string      `json:"description"`
+	Version      string      `json:"version,omitempty"`
+	Instructions string      `json:"instructions"`
+	Files        []SkillFile `json:"files"`
 }
 
 type SkillResult struct {
@@ -978,6 +1038,8 @@ var errorCodes = []struct {
 	{app.ErrInvalidQuery, jsonrpc.CodeInvalidParams},
 	{app.ErrInvalidPresence, jsonrpc.CodeInvalidParams},
 	{app.ErrInvalidTodo, jsonrpc.CodeInvalidParams},
+	{app.ErrInvalidDeviceFile, jsonrpc.CodeInvalidParams},
+	{app.ErrInvalidUser, jsonrpc.CodeInvalidParams},
 	{app.ErrSearchTimedOut, errSearchTimedOut},
 	{account.ErrInvalidModelProvider, jsonrpc.CodeInvalidParams},
 	{account.ErrInvalidName, jsonrpc.CodeInvalidParams},

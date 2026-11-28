@@ -35,6 +35,10 @@ func Decode(kind EntryKind, raw []byte) (Body, error) {
 		b, err = decode[InputAsked](raw)
 	case KindAnswered:
 		b, err = decode[Answered](raw)
+	case KindClientAsked:
+		b, err = decode[ClientAsked](raw)
+	case KindClientDescribed:
+		b, err = decode[ClientDescribed](raw)
 	case KindToolResult:
 		b, err = decode[ToolResult](raw)
 	case KindChildLaunched:

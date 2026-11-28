@@ -11,6 +11,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/0xfakeSpike/ollupi/device"
 	"github.com/0xfakeSpike/ollupi/pkg/wshub"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/rs/cors"
@@ -29,6 +30,9 @@ type Options struct {
 	AllowedHosts   []string
 	Connections    wshub.Options
 	Admit          func(ctx context.Context, user string) error
+	// Devices keeps the users' devices that connect, with the tools they
+	// run; nil takes no device's tools.
+	Devices *device.Registry
 }
 
 func NewServer(a *app.App, feed *store.Feed, opts Options) (*Server, error) {
@@ -48,6 +52,7 @@ func NewServer(a *app.App, feed *store.Feed, opts Options) (*Server, error) {
 		authenticate: opts.Authenticate,
 		welcome:      opts.Welcome,
 		admit:        opts.Admit,
+		devices:      opts.Devices,
 		hosts:        append(slices.Clone(localHosts), opts.AllowedHosts...),
 		origins:      append([]string{"localhost:*", "127.0.0.1:*", "[::1]:*"}, opts.AllowedOrigins...),
 		hub:          hub,
