@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/0xfakeSpike/ollupi/environment"
 	"io"
 	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,10 +25,12 @@ import (
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
 	"github.com/0xfakeSpike/ollupi/device"
+	"github.com/0xfakeSpike/ollupi/environment"
 	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool/mcp"
@@ -166,6 +168,11 @@ func serve(t *testing.T) (store.Store, func(token string, init ...InitializePara
 // them.
 func serveWelcoming(t *testing.T) (store.Store, func(token string, init ...InitializeParams) *client, *[]string) {
 	t.Helper()
+	return serveWelcomingWithSandbox(t, "local", sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}})
+}
+
+func serveWelcomingWithSandbox(t *testing.T, providerID string, provider sandbox.Provider) (store.Store, func(token string, init ...InitializeParams) *client, *[]string) {
+	t.Helper()
 	welcomed := new([]string)
 	ctx := context.Background()
 	st, err := sqlite.Open(t.TempDir())
@@ -176,7 +183,7 @@ func serveWelcoming(t *testing.T) (store.Store, func(token string, init ...Initi
 	if err := st.Update(ctx, func(tx store.Tx) error { return tx.SetCatalog(served) }); err != nil {
 		t.Fatal(err)
 	}
-	envs, err := environment.New(st, map[string]sandbox.Provider{"local": sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}}, "local")
+	envs, err := environment.New(st, map[string]sandbox.Provider{providerID: provider}, providerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +229,53 @@ func serveWelcoming(t *testing.T) (store.Store, func(token string, init ...Initi
 		}
 		return c
 	}, welcomed
+}
+
+func TestWorkspaceGitHubRepository(t *testing.T) {
+	token := strings.Repeat("a", 64)
+	runner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/health" || r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer runner.Close()
+	provider, err := macrunner.New(runner.URL, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, dial, _ := serveWelcomingWithSandbox(t, "mac", provider)
+	c := dial("secret")
+	for _, link := range []string{"", "https://github.com/owner", "https://github.com/owner/repo/tree/main", "https://github.com.example.net/owner/repo"} {
+		reply := c.reply("workspace/add", WorkspaceAddParams{Path: "/workspace", GitHubURL: link})
+		if reply.Error == nil || reply.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("invalid repository %q: %+v", link, reply)
+		}
+	}
+	const repository = "https://github.com/Owner/Repo"
+	var added WorkspaceResult
+	const ssh = "git@github.com:Owner/Repo.git"
+	c.call("workspace/add", WorkspaceAddParams{Path: "/workspace", GitHubURL: ssh + "/"}, &added)
+	if added.Workspace.ID == "" || added.Workspace.GitHubURL != ssh {
+		t.Fatalf("new workspace: %+v", added)
+	}
+	var repeated WorkspaceResult
+	c.call("workspace/add", WorkspaceAddParams{Path: "/workspace", GitHubURL: strings.ToLower(repository)}, &repeated)
+	if repeated.Workspace.ID != added.Workspace.ID || repeated.Workspace.GitHubURL != ssh {
+		t.Fatalf("re-added workspace: %+v", repeated)
+	}
+	reply := c.reply("workspace/add", WorkspaceAddParams{Path: "/workspace", GitHubURL: "https://github.com/Owner/Other"})
+	if reply.Error == nil || reply.Error.Code != jsonrpc.CodeInvalidParams {
+		t.Fatalf("replacing a repository should fail: %+v", reply)
+	}
+	var renamed WorkspaceResult
+	c.call("workspace/rename", WorkspaceRenameParams{WorkspaceID: added.Workspace.ID, Name: "Project"}, &renamed)
+	var listed WorkspaceListResult
+	dial("secret").call("workspace/list", Empty{}, &listed)
+	if !slices.ContainsFunc(listed.Data, func(w WorkspaceRow) bool {
+		return w.ID == added.Workspace.ID && w.Name == "Project" && w.GitHubURL == ssh
+	}) {
+		t.Fatalf("repository missing from saved workspaces: %+v", listed.Data)
+	}
 }
 
 func TestAClientHearsWhatChangesAndAnswersWhatWaitsOnIt(t *testing.T) {
@@ -366,7 +420,7 @@ func TestAListAndTheChangesAfterItShareOneSequence(t *testing.T) {
 	var workspaces WorkspaceListResult
 	c.call("workspace/list", Empty{}, &workspaces)
 	var workspace WorkspaceResult
-	c.call("workspace/add", WorkspaceAddParams{Path: t.TempDir()}, &workspace)
+	c.call("workspace/add", WorkspaceAddParams{Path: t.TempDir(), GitHubURL: "https://github.com/example/project"}, &workspace)
 	var moved WorkspaceChangedNotification
 	json.Unmarshal(c.until(notifyWorkspaceChanged).Params, &moved)
 	if moved.Workspace.ID != workspace.Workspace.ID || moved.Seq <= workspaces.Seq {
@@ -692,7 +746,7 @@ func TestAWorkspaceFileIsServedOverHTTPAndNothingOutsideIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var added WorkspaceResult
-	c.call("workspace/add", WorkspaceAddParams{Path: dir}, &added)
+	c.call("workspace/add", WorkspaceAddParams{Path: dir, GitHubURL: "https://github.com/example/project"}, &added)
 	var listed WorkspaceFilesResult
 	c.call("workspace/listFiles", WorkspacePathParams{WorkspaceID: added.Workspace.ID}, &listed)
 	if len(listed.Data) != 1 || listed.Data[0].Name != "a b.png" {
@@ -723,7 +777,7 @@ func TestATerminalStreamsWhatItsShellPrintsUntilItExits(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	_, c := connect(t)
 	var added WorkspaceResult
-	c.call("workspace/add", WorkspaceAddParams{Path: t.TempDir()}, &added)
+	c.call("workspace/add", WorkspaceAddParams{Path: t.TempDir(), GitHubURL: "https://github.com/example/project"}, &added)
 	var opened TerminalOpenResult
 	c.call("terminal/open", TerminalOpenParams{WorkspaceID: added.Workspace.ID, Cols: 80, Rows: 24}, &opened)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

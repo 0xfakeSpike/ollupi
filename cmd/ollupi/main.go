@@ -29,6 +29,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
+	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/server"
 	"github.com/0xfakeSpike/ollupi/skill"
 )
@@ -70,7 +71,7 @@ func serve(args []string) int {
 		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
 		cloudflareURL  = fs.String("cloudflare-sandbox", "", "URL of a Cloudflare sandbox bridge this server offers (its token comes from SANDBOX_API_KEY; SANDBOX_API_URL also works)")
 		cloudflareRoot = fs.String("cloudflare-root", "/workspace", "the folder of a Cloudflare sandbox an environment is rooted at")
-		firstSandbox   = fs.String("default-sandbox", "", "the provider a new profile's first environment is of: local (default), or cloudflare when it is offered")
+		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
 		scratch        = fs.String("scratch", "", "a folder of the home the first profile's first environment uses, instead of users/<profile>/<environment>")
 		starterSkills  = fs.String("starter-skills", "", "a folder of skill folders (SKILL.md and the files beside it) every new profile's main agent starts with")
 	)
@@ -115,6 +116,14 @@ func serve(args []string) int {
 	// A Cloudflare sandbox bridge is one more sandbox this deployment offers;
 	// its token comes from the environment, never from an argument.
 	sandboxes := map[string]sandbox.Provider{}
+	if address := strings.TrimSpace(os.Getenv("OLLUPI_MAC_SANDBOX_URL")); address != "" {
+		p, err := macrunner.New(address, os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN"))
+		if err != nil {
+			slog.Error("serve: the Mac sandbox", "error", err)
+			return 2
+		}
+		sandboxes["mac"] = p
+	}
 	if address := firstOf(*cloudflareURL, os.Getenv("SANDBOX_API_URL")); address != "" {
 		p, err := cloudflare.New(cloudflare.Config{BaseURL: address, APIKey: os.Getenv("SANDBOX_API_KEY"), Root: *cloudflareRoot})
 		if err != nil {

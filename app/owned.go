@@ -33,9 +33,13 @@ func (a *App) Workspaces(ctx context.Context, user string) (ws []account.Workspa
 	return ws, seq, err
 }
 
-// AddWorkspace makes a folder of one of the user's environments a
-// workspace; an empty environment is the user's first.
-func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name string) (account.Workspace, error) {
+// AddWorkspace registers a project folder and its GitHub repository in one
+// of the user's environments; an empty environment means the user's first.
+func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, githubURL string) (account.Workspace, error) {
+	githubURL, err := account.GitHubRepositoryURL(githubURL)
+	if err != nil {
+		return account.Workspace{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, workspaceTimeout)
 	defer cancel()
 	env, err := a.environment(ctx, user, environment)
@@ -62,14 +66,30 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name st
 	}
 	i := slices.IndexFunc(existing, func(w account.Workspace) bool { return w.Environment == env.ID && box.Same(ctx, w.Root, root) })
 	now := time.Now().UTC()
-	w := account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Root: root, Kind: account.ProjectWorkspace, Created: now, Updated: now}
-	if i >= 0 {
-		if w = existing[i]; w.Archived == nil {
-			return w, nil
+	w := account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Root: root, GitHubURL: githubURL, Kind: account.ProjectWorkspace, Created: now, Updated: now}
+	err = a.st.Update(ctx, func(tx store.Tx) error {
+		if i >= 0 {
+			stored, err := tx.Workspace(user, existing[i].ID)
+			if err != nil {
+				return err
+			}
+			if stored.Kept() {
+				return fmt.Errorf("%w: %s is a built-in workspace", ErrInvalidPath, stored.Name)
+			}
+			if stored.GitHubURL != "" && !account.SameGitHubRepository(stored.GitHubURL, githubURL) {
+				return fmt.Errorf("%w: this folder is already linked to %s", account.ErrInvalidGitHubURL, stored.GitHubURL)
+			}
+			w = stored
+			if w.Archived == nil && w.GitHubURL != "" {
+				return nil
+			}
+			if w.GitHubURL == "" {
+				w.GitHubURL = githubURL
+			}
+			w.Archived, w.Updated = nil, now
 		}
-		w.Archived, w.Updated = nil, now
-	}
-	err = a.st.Update(ctx, func(tx store.Tx) error { return tx.PutWorkspace(user, w) })
+		return tx.PutWorkspace(user, w)
+	})
 	return w, err
 }
 

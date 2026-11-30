@@ -5177,12 +5177,16 @@
         "name": {
           "type": "string"
         },
+        "githubUrl": {
+          "type": "string"
+        },
         "environmentId": {
           "type": "string"
         }
       },
       "required": [
-        "path"
+        "path",
+        "githubUrl"
       ],
       "additionalProperties": false
     },
@@ -5510,6 +5514,9 @@
           "type": "string"
         },
         "rootPath": {
+          "type": "string"
+        },
+        "githubUrl": {
           "type": "string"
         },
         "movingTo": {

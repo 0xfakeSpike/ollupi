@@ -64,7 +64,7 @@ func TestEnvironmentsBecomeSandboxesOfAProvider(t *testing.T) {
 		t.Errorf("a conversation of the cloud machine is in %q, not the scratch workspace %+v", th.Workspace, scratch)
 	}
 	w := read(t, s, func(r store.Reader) (account.Workspace, error) { return r.Workspace("u", "w") })
-	if w.Environment != "here" || w.Root != "/srv/app" {
+	if w.Environment != "here" || w.Root != "/srv/app" || w.GitHubURL != "" {
 		t.Errorf("the workspace %+v", w)
 	}
 	inUse := read(t, s, func(r store.Reader) (bool, error) { return r.EnvironmentInUse("u", "here") })

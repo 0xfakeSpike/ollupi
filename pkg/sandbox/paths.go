@@ -1,45 +1,14 @@
+//go:build !local_sandbox
+
 package sandbox
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 )
-
-func canonicalPath(path, home string) (string, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return "", fmt.Errorf("sandbox: empty path")
-	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		if home == "" {
-			return "", fmt.Errorf("sandbox: %q needs a home directory", path)
-		}
-		path = filepath.Join(home, strings.TrimPrefix(path, "~"))
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	existing, rest := abs, ""
-	for {
-		resolved, err := filepath.EvalSymlinks(existing)
-		if err == nil {
-			return filepath.Join(resolved, rest), nil
-		}
-		if !os.IsNotExist(err) {
-			return "", fmt.Errorf("sandbox: resolve %q: %w", abs, err)
-		}
-		parent := filepath.Dir(existing)
-		if parent == existing {
-			return abs, nil
-		}
-		rest = filepath.Join(filepath.Base(existing), rest)
-		existing = parent
-	}
-}
 
 func CanonicalDirectory(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
@@ -61,15 +30,6 @@ func CanonicalDirectory(path string) (string, error) {
 		return "", fmt.Errorf("%q is not a directory", resolved)
 	}
 	return filepath.Clean(resolved), nil
-}
-
-var caselessNames = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
-
-func within(root, path string) bool {
-	if caselessNames {
-		root, path = strings.ToLower(root), strings.ToLower(path)
-	}
-	return Within(root, path)
 }
 
 func Within(root, path string) bool {

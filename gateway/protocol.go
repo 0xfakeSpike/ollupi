@@ -689,8 +689,9 @@ type WorkspaceListResult struct {
 }
 
 type WorkspaceAddParams struct {
-	Path string `json:"path"`
-	Name string `json:"name,omitempty"`
+	Path      string `json:"path"`
+	Name      string `json:"name,omitempty"`
+	GitHubURL string `json:"githubUrl"`
 	// EnvironmentID is the environment whose folder path is; omitted, the
 	// user's first.
 	EnvironmentID string `json:"environmentId,omitempty"`
@@ -1043,6 +1044,7 @@ var errorCodes = []struct {
 	{app.ErrSearchTimedOut, errSearchTimedOut},
 	{account.ErrInvalidModelProvider, jsonrpc.CodeInvalidParams},
 	{account.ErrInvalidName, jsonrpc.CodeInvalidParams},
+	{account.ErrInvalidGitHubURL, jsonrpc.CodeInvalidParams},
 	{account.ErrInvalidMCPServer, jsonrpc.CodeInvalidParams},
 	{account.ErrUnknownModel, jsonrpc.CodeInvalidParams},
 	{policy.ErrInvalidSettings, jsonrpc.CodeInvalidParams},

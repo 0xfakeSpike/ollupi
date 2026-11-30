@@ -110,12 +110,7 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 		}
 	}
 
-	// This machine is always one of the sandboxes: every environment of it is
-	// a folder of the home, commands in it limited as ollupi limits them.
 	sandboxID := cfg.Sandbox
-	if sandboxID == "" {
-		sandboxID = LocalSandbox
-	}
 	sandboxes := make(map[string]sandbox.Provider, len(cfg.Sandboxes)+1)
 	for id, p := range cfg.Sandboxes {
 		if p == nil {
@@ -123,9 +118,22 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 		}
 		sandboxes[id] = p
 	}
-	sandboxes[LocalSandbox] = thisMachine(cfg.Home, dataHome, cfg.First.ID, cfg.Scratch, func(ctx context.Context, user string) (string, error) {
-		return firstEnvironment(ctx, st, user)
-	})
+	if sandbox.LocalAvailable {
+		sandboxes[LocalSandbox] = thisMachine(cfg.Home, dataHome, cfg.First.ID, cfg.Scratch, func(ctx context.Context, user string) (string, error) {
+			return firstEnvironment(ctx, st, user)
+		})
+		if sandboxID == "" {
+			sandboxID = LocalSandbox
+		}
+	}
+	if sandboxID == "" && len(sandboxes) == 1 {
+		for id := range sandboxes {
+			sandboxID = id
+		}
+	}
+	if sandboxID == "" {
+		return nil, errors.New("server: configure an external sandbox and select the default with --default-sandbox if more than one is offered")
+	}
 	if _, ok := sandboxes[sandboxID]; !ok {
 		return nil, fmt.Errorf("server: the first sandbox %q is not one this server offers", sandboxID)
 	}
@@ -136,7 +144,7 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 		Tools: cfg.Tools,
 		// The app's Super Agent is ollupi's hub: the user's one hub
 		// workspace hands work out to the project workspaces.
-		Hub:       true,
+		Hub:       sandboxID != "mac",
 		Sandboxes: sandboxes,
 		Sandbox:   sandboxID,
 		Gateway: &gateway.Options{

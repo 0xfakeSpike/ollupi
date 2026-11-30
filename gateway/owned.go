@@ -131,7 +131,7 @@ func (c *conn) workspaceList(ctx context.Context, _ Empty) (WorkspaceListResult,
 }
 
 func (c *conn) workspaceAdd(ctx context.Context, p WorkspaceAddParams) (WorkspaceResult, error) {
-	w, err := c.s.app.AddWorkspace(ctx, c.user, p.EnvironmentID, p.Path, p.Name)
+	w, err := c.s.app.AddWorkspace(ctx, c.user, p.EnvironmentID, p.Path, p.Name, p.GitHubURL)
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
