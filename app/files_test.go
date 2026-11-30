@@ -2,7 +2,6 @@ package app
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -16,6 +15,7 @@ import (
 func TestAWorkspacesFilesAreReadInsideItsRootOnly(t *testing.T) {
 	f := setup(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	initCheckout(t, dir, "https://github.com/example/project")
 	os.MkdirAll(filepath.Join(dir, "src", ".git"), 0o755)
 	os.WriteFile(filepath.Join(dir, "file10.txt"), []byte("ten"), 0o600)
 	os.WriteFile(filepath.Join(dir, "file2.txt"), []byte("two"), 0o600)
@@ -79,34 +79,25 @@ func TestAWorkspacesFilesAreReadInsideItsRootOnly(t *testing.T) {
 }
 
 func TestAPersonCommitsAWorkspacesChanges(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	f := setup(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	project := filepath.Join(dir, "project")
 	os.Mkdir(project, 0o755)
-	git := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "user.name=T", "-c", "user.email=t@example.com"}, args...)...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %s", args, out)
-		}
-	}
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", project, "project", "https://github.com/example/project"))
-	if c := must[Changes](t)(f.a.Changes(f.ctx, "u", w.ID)); c.Repo {
+	home := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", ""))
+	if c := must[Changes](t)(f.a.Changes(f.ctx, "u", home.Workspace)); c.Repo {
 		t.Errorf("changes outside a repository %+v", c)
 	}
-	git("init", "-q", "-b", "main")
+	const url = "https://github.com/example/project"
+	initCheckout(t, project, url)
 	os.WriteFile(filepath.Join(project, "kept.txt"), []byte("one\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, "outside.txt"), []byte("x\n"), 0o600)
-	git("add", ".")
-	git("commit", "-q", "-m", "first")
+	checkoutGit(t, project, "add", ".")
+	checkoutGit(t, project, "commit", "-q", "-m", "first")
 	os.WriteFile(filepath.Join(project, "kept.txt"), []byte("one\ntwo\n"), 0o600)
 	os.WriteFile(filepath.Join(project, "new.txt"), []byte("new\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "outside.txt"), []byte("changed\n"), 0o600)
 
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", project, "project", url))
+	project = must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID)).Root
 	c := must[Changes](t)(f.a.Changes(f.ctx, "u", w.ID))
 	if !c.Repo || c.Head.Branch != "main" || len(c.Files) != 2 {
 		t.Fatalf("the changes %+v", c)
