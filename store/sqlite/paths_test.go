@@ -43,6 +43,27 @@ func TestWorkspaceRootsTravel(t *testing.T) {
 	}
 }
 
+func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
+	home := t.TempDir()
+	s := open(t, home)
+	putRoot(t, s, "w1", "/srv/project")
+	const repo = "git@github.com:owner/project.git"
+	if err := s.g.Exec("INSERT INTO workspace_repositories(workspace_id, github_url) VALUES ('w1', ?)", repo).Error; err != nil {
+		t.Fatal(err)
+	}
+	// The association table can be populated while the installed server is
+	// still on v29. Migration 30 must keep those associations on first open.
+	if err := s.g.Exec("PRAGMA user_version = 29").Error; err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	reopened := open(t, home)
+	w := read(t, reopened, func(r store.Reader) (account.Workspace, error) { return r.Workspace("a", "w1") })
+	if w.GitHubURL != repo || w.Root != "/srv/project" {
+		t.Fatalf("workspace after upgrade: %+v", w)
+	}
+}
+
 // A store written before roots were kept relative carries over too: opening
 // it here rewrites each row once.
 func TestAbsoluteRootsBecomeRelative(t *testing.T) {

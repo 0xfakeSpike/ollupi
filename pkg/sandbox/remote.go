@@ -1,3 +1,5 @@
+//go:build !local_sandbox
+
 package sandbox
 
 import (
@@ -7,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -221,4 +224,20 @@ func (r *remote) Folder(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("sandbox: make %s: %w", path, err)
 	}
 	return path, nil
+}
+
+func trashInfoPath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
+}
+
+// keptName is name if it names one folder.
+func keptName(name string) error {
+	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+		return fmt.Errorf("sandbox: %q cannot name a folder", name)
+	}
+	return nil
 }

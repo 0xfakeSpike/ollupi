@@ -4,11 +4,26 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
 )
+
+func testServerOptions(t *testing.T) options {
+	t.Helper()
+	if sandbox.LocalAvailable {
+		return options{}
+	}
+	p, err := macrunner.New("http://127.0.0.1:59191", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return options{sandboxes: map[string]sandbox.Provider{"mac": p}}
+}
 
 func TestServeNeedsBothTokens(t *testing.T) {
 	t.Setenv("OLLUPI_GATEWAY_TOKEN", "")
@@ -28,7 +43,7 @@ func TestServeRefusesOneSecretForBoth(t *testing.T) {
 
 func TestANewStoreStartsWithTheAdmin(t *testing.T) {
 	ctx := context.Background()
-	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", options{})
+	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", testServerOptions(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +76,7 @@ func TestANewStoreStartsWithTheAdmin(t *testing.T) {
 func TestASecondStartKeepsTheStore(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
-	h, err := newServer(ctx, home, "gateway", "operator", options{})
+	h, err := newServer(ctx, home, "gateway", "operator", testServerOptions(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +85,7 @@ func TestASecondStartKeepsTheStore(t *testing.T) {
 	}
 	h.Close()
 
-	h, err = newServer(ctx, home, "gateway", "operator", options{})
+	h, err = newServer(ctx, home, "gateway", "operator", testServerOptions(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +97,10 @@ func TestASecondStartKeepsTheStore(t *testing.T) {
 
 func TestANewProfileStartsWithTheStarterSkills(t *testing.T) {
 	ctx := context.Background()
-	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", options{starter: skill.Starter("../../examples/skills", mainRoles), scratch: "scratch"})
+	opts := testServerOptions(t)
+	opts.starter = skill.Starter("../../examples/skills", mainRoles)
+	opts.scratch = "scratch"
+	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", opts)
 	if err != nil {
 		t.Fatal(err)
 	}

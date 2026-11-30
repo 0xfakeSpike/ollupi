@@ -272,8 +272,8 @@ func TestASubagentTakesMessagesInItsRoleAndKeepsRulesInItsWorkspace(t *testing.T
 	dir := t.TempDir()
 	os.Mkdir(filepath.Join(dir, "home"), 0o755)
 	os.Mkdir(filepath.Join(dir, "docs"), 0o755)
-	home := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "home"), ""))
-	docs := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "docs"), ""))
+	home := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "home"), "", "https://github.com/example/project"))
+	docs := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "docs"), "", "https://github.com/example/project"))
 	parent := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", home.ID, "", ""))
 	now := time.Now().UTC()
 	err := f.st.Update(f.ctx, func(tx store.Tx) error {
@@ -380,7 +380,7 @@ func TestAttachmentsAreCopiedAndGoWithTheirConversation(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "secret.txt")
 	os.WriteFile(outside, []byte("no"), 0o600)
 	os.Symlink(outside, filepath.Join(dir, "link.txt"))
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "plans"))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "plans", "https://github.com/example/project"))
 	in := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
 	for _, rel := range []string{"../secret.txt", "link.txt", "missing.md"} {
 		if _, _, err := f.a.Send(f.ctx, "u", in.ID, Input{Attachments: []AttachmentInput{{Workspace: w.ID, Path: rel}}}); err == nil {
@@ -412,8 +412,8 @@ func TestAWorkspaceMovesOnlyWhenItsConversationsAreIdle(t *testing.T) {
 	root, to := filepath.Join(dir, "project"), filepath.Join(dir, "moved")
 	os.Mkdir(root, 0o755)
 	os.Mkdir(to, 0o755)
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, ""))
-	if again := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root+"/", "other")); again.ID != w.ID || w.Name != "project" {
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, "", "https://github.com/example/project"))
+	if again := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root+"/", "other", "https://github.com/example/project")); again.ID != w.ID || w.Name != "project" {
 		t.Errorf("the same folder twice: %+v %+v", w, again)
 	}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
@@ -434,7 +434,7 @@ func TestAWorkspaceMovesOnlyWhenItsConversationsAreIdle(t *testing.T) {
 
 func TestAWorkspaceKeepsItsInstructionsAndProviders(t *testing.T) {
 	f := setup(t)
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "plans"))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "plans", "https://github.com/example/project"))
 	got := must[account.Workspace](t)(f.a.UpdateWorkspaceInstructions(f.ctx, "u", w.ID, "  Plan, do not build.  "))
 	if got.Instructions != "Plan, do not build." {
 		t.Errorf("the instructions %q", got.Instructions)
@@ -455,7 +455,7 @@ func TestAWorkspaceKeepsItsInstructionsAndProviders(t *testing.T) {
 
 func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 	f := setup(t)
-	docs := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "docs"))
+	docs := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "docs", "https://github.com/example/project"))
 	if docs.Kind != account.ProjectWorkspace {
 		t.Errorf("a new workspace is %q", docs.Kind)
 	}
@@ -583,7 +583,7 @@ func TestAMoveWaitsForATurnBeingQueued(t *testing.T) {
 	root, to := filepath.Join(dir, "project"), filepath.Join(dir, "moved")
 	os.Mkdir(root, 0o755)
 	os.Mkdir(to, 0o755)
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, ""))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, "", "https://github.com/example/project"))
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
 	checked, release := make(chan struct{}), make(chan struct{})
 	queued := make(chan error, 1)
@@ -621,8 +621,8 @@ func TestAMoveLeftByACrashIsSettledOnStart(t *testing.T) {
 	dir := t.TempDir()
 	os.Mkdir(filepath.Join(dir, "stayed"), 0o755)
 	os.Mkdir(filepath.Join(dir, "went"), 0o755)
-	stayed := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "stayed"), ""))
-	went := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "went"), ""))
+	stayed := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "stayed"), "", "https://github.com/example/project"))
+	went := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "went"), "", "https://github.com/example/project"))
 	landed := filepath.Join(filepath.Dir(went.Root), "landed")
 	if err := os.Rename(went.Root, landed); err != nil {
 		t.Fatal(err)
@@ -663,8 +663,8 @@ func TestAWorkspaceAndItsConversationsAreInOneEnvironment(t *testing.T) {
 	other := must[account.Environment](t)(f.a.AddEnvironment(f.ctx, "u", "Elsewhere", "local", nil))
 
 	dir := t.TempDir()
-	here := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "here"))
-	there := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", other.ID, dir, "there"))
+	here := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "here", "https://github.com/example/project"))
+	there := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", other.ID, dir, "there", "https://github.com/example/project"))
 	if here.Environment != first.ID || there.Environment != other.ID || here.ID == there.ID {
 		t.Errorf("one folder in two environments: %+v, %+v", here, there)
 	}

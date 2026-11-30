@@ -72,7 +72,7 @@ func (f *fixture) workspace(name string) account.Workspace {
 	f.t.Helper()
 	dir := filepath.Join(f.t.TempDir(), name)
 	os.Mkdir(dir, 0o755)
-	w, err := f.a.AddWorkspace(f.ctx, "u", "", dir, name)
+	w, err := f.a.AddWorkspace(f.ctx, "u", "", dir, name, "https://github.com/example/project")
 	if err != nil {
 		f.t.Fatal(err)
 	}

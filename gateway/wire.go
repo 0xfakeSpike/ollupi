@@ -182,6 +182,7 @@ type WorkspaceRow struct {
 	Name          string                `json:"name"`
 	EnvironmentID string                `json:"environmentId"`
 	RootPath      string                `json:"rootPath"`
+	GitHubURL     string                `json:"githubUrl,omitempty"`
 	MovingTo      string                `json:"movingTo,omitempty"`
 	Kind          account.WorkspaceKind `json:"kind"`
 	Instructions  string                `json:"instructions,omitempty"`
@@ -193,7 +194,7 @@ type WorkspaceRow struct {
 }
 
 func workspaceRow(w account.Workspace) WorkspaceRow {
-	return WorkspaceRow{ID: w.ID, Name: w.Name, EnvironmentID: w.Environment, RootPath: w.Root, MovingTo: w.MovingTo, Kind: w.Kind, Instructions: w.Instructions, Providers: w.Providers,
+	return WorkspaceRow{ID: w.ID, Name: w.Name, EnvironmentID: w.Environment, RootPath: w.Root, GitHubURL: w.GitHubURL, MovingTo: w.MovingTo, Kind: w.Kind, Instructions: w.Instructions, Providers: w.Providers,
 		Settings: w.Settings, CreatedAt: w.Created, UpdatedAt: w.Updated, ArchivedAt: w.Archived}
 }
 

@@ -15,6 +15,7 @@ import (
 
 var (
 	ErrInvalidName       = errors.New("invalid name")
+	ErrInvalidGitHubURL  = errors.New("invalid GitHub repository link")
 	ErrWorkspaceArchived = errors.New("the workspace is archived; restore it before starting new work")
 	ErrInvalidMCPServer  = errors.New("invalid MCP server")
 )
@@ -71,6 +72,7 @@ type Workspace struct {
 	// Root is the folder; empty for a scratch workspace, whose folder is the
 	// environment's own, as its sandbox names it.
 	Root         string
+	GitHubURL    string
 	MovingTo     string
 	Kind         WorkspaceKind
 	Instructions string
@@ -83,6 +85,38 @@ type Workspace struct {
 
 func (w Workspace) Layer() policy.Layer {
 	return policy.Layer{Of: fmt.Sprintf("the permission settings of workspace %q", w.Name), Settings: w.Settings}
+}
+
+const githubSSH = "git@github.com:"
+
+var githubRepository = regexp.MustCompile(`(?i)^(https://github\.com/|git@github\.com:)([a-z0-9_.-]{1,100})/([a-z0-9_.-]{1,104})/?$`)
+
+func githubRepositoryParts(value string) (prefix, slug string) {
+	if parts := githubRepository.FindStringSubmatch(strings.TrimSpace(value)); len(parts) == 4 {
+		owner, repo := parts[2], strings.TrimSuffix(parts[3], ".git")
+		if owner != "." && owner != ".." && repo != "" && repo != "." && repo != ".." && len(repo) <= 100 {
+			return parts[1], owner + "/" + repo
+		}
+	}
+	return "", ""
+}
+
+// GitHubRepositoryURL normalizes a GitHub link and keeps its transport.
+func GitHubRepositoryURL(value string) (string, error) {
+	prefix, slug := githubRepositoryParts(value)
+	if slug == "" {
+		return "", fmt.Errorf("%w: use https://github.com/owner/repository or git@github.com:owner/repository.git", ErrInvalidGitHubURL)
+	}
+	if strings.EqualFold(prefix, githubSSH) {
+		return githubSSH + slug + ".git", nil
+	}
+	return "https://github.com/" + slug, nil
+}
+
+func SameGitHubRepository(a, b string) bool {
+	_, left := githubRepositoryParts(a)
+	_, right := githubRepositoryParts(b)
+	return left != "" && strings.EqualFold(left, right)
 }
 
 type Providers struct {

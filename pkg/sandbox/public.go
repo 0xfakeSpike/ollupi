@@ -1,3 +1,5 @@
+//go:build !local_sandbox
+
 package sandbox
 
 import (

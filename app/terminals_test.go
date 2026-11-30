@@ -12,7 +12,7 @@ import (
 func TestAWorkspaceHasOneTerminalThatOutlivesWhoWatchesIt(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	f := setup(t)
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "term"))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", t.TempDir(), "term", "https://github.com/example/project"))
 	id := must[string](t)(f.a.OpenTerminal(f.ctx, "u", w.ID, 80, 24))
 	if again := must[string](t)(f.a.OpenTerminal(f.ctx, "u", w.ID, 100, 30)); again != id {
 		t.Errorf("a second open started another terminal: %s, %s", id, again)

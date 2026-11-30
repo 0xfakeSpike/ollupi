@@ -25,7 +25,7 @@ func TestAWorkspacesFilesAreReadInsideItsRootOnly(t *testing.T) {
 	outside := t.TempDir()
 	os.WriteFile(filepath.Join(outside, "secret"), []byte("no"), 0o600)
 	os.Symlink(outside, filepath.Join(dir, "away"))
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "files"))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "files", "https://github.com/example/project"))
 
 	entries := must[[]FileEntry](t)(f.a.ListFiles(f.ctx, "u", w.ID, ""))
 	var names []string
@@ -94,7 +94,7 @@ func TestAPersonCommitsAWorkspacesChanges(t *testing.T) {
 			t.Fatalf("git %v: %s", args, out)
 		}
 	}
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", project, "project"))
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", project, "project", "https://github.com/example/project"))
 	if c := must[Changes](t)(f.a.Changes(f.ctx, "u", w.ID)); c.Repo {
 		t.Errorf("changes outside a repository %+v", c)
 	}

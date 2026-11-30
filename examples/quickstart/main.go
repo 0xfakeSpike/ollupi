@@ -81,7 +81,7 @@ func main() {
 		log.Fatalf("quickstart: user: %v", err)
 	}
 	// The current folder is the project the conversation works in.
-	project, err := h.App.AddWorkspace(ctx, user, "", workDir, "")
+	project, err := h.App.AddWorkspace(ctx, user, "", workDir, "", "https://github.com/example/project")
 	if err != nil {
 		log.Fatalf("quickstart: workspace: %v", err)
 	}

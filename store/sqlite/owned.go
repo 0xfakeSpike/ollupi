@@ -67,6 +67,7 @@ type workspaceRow struct {
 	EnvironmentID string
 	Name          string
 	Root          string
+	GitHubURL     string `gorm:"column:github_url"`
 	MovingTo      string
 	Kind          string
 	Instructions  string
@@ -78,7 +79,7 @@ type workspaceRow struct {
 }
 
 func (row workspaceRow) workspace(base string) (account.Workspace, error) {
-	w := account.Workspace{ID: row.ID, Name: row.Name, Environment: row.EnvironmentID, Root: readRoot(row.Root, base), MovingTo: readRoot(row.MovingTo, base), Kind: account.WorkspaceKind(row.Kind), Instructions: row.Instructions,
+	w := account.Workspace{ID: row.ID, Name: row.Name, Environment: row.EnvironmentID, Root: readRoot(row.Root, base), GitHubURL: row.GitHubURL, MovingTo: readRoot(row.MovingTo, base), Kind: account.WorkspaceKind(row.Kind), Instructions: row.Instructions,
 		Created: row.CreatedAt, Updated: row.UpdatedAt, Archived: row.ArchivedAt}
 	if err := json.Unmarshal([]byte(row.Settings), &w.Settings); err != nil {
 		return account.Workspace{}, fmt.Errorf("store: the settings of workspace %s: %w", row.ID, err)
@@ -89,8 +90,11 @@ func (row workspaceRow) workspace(base string) (account.Workspace, error) {
 	return w, nil
 }
 
+const workspaceRows = `SELECT w.*, COALESCE(repo.github_url, '') AS github_url
+	FROM workspaces w LEFT JOIN workspace_repositories repo ON repo.workspace_id = w.id`
+
 func (r reader) Workspaces(owner string) ([]account.Workspace, error) {
-	return each(r.g.Raw("SELECT * FROM workspaces WHERE user_id = ? ORDER BY name, id", owner),
+	return each(r.g.Raw(workspaceRows+" WHERE w.user_id = ? ORDER BY w.name, w.id", owner),
 		func(row workspaceRow) (account.Workspace, error) { return row.workspace(r.base) })
 }
 
@@ -112,7 +116,7 @@ func (r reader) Moves() ([]store.Move, error) {
 
 func (r reader) Workspace(owner, id string) (account.Workspace, error) {
 	var row workspaceRow
-	if err := notFound(r.g.Raw("SELECT * FROM workspaces WHERE id = ? AND user_id = ?", id, owner).Take(&row).Error); err != nil {
+	if err := notFound(r.g.Raw(workspaceRows+" WHERE w.id = ? AND w.user_id = ?", id, owner).Take(&row).Error); err != nil {
 		return account.Workspace{}, fmt.Errorf("store: workspace %s: %w", id, err)
 	}
 	return row.workspace(r.base)
@@ -608,6 +612,12 @@ func (t *tx) PutWorkspace(owner string, w account.Workspace) error {
 		w.Created, w.Updated, w.Archived).Error
 	if err != nil {
 		return fmt.Errorf("store: workspace %s: %w", w.Name, err)
+	}
+	if w.GitHubURL != "" {
+		if err := t.g.Exec(`INSERT INTO workspace_repositories(workspace_id, github_url) VALUES (?, ?)
+			ON CONFLICT(workspace_id) DO UPDATE SET github_url = excluded.github_url`, w.ID, w.GitHubURL).Error; err != nil {
+			return fmt.Errorf("store: the repository of workspace %s: %w", w.Name, err)
+		}
 	}
 	t.owned = append(t.owned, store.Event{User: owner, Owned: &store.Owned{Workspace: &w}})
 	return nil

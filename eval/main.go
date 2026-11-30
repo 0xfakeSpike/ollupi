@@ -82,7 +82,7 @@ func main() {
 	if err := h.App.EnsureUser(ctx, user); err != nil {
 		log.Fatalf("eval: %v", err)
 	}
-	project, err := h.App.AddWorkspace(ctx, user, "", dir, "")
+	project, err := h.App.AddWorkspace(ctx, user, "", dir, "", "https://github.com/example/project")
 	if err != nil {
 		log.Fatalf("eval: %v", err)
 	}
