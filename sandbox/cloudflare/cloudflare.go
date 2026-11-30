@@ -22,7 +22,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -455,14 +454,6 @@ type Client struct {
 
 func NewClient(baseURL, apiKey string) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, http: &http.Client{}}
-}
-
-func NewClientFromEnv() (*Client, error) {
-	u, k := os.Getenv("SANDBOX_API_URL"), os.Getenv("SANDBOX_API_KEY")
-	if u == "" || k == "" {
-		return nil, errors.New("cloudflare: SANDBOX_API_URL and SANDBOX_API_KEY must both be set")
-	}
-	return NewClient(u, k), nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
