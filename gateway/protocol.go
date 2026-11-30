@@ -754,12 +754,12 @@ type EnvironmentListResult struct {
 }
 
 type SandboxProviderRow struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	ExistingOnly bool   `json:"existingOnly,omitempty"`
-	// Endpoint and TokenConfigured are connection metadata for operators.
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Endpoint, TokenConfigured and RootPath are connection metadata for operators.
 	Endpoint        string `json:"endpoint,omitempty"`
 	TokenConfigured bool   `json:"tokenConfigured,omitempty"`
+	RootPath        string `json:"rootPath,omitempty"`
 }
 
 type EnvironmentAddParams struct {

@@ -68,9 +68,8 @@ func serve(args []string) int {
 		gatewayToken   = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
 		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
 		cloudflareURL  = fs.String("cloudflare-sandbox", "", "set the saved Cloudflare bridge URL (SANDBOX_API_URL also works; set SANDBOX_API_KEY with either option)")
-		cloudflareRoot = fs.String("cloudflare-root", "/workspace", "the folder of a Cloudflare sandbox an environment is rooted at")
+		cloudflareRoot = fs.String("cloudflare-root", "", "override the saved Cloudflare sandbox root (default /workspace)")
 		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
-		scratch        = fs.String("scratch", "", "a folder of the home the first profile's first environment uses, instead of users/<profile>/<environment>")
 		starterSkills  = fs.String("starter-skills", "", "a folder of skill folders (SKILL.md and the files beside it) every new profile's main agent starts with")
 	)
 	if err := fs.Parse(args); err != nil {
@@ -111,11 +110,7 @@ func serve(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if *scratch != "" && (filepath.Base(*scratch) != *scratch || *scratch == "." || *scratch == "..") {
-		slog.Error("serve: --scratch names one folder of the home", "scratch", *scratch)
-		return 2
-	}
-	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), firstSandbox: *firstSandbox, scratch: *scratch}
+	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), firstSandbox: *firstSandbox}
 	if err := configureSandboxes(homeDir, *cloudflareURL, *cloudflareRoot, &opts); err != nil {
 		slog.Error("serve: sandbox settings", "error", err)
 		return 2
@@ -175,12 +170,10 @@ func serve(args []string) int {
 
 // options are what the flags make of a server beyond its home and tokens.
 type options struct {
-	origins, hosts                   []string
-	sandboxes                        map[string]sandbox.Provider
-	firstSandbox                     string
-	scratch                          string
-	legacyMacAddress, legacyMacToken string
-	starter                          func() ([]skill.Package, error)
+	origins, hosts []string
+	sandboxes      map[string]sandbox.Provider
+	firstSandbox   string
+	starter        func() ([]skill.Package, error)
 }
 
 // mainRoles are the main agent's: ollupi runs it as one or the other by the
@@ -192,18 +185,15 @@ var mainRoles = []string{string(agent.FullMain), string(agent.CompactMain)}
 // starting with the admin's profile.
 func newServer(ctx context.Context, home, secret, operator string, o options) (*server.Server, error) {
 	return server.New(ctx, server.Config{
-		Home:             home,
-		Token:            secret,
-		OperatorToken:    operator,
-		AllowedOrigins:   o.origins,
-		AllowedHosts:     o.hosts,
-		Sandboxes:        o.sandboxes,
-		Sandbox:          o.firstSandbox,
-		First:            server.Profile{ID: AdminProfile, Name: AdminName},
-		StarterSkills:    o.starter,
-		Scratch:          o.scratch,
-		LegacyMacAddress: o.legacyMacAddress,
-		LegacyMacToken:   o.legacyMacToken,
+		Home:           home,
+		Token:          secret,
+		OperatorToken:  operator,
+		AllowedOrigins: o.origins,
+		AllowedHosts:   o.hosts,
+		Sandboxes:      o.sandboxes,
+		Sandbox:        o.firstSandbox,
+		First:          server.Profile{ID: AdminProfile, Name: AdminName},
+		StarterSkills:  o.starter,
 	})
 }
 

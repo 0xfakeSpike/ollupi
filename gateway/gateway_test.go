@@ -261,13 +261,13 @@ func TestEnvironmentProviderMetadata(t *testing.T) {
 	_, dial, _ := serveWelcomingWithSandbox(t, "cloudflare", provider)
 	var member EnvironmentListResult
 	dial("secret").call("environment/list", Empty{}, &member)
-	if len(member.Providers) != 1 || member.Providers[0].Endpoint != "" || member.Providers[0].TokenConfigured {
+	if len(member.Providers) != 1 || member.Providers[0].Endpoint != "" || member.Providers[0].TokenConfigured || member.Providers[0].RootPath != "" {
 		t.Fatalf("a non-operator saw provider connection metadata: %+v", member.Providers)
 	}
 
 	var operator EnvironmentListResult
 	dial("operator").call("environment/list", Empty{}, &operator)
-	if len(operator.Providers) != 1 || operator.Providers[0].Endpoint != "https://sandbox.example.invalid/bridge" || !operator.Providers[0].TokenConfigured {
+	if len(operator.Providers) != 1 || operator.Providers[0].Endpoint != "https://sandbox.example.invalid/bridge" || !operator.Providers[0].TokenConfigured || operator.Providers[0].RootPath != "/workspace" {
 		t.Fatalf("operator provider metadata: %+v", operator.Providers)
 	}
 }

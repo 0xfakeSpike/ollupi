@@ -1,11 +1,10 @@
 // Package server puts one ollupi server together: ollupi's own host (the
 // store, the models, the flows that run turns, learn memory and send
-// scheduled tasks, the app and its gateway, its tools) with this machine as
-// one of the sandboxes conversations can run in, the profile it starts with,
+// scheduled tasks, the app and its gateway, its tools) with the sandbox
+// providers that conversations can run in, the profile it starts with,
 // and Serve to run it. The desktop's backend and a standalone `ollupi serve`
-// differ only in what they pass here: the browser's tools, the skills a new
-// profile starts with, where the first profile's scratch folder is, and what
-// the first profile is called.
+// differ only in what they pass here: the browser's tools, sandbox
+// providers, and the profile and skills a new deployment starts with.
 package server
 
 import (
@@ -21,7 +20,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/gateway"
 	ollupi "github.com/0xfakeSpike/ollupi/host"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -38,8 +36,7 @@ type Profile struct {
 
 // Config is what a server is built from.
 type Config struct {
-	// Home is the server's folder: each environment of this machine is a
-	// folder of users/<profile>/ in it.
+	// Home is the server's folder, used for data when DataHome is empty.
 	Home string
 	// DataHome holds the store and the attachments; empty means Home.
 	DataHome string
@@ -72,12 +69,6 @@ type Config struct {
 	First Profile
 	// StarterSkills, when set, gives every new profile its first skills.
 	StarterSkills func() ([]skill.Package, error)
-	// Scratch, when set, is the folder under Home that the first profile's
-	// first environment uses, instead of users/<profile>/<environment>.
-	Scratch string
-	// LegacyMacAddress lets Desktop's loopback runner reopen existing local
-	// environments with their original filesystem paths.
-	LegacyMacAddress, LegacyMacToken string
 }
 
 // Server is a built backend and the gateway that serves it.
@@ -113,30 +104,12 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 	}
 
 	sandboxID := cfg.Sandbox
-	sandboxes := make(map[string]sandbox.Provider, len(cfg.Sandboxes)+1)
+	sandboxes := make(map[string]sandbox.Provider, len(cfg.Sandboxes))
 	for id, p := range cfg.Sandboxes {
 		if p == nil {
 			return nil, fmt.Errorf("server: sandbox %q has no provider", id)
 		}
 		sandboxes[id] = p
-	}
-	if cfg.LegacyMacAddress != "" {
-		legacy, err := macrunner.NewLegacy(cfg.LegacyMacAddress, cfg.LegacyMacToken, func(ctx context.Context, env sandbox.Env) (bool, error) {
-			if cfg.Scratch != "scratch" || env.User != cfg.First.ID {
-				return false, nil
-			}
-			id, err := firstEnvironment(ctx, st, env.User)
-			return id == env.ID, err
-		})
-		if err != nil {
-			return nil, fmt.Errorf("server: open the local compatibility sandbox: %w", err)
-		}
-		sandboxes[LocalSandbox] = legacy
-		desktop, err := macrunner.NewDesktop(cfg.LegacyMacAddress, cfg.LegacyMacToken)
-		if err != nil {
-			return nil, fmt.Errorf("server: open the Desktop sandbox: %w", err)
-		}
-		sandboxes["mac"] = desktop
 	}
 	if sandboxID == "" && len(sandboxes) == 1 {
 		for id := range sandboxes {
@@ -249,25 +222,6 @@ func giveStarterSkills(ctx context.Context, users *app.App, starter func() ([]sk
 
 // Name is what a server calls itself, to the agent and to MCP servers.
 const Name = "ollupi"
-
-// LocalSandbox is what an environment of this machine names its provider.
-const LocalSandbox = "local"
-
-// firstEnvironment is the id of a profile's first environment, the one it
-// was made with.
-func firstEnvironment(ctx context.Context, st store.Store, user string) (id string, err error) {
-	if st == nil {
-		return "", nil
-	}
-	err = st.Read(ctx, func(r store.Reader) error {
-		envs, err := r.Environments(user)
-		if err == nil && len(envs) > 0 {
-			id = envs[0].ID
-		}
-		return err
-	})
-	return id, err
-}
 
 // Profiles lists the users the store holds.
 func Profiles(ctx context.Context, st store.Store) []string {

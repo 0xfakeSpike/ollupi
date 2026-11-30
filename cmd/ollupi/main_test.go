@@ -126,7 +126,6 @@ func TestANewProfileStartsWithTheStarterSkills(t *testing.T) {
 	ctx := context.Background()
 	opts := testServerOptions(t)
 	opts.starter = skill.Starter("../../examples/skills", mainRoles)
-	opts.scratch = "scratch"
 	h, err := newServer(ctx, t.TempDir(), "gateway", "operator", opts)
 	if err != nil {
 		t.Fatal(err)

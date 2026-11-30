@@ -184,9 +184,9 @@ func (c *conn) environmentList(ctx context.Context, _ Empty) (EnvironmentListRes
 	envs, seq, err := c.s.app.Environments(ctx, c.user)
 	providers := []SandboxProviderRow{}
 	for _, p := range c.s.app.Providers() {
-		row := SandboxProviderRow{ID: p.ID, Name: p.Name, ExistingOnly: p.ExistingOnly}
-		if c.operator && p.Endpoint != "" {
-			row.Endpoint, row.TokenConfigured = p.Endpoint, true
+		row := SandboxProviderRow{ID: p.ID, Name: p.Name}
+		if c.operator {
+			row.Endpoint, row.TokenConfigured, row.RootPath = p.Endpoint, p.Endpoint != "", p.RootPath
 		}
 		providers = append(providers, row)
 	}

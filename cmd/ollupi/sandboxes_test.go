@@ -7,9 +7,9 @@ import (
 	"github.com/0xfakeSpike/ollupi/sandbox/endpoints"
 )
 
-func TestServeReadsRoleSpecificSandboxEndpoints(t *testing.T) {
+func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	for _, key := range []string{"SANDBOX_API_URL", "SANDBOX_API_KEY", "OLLUPI_MAC_SANDBOX_URL",
-		"OLLUPI_MAC_SANDBOX_TOKEN", "OLLUPI_MAC_SANDBOX_MODE", "OLLUPI_MAC_SANDBOX_DESKTOP"} {
+		"OLLUPI_MAC_SANDBOX_TOKEN", "OLLUPI_MAC_SANDBOX_MODE", "OLLUPI_MAC_SANDBOX_EPHEMERAL", "OLLUPI_MAC_SANDBOX_ROOT_PATH"} {
 		t.Setenv(key, "")
 	}
 	home := t.TempDir()
@@ -18,11 +18,10 @@ func TestServeReadsRoleSpecificSandboxEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	remoteMac := endpoints.Endpoint{Driver: endpoints.MacWorkspace, URL: "https://mac-mini.lan:59191", Token: strings.Repeat("a", 64)}
-	localMac := endpoints.Endpoint{Driver: endpoints.Desktop, URL: "http://127.0.0.1:59191", Token: strings.Repeat("b", 64)}
+	localMac := endpoints.Endpoint{Driver: endpoints.MacWorkspace, URL: "http://127.0.0.1:59191", Token: strings.Repeat("b", 64)}
 	for id, endpoint := range map[string]endpoints.Endpoint{
 		endpoints.Cloudflare: {Driver: endpoints.Cloudflare, URL: "https://sandbox.example.com", Token: "fixture-token"},
 		endpoints.Mac:        remoteMac,
-		endpoints.Desktop:    localMac,
 	} {
 		if err := settings.Put(id, endpoint); err != nil {
 			t.Fatal(err)
@@ -31,30 +30,55 @@ func TestServeReadsRoleSpecificSandboxEndpoints(t *testing.T) {
 	settings.Close()
 
 	var nas options
-	if err := configureSandboxes(home, "", "/workspace", &nas); err != nil {
+	const cloudRoot = "/workspace/projects"
+	if err := configureSandboxes(home, "", cloudRoot, &nas); err != nil {
 		t.Fatal(err)
 	}
 	address, ok := nas.sandboxes["mac"].(interface{ Endpoint() string })
-	if !ok || address.Endpoint() != remoteMac.URL || nas.legacyMacAddress != "" || nas.legacyMacToken != "" {
-		t.Fatal("standalone startup did not select the remote Mac endpoint")
+	if !ok || address.Endpoint() != remoteMac.URL {
+		t.Fatal("startup did not select the saved Mac endpoint")
 	}
-	if nas.sandboxes["cloudflare"] == nil {
-		t.Fatal("standalone startup did not register the Cloudflare provider")
+	if _, ok := nas.sandboxes["mac"].(interface{ RootPath() string }); ok {
+		t.Fatal("an independent Mac runner's root cannot be inferred")
+	}
+	cloud, ok := nas.sandboxes["cloudflare"].(interface{ RootPath() string })
+	if !ok || cloud.RootPath() != cloudRoot {
+		t.Fatal("standalone startup did not expose the configured Cloudflare root")
 	}
 
-	t.Setenv("OLLUPI_MAC_SANDBOX_DESKTOP", "1")
+	t.Setenv("OLLUPI_MAC_SANDBOX_URL", localMac.URL)
+	t.Setenv("OLLUPI_MAC_SANDBOX_TOKEN", localMac.Token)
+	t.Setenv("OLLUPI_MAC_SANDBOX_MODE", "workspace")
+	t.Setenv("OLLUPI_MAC_SANDBOX_EPHEMERAL", "1")
+	const localRoot = "/Volumes/dev/sandbox"
+	t.Setenv("OLLUPI_MAC_SANDBOX_ROOT_PATH", localRoot)
 	var desktop options
 	if err := configureSandboxes(home, "", "/workspace", &desktop); err != nil {
 		t.Fatal(err)
 	}
-	if desktop.legacyMacAddress != localMac.URL || desktop.legacyMacToken != localMac.Token ||
-		desktop.sandboxes["mac"] != nil || desktop.sandboxes["cloudflare"] == nil {
-		t.Fatal("Desktop startup did not select the managed Mac and Cloudflare endpoints")
+	local, ok := desktop.sandboxes["mac"].(interface {
+		Endpoint() string
+		RootPath() string
+	})
+	if !ok || local.Endpoint() != localMac.URL || local.RootPath() != localRoot || desktop.sandboxes["cloudflare"] == nil {
+		t.Fatal("startup did not select the ephemeral Mac and saved Cloudflare endpoints")
+	}
+	for _, opts := range []options{nas, desktop} {
+		if len(opts.sandboxes) != 2 {
+			t.Fatalf("expected two configured providers, got %d", len(opts.sandboxes))
+		}
+	}
+	settings, err = endpoints.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	if saved, err := settings.Get(endpoints.Mac); err != nil || saved != remoteMac {
+		t.Fatalf("ephemeral startup changed the saved Mac settings: %v", err)
 	}
 }
 
 func TestServePersistsExplicitBridgeEndpoint(t *testing.T) {
-	t.Setenv("OLLUPI_MAC_SANDBOX_DESKTOP", "")
 	t.Setenv("OLLUPI_MAC_SANDBOX_URL", "")
 	t.Setenv("SANDBOX_API_URL", "https://sandbox.example.com")
 	t.Setenv("SANDBOX_API_KEY", "fixture-token")
@@ -69,5 +93,40 @@ func TestServePersistsExplicitBridgeEndpoint(t *testing.T) {
 	var restarted options
 	if err := configureSandboxes(home, "", "/workspace", &restarted); err != nil || restarted.sandboxes["cloudflare"] == nil {
 		t.Fatalf("the saved bridge was not loaded after restart: %v", err)
+	}
+}
+
+func TestServeLoadsSavedCloudflareRootWithFlagOverride(t *testing.T) {
+	t.Setenv("OLLUPI_MAC_SANDBOX_URL", "")
+	t.Setenv("SANDBOX_API_URL", "")
+	t.Setenv("SANDBOX_API_KEY", "")
+	home := t.TempDir()
+	settings, err := endpoints.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const address, savedRoot = "https://sandbox.example.com", "/workspace/saved"
+	err = settings.Put(endpoints.Cloudflare, endpoints.Endpoint{
+		Driver: endpoints.Cloudflare, URL: address, Token: "fixture", RootPath: savedRoot,
+	})
+	settings.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ address, token, flag, want string }{
+		{"", "", "", savedRoot},
+		{"", "", "/workspace/override", "/workspace/override"},
+		{address, "new-token", "", savedRoot},
+		{address, "new-token", "/workspace/override", "/workspace/override"},
+		{"", "", "", savedRoot},
+	} {
+		t.Setenv("SANDBOX_API_KEY", tc.token)
+		var o options
+		if err := configureSandboxes(home, tc.address, tc.flag, &o); err != nil {
+			t.Fatal(err)
+		}
+		if p := o.sandboxes[endpoints.Cloudflare].(interface{ RootPath() string }); p.RootPath() != tc.want {
+			t.Errorf("flag %q gave root %q, want %q", tc.flag, p.RootPath(), tc.want)
+		}
 	}
 }
