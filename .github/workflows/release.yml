@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/0xfakespike/ollupi
+  VERSION: ${{ github.ref_name }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build Linux image
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          docker build --platform "linux/$ARCH" --tag "$IMAGE:$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" .
+      - name: Verify image boots with SQLite storage
+        run: |
+          docker run -d --name ollupi-smoke -p 127.0.0.1:7777:7777 \
+            -e OLLUPI_GATEWAY_TOKEN=smoke-gateway -e OLLUPI_OPERATOR_TOKEN=smoke-operator \
+            -e SANDBOX_API_URL=https://sandbox.invalid -e SANDBOX_API_KEY=smoke-bridge \
+            "$IMAGE:$VERSION"
+          trap 'docker logs ollupi-smoke; docker rm -fv ollupi-smoke >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+            --max-time 3 http://127.0.0.1:7777/healthz
+          test "$(docker exec ollupi-smoke id -u)" = 10001
+          docker exec ollupi-smoke test -s /var/lib/ollupi/data/store.sqlite
+      - name: Export image for offline installation
+        run: |
+          mkdir release
+          archive="ollupi-${VERSION}-linux-${ARCH}.docker.tar.gz"
+          docker save "$IMAGE:$VERSION" | gzip > "release/$archive"
+          (cd release && sha256sum "$archive" > "$archive.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ollupi-linux-${{ matrix.arch }}
+          path: release/
+          compression-level: 0
+      - name: Push platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-$ARCH"
+          docker push "$IMAGE:$VERSION-$ARCH"
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ollupi-linux-*
+          path: release/
+          merge-multiple: true
+      - name: Publish and verify the multi-platform manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect --raw "$IMAGE:$VERSION" \
+            | jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release && sha256sum -c -- *.sha256)
+          args=()
+          if [[ "$VERSION" == *-* ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "$VERSION" release/* --verify-tag --title "Ollupi $VERSION" "${args[@]}" \
+            --notes "Linux Docker image for amd64 and arm64: \`$IMAGE:$VERSION\`. Download the matching \`.docker.tar.gz\` below for an offline install with \`docker load -i\`. See the [NAS deployment guide](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/docs/serve.md#nas-docker)."

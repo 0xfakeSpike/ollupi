@@ -1,0 +1,17 @@
+.git
+.github
+.cursor
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/node_modules
+data
+attachments
+docs
+examples
+eval
+bench

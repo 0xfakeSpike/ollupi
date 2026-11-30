@@ -34,6 +34,25 @@ token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OP
 
 服务器第一次启动、库里还没有身份时，会初始化一个 `admin` 身份（显示名 Admin）。用运营者 token 连 `<operator-token>.admin` 就是管理员。注意管理员权限来自运营者 token，不是这个身份：同一个 `admin` 用普通 token 连，就只是普通用户。之后别的身份由运营者在桌面端的「设置 → 身份」里新建，id 是新的 uuid；token 只认库里已有的身份。
 
+## NAS Docker
+
+[Ollupi Releases](https://github.com/0xfakeSpike/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/0xfakespike/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
+
+创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。首次部署可同时设置 `SANDBOX_API_URL` / `SANDBOX_API_KEY`，或下文的 Mac runner 连接变量。已有部署可以沿用数据卷中的沙箱配置。
+
+```bash
+docker volume create ollupi-data
+docker run -d --name ollupi --restart unless-stopped \
+  --publish 127.0.0.1:7777:7777 \
+  --volume ollupi-data:/var/lib/ollupi \
+  --env-file ./ollupi.env \
+  --pull never ghcr.io/0xfakespike/ollupi:<版本>
+```
+
+运行前先拉取或加载镜像，再把 `<版本>` 替换成对应的发布标签。数据卷 `/var/lib/ollupi` 包含 SQLite 数据库和附件。若改用 NAS 的共享目录挂载，目录需允许容器的 UID/GID `10001:10001` 读写，同时保留凭据文件的私有权限。
+
+用反向代理提供 HTTPS/WebSocket，或用 SSH 隧道访问上面的回环端口。镜像运行 Ollupi 后端，Agent 的命令和文件操作仍由配置好的 Cloudflare sandbox 或外部 Mac runner 执行。
+
 ## 参数
 
 | 参数 | 默认 | 说明 |
