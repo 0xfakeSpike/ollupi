@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -129,7 +130,7 @@ func TestConnect(t *testing.T) {
 	unreachable := "http://" + closed.Addr().String()
 	closed.Close()
 
-	box, err := sandbox.New(sandbox.Config{Mode: "full-access", Roots: []string{t.TempDir()}})
+	box, err := harnessbox.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func TestACallThatGetsNoAnswerEnds(t *testing.T) {
 	defer web.Close()
 	defer close(release)
 	client := mcp.NewClient(&mcp.Implementation{Name: "ollupi", Version: "test"}, nil)
-	box, err := sandbox.Here()
+	box, err := harnessbox.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +242,7 @@ func TestHeadersStayWithTheirServer(t *testing.T) {
 	defer front.Close()
 	users, _ := newUsers(t, context.Background(), map[string][]account.MCPServer{"someone": {
 		{Name: "moved", URL: front.URL, Headers: map[string]string{"Authorization": "Bearer secret"}},
-	}}, func(context.Context, string, string) (sandbox.Box, error) { return sandbox.Here() })
+	}}, func(context.Context, string, string) (sandbox.Box, error) { return harnessbox.New(t.TempDir()) })
 	defer users.Close()
 	if _, err := users.Tools(context.Background(), "someone"); err != nil {
 		t.Fatal(err)
@@ -292,7 +293,7 @@ func TestStdioServerRunsInThisMachinesBox(t *testing.T) {
 	}
 	users, _ := newUsers(t, context.Background(), map[string][]account.MCPServer{"someone": {
 		{Name: "local", Command: self, Env: map[string]string{"OLLUPI_MCP_TEST_SERVER": "serve", "GREETING": "from here"}},
-	}}, func(context.Context, string, string) (sandbox.Box, error) { return sandbox.Here() })
+	}}, func(context.Context, string, string) (sandbox.Box, error) { return harnessbox.New(t.TempDir()) })
 	defer users.Close()
 	if st := statuses(t, users, "someone")["local"]; !st.Connected || st.Error != "" {
 		t.Errorf("local: %+v", st)

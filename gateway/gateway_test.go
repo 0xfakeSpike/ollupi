@@ -26,10 +26,12 @@ import (
 	"github.com/0xfakeSpike/ollupi/cron"
 	"github.com/0xfakeSpike/ollupi/device"
 	"github.com/0xfakeSpike/ollupi/environment"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
 	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -45,6 +47,23 @@ func TestAnUnknownErrorStaysOnTheServer(t *testing.T) {
 	known := serverError(fmt.Errorf("app: %w: /nowhere is unavailable", app.ErrInvalidPath))
 	if known.Code != jsonrpc.CodeInvalidParams || !strings.Contains(known.Message, "/nowhere") {
 		t.Errorf("a known error: %+v", known)
+	}
+}
+
+func TestUnpreparedCallsHaveTheSameRowBeforeAndAfterStorage(t *testing.T) {
+	call := &conversation.ToolCall{}
+	item := conversation.Item{Call: call}
+	live, err := json.Marshal(itemRow(item))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call.Prepared = json.RawMessage("null")
+	reloaded, err := json.Marshal(itemRow(item))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(live, reloaded) {
+		t.Fatalf("live row = %s, reloaded row = %s", live, reloaded)
 	}
 }
 
@@ -168,7 +187,7 @@ func serve(t *testing.T) (store.Store, func(token string, init ...InitializePara
 // them.
 func serveWelcoming(t *testing.T) (store.Store, func(token string, init ...InitializeParams) *client, *[]string) {
 	t.Helper()
-	return serveWelcomingWithSandbox(t, "local", sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}})
+	return serveWelcomingWithSandbox(t, "local", harnessbox.Provider{Dir: t.TempDir()})
 }
 
 func serveWelcomingWithSandbox(t *testing.T, providerID string, provider sandbox.Provider) (store.Store, func(token string, init ...InitializeParams) *client, *[]string) {
@@ -229,6 +248,28 @@ func serveWelcomingWithSandbox(t *testing.T, providerID string, provider sandbox
 		}
 		return c
 	}, welcomed
+}
+
+func TestEnvironmentProviderMetadata(t *testing.T) {
+	provider, err := cloudflare.New(cloudflare.Config{
+		BaseURL: "https://user:password@sandbox.example.invalid/bridge?secret=1#fragment",
+		APIKey:  "fixture-token",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, dial, _ := serveWelcomingWithSandbox(t, "cloudflare", provider)
+	var member EnvironmentListResult
+	dial("secret").call("environment/list", Empty{}, &member)
+	if len(member.Providers) != 1 || member.Providers[0].Endpoint != "" || member.Providers[0].TokenConfigured {
+		t.Fatalf("a non-operator saw provider connection metadata: %+v", member.Providers)
+	}
+
+	var operator EnvironmentListResult
+	dial("operator").call("environment/list", Empty{}, &operator)
+	if len(operator.Providers) != 1 || operator.Providers[0].Endpoint != "https://sandbox.example.invalid/bridge" || !operator.Providers[0].TokenConfigured {
+		t.Fatalf("operator provider metadata: %+v", operator.Providers)
+	}
 }
 
 func TestWorkspaceGitHubRepository(t *testing.T) {

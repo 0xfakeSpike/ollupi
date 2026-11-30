@@ -23,6 +23,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
@@ -40,10 +41,9 @@ type model struct {
 	onCall  atomic.Pointer[func()]
 }
 
-// thisMachine is the one sandbox bench offers: this machine, whose
-// environments are folders under home, running commands in mode.
-func thisMachine(home, mode string) map[string]sandbox.Provider {
-	return map[string]sandbox.Provider{"local": sandbox.Local{Dir: filepath.Join(home, "users"), Config: sandbox.Config{Mode: mode}}}
+// benchmarkSandbox gives the benchmark its own temporary working folders.
+func benchmarkSandbox(home string) map[string]sandbox.Provider {
+	return map[string]sandbox.Provider{"harness": harnessbox.Provider{Dir: filepath.Join(home, "users")}}
 }
 
 func tempHome() string {
@@ -110,9 +110,9 @@ type engine struct {
 func newEngine(cfg host.Config) *engine {
 	cfg.Name = "bench"
 	if cfg.Sandboxes == nil {
-		cfg.Sandboxes = thisMachine(cfg.Home, string(sandbox.ModeFullAccess))
+		cfg.Sandboxes = benchmarkSandbox(cfg.Home)
 	}
-	cfg.Sandbox = "local"
+	cfg.Sandbox = "harness"
 	cfg.Permissions = policy.Settings{ApprovalPolicy: string(policy.Never)}
 	ctx, cancel := context.WithCancel(context.Background())
 	h, err := host.New(ctx, cfg)

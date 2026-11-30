@@ -26,17 +26,18 @@ type Attachments interface {
 }
 
 type Runner struct {
-	st          store.Store
-	models      Models
-	tools       tool.Tools
-	attachments Attachments
-	name        string
-	prompt      string
-	deployment  policy.Settings
-	optIn       []string
-	allowlist   []string
-	environment func(ctx context.Context, user, environment string) (string, error)
-	devices     Devices
+	st               store.Store
+	models           Models
+	tools            tool.Tools
+	attachments      Attachments
+	name             string
+	prompt           string
+	deployment       policy.Settings
+	optIn            []string
+	allowlist        []string
+	environment      func(ctx context.Context, user, environment string) (string, error)
+	prepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
+	devices          Devices
 }
 
 type Deployment struct {
@@ -47,7 +48,8 @@ type Deployment struct {
 	OptIn       []string
 	// Environment says where a conversation's commands and files are, for
 	// the system prompt: the environment it runs in.
-	Environment func(ctx context.Context, user, environment string) (string, error)
+	Environment      func(ctx context.Context, user, environment string) (string, error)
+	PrepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
 	// Devices are the user's connected devices, which run the tools they
 	// declare; nil when none can connect.
 	Devices Devices
@@ -56,7 +58,7 @@ type Deployment struct {
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
 	return &Runner{st: st, models: models, tools: tools, attachments: attachments,
 		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
-		devices: d.Devices}
+		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace}
 }
 
 func (r *Runner) Run(ctx context.Context, thread string) error {
@@ -64,10 +66,21 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 		return err
 	}
 	var set tool.Set
+	var checkout *account.Workspace
 	for {
 		s, err := r.load(ctx, thread)
 		if err != nil || s == nil {
 			return err
+		}
+		if r.prepareWorkspace != nil && s.workspace.RepositoryProject() {
+			if checkout == nil {
+				prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
+				if err != nil {
+					return err
+				}
+				checkout = &prepared
+			}
+			s.workspace.Root, s.workspace.Environment = checkout.Root, checkout.Environment
 		}
 		if set == nil {
 			if set, err = r.tools(ctx, s.th.User); err != nil {

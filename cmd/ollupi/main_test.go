@@ -3,21 +3,48 @@ package main
 import (
 	"context"
 	"errors"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
 )
 
+func TestContractRecorder(t *testing.T) {
+	home := os.Getenv("OLLUPI_RECORDER_HOME")
+	if home == "" {
+		t.Skip("started by the Desktop protocol recorder")
+	}
+	port := os.Getenv("OLLUPI_RECORDER_PORT")
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	h, err := newServer(ctx, home, os.Getenv("OLLUPI_GATEWAY_TOKEN"), os.Getenv("OLLUPI_OPERATOR_TOKEN"), options{
+		sandboxes: map[string]sandbox.Provider{"harness": harnessbox.Provider{Dir: filepath.Join(home, "users")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Serve(ctx, ln); err != nil && ctx.Err() == nil {
+		t.Fatal(err)
+	}
+}
+
 func testServerOptions(t *testing.T) options {
 	t.Helper()
-	if sandbox.LocalAvailable {
-		return options{}
-	}
 	p, err := macrunner.New("http://127.0.0.1:59191", strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)

@@ -1,17 +1,21 @@
 # 把 ollupi 跑成一个服务器
 
-`ollupi serve` 在一台机器上跑一个完整的 ollupi 部署：网关、会话调度，以及这台机器作为命令运行的沙箱。桌面端把它的地址和 token 注册成一个服务器，就能连过去；一个服务器可以被多台桌面端使用。
+`ollupi serve` 在一台机器上跑一个完整的 ollupi 部署：网关和会话调度。命令与文件操作交给配置好的外部沙箱提供者。桌面端把它的地址和 token 注册成一个服务器，就能连过去；一个服务器可以被多台桌面端使用。
 
-桌面端不再自带后端：本机的服务器也就是一个普通的 `ollupi serve`，和远程的服务器一样只靠地址和 token 连接。桌面端的内置浏览器是它作为设备声明的工具（见下面「设备的工具」），连哪台服务器都能用。
+Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbox 进程。连接远程部署时，Desktop 直接用服务器地址和 token。桌面端的内置浏览器是它作为设备声明的工具（见下面「设备的工具」），连哪台服务器都能用。
 
 ## 启动
+
+独立启动需要配置至少一个沙箱。下面以 Cloudflare bridge 为例，部署在内网的 Mac runner 使用 `OLLUPI_MAC_SANDBOX_URL` 和 `OLLUPI_MAC_SANDBOX_TOKEN`。如果要在 Mac runner 中使用 GitHub 工作区，在 runner 配置中设置 `"manageWorkspaces": true`，并给 Ollupi 设置 `OLLUPI_MAC_SANDBOX_MODE=workspace`。
 
 ```bash
 go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
 
 export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
 export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
-ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777
+export SANDBOX_API_URL='https://<bridge>'
+export SANDBOX_API_KEY='<bridge-token>'
+ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777 --allow-origin ollupi
 ```
 
 启动后打印：
@@ -40,9 +44,10 @@ token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OP
 | `--allow-origin` | 空 | 除本机之外，还接受哪些 WebSocket Origin，逗号分隔。桌面端的页面 Origin 是 `app://ollupi`，所以填 `ollupi` |
 | `--tls-cert` / `--tls-key` | 空 | PEM 证书和私钥；两个都给时直接服务 `wss://`，否则是 `ws://` |
 | `--gateway-token` / `--operator-token` | 读同名环境变量 | 也可以从参数给；优先用环境变量，命令行参数在进程列表里能被别的用户看到 |
-| `--scratch` | 空 | home 里的一个文件夹名，第一个身份的第一个环境用它，而不是 `users/<身份>/<环境>`。以前桌面端自带的后端用的是 `scratch`，接着用那个 home 时填 `scratch`，Super Agent 和已有对话的文件夹就不变 |
+| `--scratch scratch` | 空 | 仅在连接 Desktop 的回环 runner 并恢复既有本机环境时使用。沿用第一个身份已有的 `home/scratch` 文件夹 |
 | `--starter-skills` | 空 | 一个文件夹，里面每个子文件夹是一个技能（SKILL.md 和旁边的文件）；每个新身份的主 agent 都从这些技能开始。仓库的 `examples/skills` 是一个例子 |
-| `--cloudflare-sandbox` / `--cloudflare-root` / `--default-sandbox` | 空 | 见下面「Cloudflare 沙箱」 |
+| `--cloudflare-sandbox` / `--cloudflare-root` | `data/cloudflare-sandbox.json` / `/workspace` | Cloudflare bridge 地址和工作目录。可用 `--cloudflare-sandbox` 或 `SANDBOX_API_URL` 覆盖保存的地址，同时设置 `SANDBOX_API_KEY` |
+| `--default-sandbox` | 自动选择唯一提供者 | 同时配置多个提供者时指定新身份默认使用的提供者，例如 `mac` 或 `cloudflare` |
 
 ## 在本机常驻：launchd
 
@@ -74,15 +79,9 @@ ollupi serve --listen 0.0.0.0:7777 \
 
 ## Cloudflare 沙箱
 
-`ollupi serve` 可以把 Cloudflare 的 sandbox 作为一种沙箱提供出来；桌面端建环境时就能选它：
+`ollupi serve` 从 `--home` 下的 `data/cloudflare-sandbox.json` 读取 Cloudflare bridge 凭据。Desktop 保存同一个文件，包含 `url`（HTTPS 地址）和 `token` 两个字符串。迁移到 NAS 时，把文件放到容器使用的 Ollupi 数据目录，保留 `0600` 权限和 Ollupi 进程的读权限。文件中的 token 是明文。
 
-```bash
-export SANDBOX_API_KEY=...            # 只从环境变量读，别放参数
-ollupi serve ... \
-  --cloudflare-sandbox https://<bridge> \
-  --cloudflare-root /workspace \
-  --default-sandbox cloudflare         # 可选：新身份的第一个环境就用它
-```
+也可在部署时一起设置 `SANDBOX_API_URL` 和 `SANDBOX_API_KEY`。显式地址（包括 `--cloudflare-sandbox`）和环境变量里的 token 一起生效，覆盖文件中的整组凭据。多个沙箱提供者同时配置时，用 `--default-sandbox cloudflare` 把 Cloudflare 设为新身份的默认环境。
 
 - 一个环境一个 Cloudflare sandbox；它的 id 存在环境的 state 里，服务重启后按 id 找回，删除环境会删掉它。
 - 命令走 `/exec`（SSE，流式）；文件走 `/file/{path}` 的 GET/PUT（路径在 `/workspace` 内、不带前导斜杠）；`stat`、列目录、建目录、移动是在沙箱里跑 `stat`、`find`、`mkdir`、`mv`，镜像里要有 coreutils 和 findutils。
@@ -97,8 +96,8 @@ ollupi serve ... \
 
 ## 数据与限制
 
-- `--home` 下：`data/` 是 SQLite 数据库，`users/<身份>/<环境>/` 是每个身份的工作区文件夹，`attachments/` 是附件。
-- 这台机器就是沙箱：命令以运行 `ollupi serve` 的用户身份执行，受 Seatbelt 限制，读不到 `home/data`，也拿不到后端的 `OLLUPI_` 环境变量（两个 token 在里面）。能连上这个服务器、让它跑命令的人，等于能在它所在的机器上开 shell，所以别把运营者 token 给别人。
+- `--home` 下的 `data/` 保存 SQLite 数据库，`attachments/` 保存附件。工作区路径由提供者决定。Desktop 和独立 Ollupi 共用 `data/cloudflare-sandbox.json` 中的 Cloudflare bridge 凭据。
+- 沙箱的命令、文件和终端能力由提供者决定。Desktop 回环 runner 的本机执行受 macOS Seatbelt 约束，部署在内网的 Mac runner 提供预配置作业和工作区文件读取。
 - 不要用 root 跑。
 - `home/data` 里是模型密钥和所有身份的数据：备份它，别把它放进任何工作区。
-- 服务器不会自己重启；用 launchd 托管它，`SIGTERM` 会让它写完当前状态再退出。命令沙箱目前是 macOS 的 Seatbelt，别的平台要等对应的沙箱实现。
+- 服务器不会自己重启；用 launchd 托管它，`SIGTERM` 会让它写完当前状态再退出。

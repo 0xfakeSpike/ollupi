@@ -21,10 +21,6 @@
     <!-- The desktop app's pages connect from app://ollupi. -->
     <string>--allow-origin</string>
     <string>ollupi</string>
-    <!-- A home the desktop app's own backend used before keeps its first
-         environment in scratch; leave these two out for a new home. -->
-    <string>--scratch</string>
-    <string>scratch</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -32,9 +28,10 @@
     <string>REPLACE-WITH-A-SECRET</string>
     <key>OLLUPI_OPERATOR_TOKEN</key>
     <string>REPLACE-WITH-ANOTHER-SECRET</string>
-    <!-- Commands and MCP servers find what a login shell would. -->
-    <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>SANDBOX_API_URL</key>
+    <string>https://YOUR-BRIDGE</string>
+    <key>SANDBOX_API_KEY</key>
+    <string>REPLACE-WITH-YOUR-BRIDGE-TOKEN</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

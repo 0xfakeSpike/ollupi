@@ -19,7 +19,8 @@ import (
 // slash-separated.
 
 type WorkspacePathParams struct {
-	WorkspaceID string `json:"workspaceId"`
+	WorkspaceID   string `json:"workspaceId"`
+	EnvironmentID string `json:"environmentId,omitempty"`
 	// Path is relative to the workspace root; empty is the root.
 	Path string `json:"path,omitempty"`
 }
@@ -51,7 +52,8 @@ type WorkspaceStatResult struct {
 }
 
 type WorkspaceIDParams struct {
-	WorkspaceID string `json:"workspaceId"`
+	WorkspaceID   string `json:"workspaceId"`
+	EnvironmentID string `json:"environmentId,omitempty"`
 }
 
 type HeadRow struct {
@@ -76,9 +78,10 @@ type ChangesResult struct {
 }
 
 type WorkspaceDiffParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Path        string `json:"path"`
-	Untracked   bool   `json:"untracked,omitempty"`
+	WorkspaceID   string `json:"workspaceId"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	Path          string `json:"path"`
+	Untracked     bool   `json:"untracked,omitempty"`
 }
 
 type FileDiffResult struct {
@@ -87,19 +90,22 @@ type FileDiffResult struct {
 }
 
 type WorkspacePathsParams struct {
-	WorkspaceID string   `json:"workspaceId"`
-	Paths       []string `json:"paths"`
+	WorkspaceID   string   `json:"workspaceId"`
+	EnvironmentID string   `json:"environmentId,omitempty"`
+	Paths         []string `json:"paths"`
 }
 
 type WorkspaceDiscardParams struct {
-	WorkspaceID string         `json:"workspaceId"`
-	Path        string         `json:"path"`
-	Kind        app.ChangeKind `json:"kind"`
+	WorkspaceID   string         `json:"workspaceId"`
+	EnvironmentID string         `json:"environmentId,omitempty"`
+	Path          string         `json:"path"`
+	Kind          app.ChangeKind `json:"kind"`
 }
 
 type WorkspaceCommitParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Message     string `json:"message"`
+	WorkspaceID   string `json:"workspaceId"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	Message       string `json:"message"`
 }
 
 type CommitResult struct {
@@ -131,23 +137,28 @@ type EnvironmentMakeFolderResult struct {
 	Path string `json:"path"`
 }
 
+func (c *conn) workspaceResolve(ctx context.Context, p WorkspaceIDParams) (WorkspaceResult, error) {
+	w, err := c.s.app.ResolveWorkspace(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID)
+	return WorkspaceResult{Workspace: workspaceRow(w)}, err
+}
+
 func (c *conn) workspaceListFiles(ctx context.Context, p WorkspacePathParams) (WorkspaceFilesResult, error) {
-	entries, err := c.s.app.ListFiles(ctx, c.user, p.WorkspaceID, p.Path)
+	entries, err := c.s.app.ListFiles(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Path)
 	return WorkspaceFilesResult{Data: each(entries, func(e app.FileEntry) FileEntryRow { return FileEntryRow{Name: e.Name, Kind: e.Kind} })}, err
 }
 
 func (c *conn) workspaceReadFile(ctx context.Context, p WorkspacePathParams) (FilePreviewRow, error) {
-	f, err := c.s.app.PreviewFile(ctx, c.user, p.WorkspaceID, p.Path)
+	f, err := c.s.app.PreviewFile(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Path)
 	return FilePreviewRow{Kind: f.Kind, Size: f.Size, Text: f.Text, Truncated: f.Truncated, MimeType: f.MimeType}, err
 }
 
 func (c *conn) workspaceStatFile(ctx context.Context, p WorkspacePathParams) (WorkspaceStatResult, error) {
-	kind, err := c.s.app.StatFile(ctx, c.user, p.WorkspaceID, p.Path)
+	kind, err := c.s.app.StatFile(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Path)
 	return WorkspaceStatResult{Kind: kind}, err
 }
 
 func (c *conn) workspaceChanges(ctx context.Context, p WorkspaceIDParams) (ChangesResult, error) {
-	ch, err := c.s.app.Changes(ctx, c.user, p.WorkspaceID)
+	ch, err := c.s.app.Changes(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID)
 	if err != nil {
 		return ChangesResult{}, err
 	}
@@ -161,24 +172,24 @@ func (c *conn) workspaceChanges(ctx context.Context, p WorkspaceIDParams) (Chang
 }
 
 func (c *conn) workspaceDiff(ctx context.Context, p WorkspaceDiffParams) (FileDiffResult, error) {
-	d, err := c.s.app.Diff(ctx, c.user, p.WorkspaceID, p.Path, p.Untracked)
+	d, err := c.s.app.Diff(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Path, p.Untracked)
 	return FileDiffResult{Text: d.Text, Truncated: d.Truncated}, err
 }
 
 func (c *conn) workspaceStage(ctx context.Context, p WorkspacePathsParams) (Empty, error) {
-	return Empty{}, c.s.app.Stage(ctx, c.user, p.WorkspaceID, p.Paths)
+	return Empty{}, c.s.app.Stage(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Paths)
 }
 
 func (c *conn) workspaceUnstage(ctx context.Context, p WorkspacePathsParams) (Empty, error) {
-	return Empty{}, c.s.app.Unstage(ctx, c.user, p.WorkspaceID, p.Paths)
+	return Empty{}, c.s.app.Unstage(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Paths)
 }
 
 func (c *conn) workspaceDiscard(ctx context.Context, p WorkspaceDiscardParams) (Empty, error) {
-	return Empty{}, c.s.app.Discard(ctx, c.user, p.WorkspaceID, p.Path, p.Kind)
+	return Empty{}, c.s.app.Discard(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Path, p.Kind)
 }
 
 func (c *conn) workspaceCommit(ctx context.Context, p WorkspaceCommitParams) (CommitResult, error) {
-	commit, err := c.s.app.CommitChanges(ctx, c.user, p.WorkspaceID, p.Message)
+	commit, err := c.s.app.CommitChanges(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Message)
 	return CommitResult{Hash: commit.Hash, Subject: commit.Subject}, err
 }
 
@@ -203,7 +214,8 @@ func (s *Server) workspaceFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := r.PathValue("path")
-	data, kind, err := s.app.OpenFile(r.Context(), id.User, r.PathValue("workspace"), rel)
+	ctx := app.InWorkspaceEnvironment(r.Context(), r.URL.Query().Get("environmentId"))
+	data, kind, err := s.app.OpenFile(ctx, id.User, r.PathValue("workspace"), rel)
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, app.ErrInvalidPath):
 		http.Error(w, "no such file in the workspace", http.StatusNotFound)

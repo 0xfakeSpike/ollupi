@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 type ThreadRow struct {
 	ID             string                    `json:"id"`
 	WorkspaceID    string                    `json:"workspaceId"`
+	EnvironmentID  string                    `json:"environmentId,omitempty"`
 	Title          string                    `json:"title"`
 	Settings       policy.Settings           `json:"settings"`
 	ParentThreadID string                    `json:"parentThreadId,omitempty"`
@@ -32,7 +34,7 @@ type ThreadRow struct {
 
 func threadRow(t store.Thread) ThreadRow {
 	return ThreadRow{
-		ID: t.ID, WorkspaceID: t.Workspace, Title: t.Title, Settings: t.Settings,
+		ID: t.ID, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings,
 		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.Name(t.Role), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
 		ArchivedAt: t.Archived, RepliedAt: t.Replied, ReadAt: t.Read,
 	}
@@ -149,7 +151,10 @@ func itemRow(it conversation.Item) ItemRow {
 		Memory: it.Memories, StartedAt: it.StartedAt, CompletedAt: it.CompletedAt,
 	}
 	if c := it.Call; c != nil {
-		row.CallID, row.Tool, row.Server, row.Arguments, row.Annotations, row.PreparedExecution = c.Call, c.Tool, c.Server, c.Arguments, c.Annotations, c.Prepared
+		row.CallID, row.Tool, row.Server, row.Arguments, row.Annotations = c.Call, c.Tool, c.Server, c.Arguments, c.Annotations
+		if !bytes.Equal(bytes.TrimSpace(c.Prepared), []byte("null")) {
+			row.PreparedExecution = c.Prepared
+		}
 	}
 	if it.From != nil {
 		row.SentByThreadID = it.From.Thread

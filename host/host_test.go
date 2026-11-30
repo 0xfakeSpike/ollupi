@@ -16,6 +16,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
 	"github.com/0xfakeSpike/ollupi/gateway"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
@@ -144,7 +145,7 @@ func TestAHostRunsATurnThroughASubagentAndLearnsFromIt(t *testing.T) {
 		t.Errorf("the answer %+v", last)
 	}
 	m.mu.Lock()
-	if len(m.systems) == 0 || !strings.Contains(m.systems[0], "# ENVIRONMENT\nCommands and file edits run in "+sandbox.LocalName+".") {
+	if len(m.systems) == 0 || !strings.Contains(m.systems[0], "# ENVIRONMENT\nCommands and file edits run in "+harnessbox.Name+".") {
 		t.Errorf("the system prompt does not say where commands run:\n%v", m.systems)
 	}
 	m.mu.Unlock()
@@ -279,5 +280,5 @@ func TestReplacingTheModelsTakesEffectAtOnce(t *testing.T) {
 // thisMachine is the one sandbox a test deployment offers: this machine,
 // its environments folders of a temporary one.
 func thisMachine(t *testing.T) map[string]sandbox.Provider {
-	return map[string]sandbox.Provider{"local": sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}}
+	return map[string]sandbox.Provider{"local": harnessbox.Provider{Dir: t.TempDir()}}
 }

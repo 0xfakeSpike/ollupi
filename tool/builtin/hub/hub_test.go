@@ -17,6 +17,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/blob"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
@@ -34,7 +35,7 @@ func noStatuses(string) ([]account.MCPStatus, error) { return nil, nil }
 // environments folders of a temporary one.
 func here(t testing.TB, st store.Store) *environment.Boxes {
 	t.Helper()
-	envs, err := environment.New(st, map[string]sandbox.Provider{"local": sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}}, "local")
+	envs, err := environment.New(st, map[string]sandbox.Provider{"local": harnessbox.Provider{Dir: t.TempDir()}}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}

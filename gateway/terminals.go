@@ -20,9 +20,10 @@ import (
 // closes normally with the reason "exit <code>".
 
 type TerminalOpenParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Cols        int    `json:"cols"`
-	Rows        int    `json:"rows"`
+	WorkspaceID   string `json:"workspaceId"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	Cols          int    `json:"cols"`
+	Rows          int    `json:"rows"`
 }
 
 type TerminalOpenResult struct {
@@ -40,7 +41,7 @@ type TerminalParams struct {
 }
 
 func (c *conn) terminalOpen(ctx context.Context, p TerminalOpenParams) (TerminalOpenResult, error) {
-	id, err := c.s.app.OpenTerminal(ctx, c.user, p.WorkspaceID, p.Cols, p.Rows)
+	id, err := c.s.app.OpenTerminal(app.InWorkspaceEnvironment(ctx, p.EnvironmentID), c.user, p.WorkspaceID, p.Cols, p.Rows)
 	return TerminalOpenResult{TerminalID: id}, err
 }
 

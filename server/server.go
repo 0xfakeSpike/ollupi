@@ -14,15 +14,14 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/gateway"
 	ollupi "github.com/0xfakeSpike/ollupi/host"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -62,12 +61,12 @@ type Config struct {
 	// Tools are the deployment's own tool providers, as the app's browser.
 	Tools []kit.Provider
 	// Sandboxes are the other providers a profile's environments can be
-	// of, by id (a cloud's); this machine is always one, as LocalSandbox.
+	// of, by provider ID.
 	// Each environment is a sandbox of exactly one, and a profile may have
 	// environments of several: switching environment switches the sandbox.
 	Sandboxes map[string]sandbox.Provider
-	// Sandbox is the provider a new profile's first environment is of;
-	// empty is LocalSandbox.
+	// Sandbox is the default provider for a new profile. A single provider
+	// is selected automatically.
 	Sandbox string
 	// First is the profile a store without one starts with.
 	First Profile
@@ -76,6 +75,9 @@ type Config struct {
 	// Scratch, when set, is the folder under Home that the first profile's
 	// first environment uses, instead of users/<profile>/<environment>.
 	Scratch string
+	// LegacyMacAddress lets Desktop's loopback runner reopen existing local
+	// environments with their original filesystem paths.
+	LegacyMacAddress, LegacyMacToken string
 }
 
 // Server is a built backend and the gateway that serves it.
@@ -118,13 +120,23 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 		}
 		sandboxes[id] = p
 	}
-	if sandbox.LocalAvailable {
-		sandboxes[LocalSandbox] = thisMachine(cfg.Home, dataHome, cfg.First.ID, cfg.Scratch, func(ctx context.Context, user string) (string, error) {
-			return firstEnvironment(ctx, st, user)
+	if cfg.LegacyMacAddress != "" {
+		legacy, err := macrunner.NewLegacy(cfg.LegacyMacAddress, cfg.LegacyMacToken, func(ctx context.Context, env sandbox.Env) (bool, error) {
+			if cfg.Scratch != "scratch" || env.User != cfg.First.ID {
+				return false, nil
+			}
+			id, err := firstEnvironment(ctx, st, env.User)
+			return id == env.ID, err
 		})
-		if sandboxID == "" {
-			sandboxID = LocalSandbox
+		if err != nil {
+			return nil, fmt.Errorf("server: open the local compatibility sandbox: %w", err)
 		}
+		sandboxes[LocalSandbox] = legacy
+		desktop, err := macrunner.NewDesktop(cfg.LegacyMacAddress, cfg.LegacyMacToken)
+		if err != nil {
+			return nil, fmt.Errorf("server: open the Desktop sandbox: %w", err)
+		}
+		sandboxes["mac"] = desktop
 	}
 	if sandboxID == "" && len(sandboxes) == 1 {
 		for id := range sandboxes {
@@ -240,49 +252,6 @@ const Name = "ollupi"
 
 // LocalSandbox is what an environment of this machine names its provider.
 const LocalSandbox = "local"
-
-// FirstEnvironment is the environment a profile is made with: this machine.
-func FirstEnvironment() account.Environment {
-	return account.NewEnvironment(sandbox.LocalName, LocalSandbox, nil)
-}
-
-// thisMachine is this machine as a provider: its environments are folders
-// under home, and commands in them run under Seatbelt. When scratch is set,
-// the first profile's first environment keeps that folder of the home, as its
-// Super Agent does; every other one has a folder of its own,
-// users/<profile>/<environment>, so two never write the same files. first
-// names a profile's first environment. Commands may not read the store, which
-// holds the models' API keys and every profile's MCP servers; one with full
-// access gets the backend's environment but the OLLUPI_ variables, which hold
-// its tokens.
-func thisMachine(home, dataHome, firstProfile, scratch string, first func(ctx context.Context, user string) (string, error)) sandbox.Local {
-	deny := []string{filepath.Join(dataHome, "data")}
-	if home != dataHome {
-		deny = append(deny, filepath.Join(home, "data"))
-	}
-	var folder func(context.Context, sandbox.Env) (string, error)
-	if scratch != "" {
-		folder = func(ctx context.Context, env sandbox.Env) (string, error) {
-			if env.User != firstProfile {
-				return "", nil
-			}
-			id, err := first(ctx, env.User)
-			if err != nil || id != env.ID {
-				return "", err
-			}
-			return filepath.Join(home, scratch), nil
-		}
-	}
-	return sandbox.Local{
-		Dir:    filepath.Join(home, "users"),
-		Folder: folder,
-		Config: sandbox.Config{
-			DenyRead:  deny,
-			EnvMarker: "OLLUPI_SANDBOX",
-			HideEnv:   []string{"OLLUPI_"},
-		},
-	}
-}
 
 // firstEnvironment is the id of a profile's first environment, the one it
 // was made with.

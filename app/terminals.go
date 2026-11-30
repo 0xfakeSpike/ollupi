@@ -32,12 +32,12 @@ type terminals struct {
 	// byID are the running terminals; byPlace finds one by its user and
 	// workspace.
 	byID    map[string]*terminal
-	byPlace map[[2]string]*terminal
+	byPlace map[[3]string]*terminal
 }
 
 type terminal struct {
-	id, user, workspace string
-	shell               sandbox.Terminal
+	id, user, workspace, environment string
+	shell                            sandbox.Terminal
 
 	mu        sync.Mutex
 	output    []byte
@@ -60,15 +60,6 @@ type TerminalOutput struct {
 // OpenTerminal is the running terminal of a workspace of the user's, or
 // a new one started in its folder at the size given.
 func (a *App) OpenTerminal(ctx context.Context, user, workspace string, cols, rows int) (string, error) {
-	a.terms.mu.Lock()
-	t := a.terms.byPlace[[2]string{user, workspace}]
-	a.terms.mu.Unlock()
-	if t != nil {
-		if err := t.shell.Resize(cols, rows); err != nil {
-			slog.Debug("app: a terminal was not resized", "terminal", t.id, "error", err)
-		}
-		return t.id, nil
-	}
 	p, err := a.place(ctx, user, workspace)
 	if err != nil {
 		return "", err
@@ -76,22 +67,33 @@ func (a *App) OpenTerminal(ctx context.Context, user, workspace string, cols, ro
 	if err := p.workspace.Usable(); err != nil {
 		return "", err
 	}
+	key := [3]string{user, workspace, p.workspace.Environment}
+	a.terms.mu.Lock()
+	t := a.terms.byPlace[key]
+	a.terms.mu.Unlock()
+	if t != nil {
+		if err := t.shell.Resize(cols, rows); err != nil {
+			slog.Debug("app: a terminal was not resized", "terminal", t.id, "error", err)
+		}
+		return t.id, nil
+	}
+
 	shell, err := p.box.Terminal(ctx, sandbox.TerminalSpec{Cwd: p.root, Cols: cols, Rows: rows})
 	if err != nil {
 		return "", fmt.Errorf("the terminal of workspace %s: %w", p.workspace.Name, err)
 	}
-	t = &terminal{id: uuid.NewString(), user: user, workspace: workspace, shell: shell, listeners: map[chan []byte]struct{}{}, exited: make(chan struct{})}
+	t = &terminal{id: uuid.NewString(), user: user, workspace: workspace, environment: p.workspace.Environment, shell: shell, listeners: map[chan []byte]struct{}{}, exited: make(chan struct{})}
 	a.terms.mu.Lock()
-	if other := a.terms.byPlace[[2]string{user, workspace}]; other != nil {
+	if other := a.terms.byPlace[key]; other != nil {
 		// Another open started one meanwhile; it is the workspace's.
 		a.terms.mu.Unlock()
 		shell.Close()
 		return other.id, nil
 	}
 	if a.terms.byID == nil {
-		a.terms.byID, a.terms.byPlace = map[string]*terminal{}, map[[2]string]*terminal{}
+		a.terms.byID, a.terms.byPlace = map[string]*terminal{}, map[[3]string]*terminal{}
 	}
-	a.terms.byID[t.id], a.terms.byPlace[[2]string{user, workspace}] = t, t
+	a.terms.byID[t.id], a.terms.byPlace[key] = t, t
 	a.terms.mu.Unlock()
 	go a.pump(t)
 	return t.id, nil
@@ -132,8 +134,8 @@ func (a *App) pump(t *terminal) {
 	}
 	a.terms.mu.Lock()
 	delete(a.terms.byID, t.id)
-	if a.terms.byPlace[[2]string{t.user, t.workspace}] == t {
-		delete(a.terms.byPlace, [2]string{t.user, t.workspace})
+	if a.terms.byPlace[[3]string{t.user, t.workspace, t.environment}] == t {
+		delete(a.terms.byPlace, [3]string{t.user, t.workspace, t.environment})
 	}
 	a.terms.mu.Unlock()
 	t.shell.Close()
@@ -218,19 +220,19 @@ func (a *App) CloseTerminal(user, id string) error {
 		return fmt.Errorf("terminal %s: %w", id, ErrNoTerminal)
 	}
 	delete(a.terms.byID, id)
-	if a.terms.byPlace[[2]string{t.user, t.workspace}] == t {
-		delete(a.terms.byPlace, [2]string{t.user, t.workspace})
+	if a.terms.byPlace[[3]string{t.user, t.workspace, t.environment}] == t {
+		delete(a.terms.byPlace, [3]string{t.user, t.workspace, t.environment})
 	}
 	a.terms.mu.Unlock()
 	return t.shell.Close()
 }
 
 // closeTerminals ends the terminals of the workspaces keep says.
-func (a *App) closeTerminals(keep func(user, workspace string) bool) {
+func (a *App) closeTerminals(keep func(user, workspace, environment string) bool) {
 	a.terms.mu.Lock()
 	var ending []*terminal
 	for _, t := range a.terms.byID {
-		if !keep(t.user, t.workspace) {
+		if !keep(t.user, t.workspace, t.environment) {
 			ending = append(ending, t)
 		}
 	}
@@ -242,5 +244,5 @@ func (a *App) closeTerminals(keep func(user, workspace string) bool) {
 
 // CloseTerminals ends every terminal, as the deployment stops.
 func (a *App) CloseTerminals() {
-	a.closeTerminals(func(string, string) bool { return false })
+	a.closeTerminals(func(string, string, string) bool { return false })
 }

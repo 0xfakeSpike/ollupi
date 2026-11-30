@@ -163,7 +163,7 @@ func (r reader) Environment(owner, id string) (account.Environment, error) {
 // one is in the environment.
 func (r reader) EnvironmentInUse(owner, id string) (bool, error) {
 	var n int64
-	err := r.g.Raw(`SELECT (SELECT count(*) FROM threads t JOIN workspaces w ON w.id = t.workspace_id WHERE t.user_id = ? AND w.environment_id = ?)
+	err := r.g.Raw(`SELECT (SELECT count(*) FROM threads t JOIN workspaces w ON w.id = t.workspace_id WHERE t.user_id = ? AND COALESCE(t.environment_id, w.environment_id) = ?)
 		+ (SELECT count(*) FROM workspaces WHERE user_id = ? AND environment_id = ? AND kind <> ?)`, owner, id, owner, id, string(account.ScratchWorkspace)).Scan(&n).Error
 	return n > 0, err
 }
@@ -608,7 +608,7 @@ func (t *tx) PutWorkspace(owner string, w account.Workspace) error {
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, root = excluded.root, moving_to = excluded.moving_to, kind = excluded.kind,
 			instructions = excluded.instructions, providers = excluded.providers, settings = excluded.settings, updated_at = excluded.updated_at,
 			archived_at = excluded.archived_at`,
-		w.ID, owner, w.Environment, w.Name, storeRoot(w.Root, t.base), storeRoot(w.MovingTo, t.base), string(w.Kind), w.Instructions, string(providers), string(settings),
+		w.ID, owner, orNull(w.Environment), w.Name, storeRoot(w.Root, t.base), storeRoot(w.MovingTo, t.base), string(w.Kind), w.Instructions, string(providers), string(settings),
 		w.Created, w.Updated, w.Archived).Error
 	if err != nil {
 		return fmt.Errorf("store: workspace %s: %w", w.Name, err)

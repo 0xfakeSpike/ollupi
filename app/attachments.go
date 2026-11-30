@@ -48,7 +48,7 @@ type AttachmentInput struct {
 
 var imageTypes = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
 
-func (a *App) attach(ctx context.Context, user, thread string, ins []AttachmentInput) ([]conversation.Attachment, error) {
+func (a *App) attach(ctx context.Context, user, id string, ins []AttachmentInput) ([]conversation.Attachment, error) {
 	if len(ins) == 0 {
 		return nil, nil
 	}
@@ -59,7 +59,18 @@ func (a *App) attach(ctx context.Context, user, thread string, ins []AttachmentI
 	defer cancel()
 	out := make([]conversation.Attachment, 0, len(ins))
 	for _, in := range ins {
-		att, err := a.keepAttachment(ctx, user, thread, in)
+		fileCtx := ctx
+		if in.Workspace != "" {
+			var th store.Thread
+			if err := a.st.Read(ctx, func(r store.Reader) (err error) { th, err = thread(r, user, id); return err }); err != nil {
+				a.detach(ctx, out)
+				return nil, err
+			}
+			if in.Workspace == th.Workspace {
+				fileCtx = InWorkspaceEnvironment(ctx, th.Environment)
+			}
+		}
+		att, err := a.keepAttachment(fileCtx, user, id, in)
 		if err != nil {
 			a.detach(ctx, out)
 			return nil, err

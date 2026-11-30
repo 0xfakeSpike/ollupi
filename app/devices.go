@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/run"
@@ -280,25 +279,8 @@ func (a *App) ReadDeviceFile(ctx context.Context, user, thread, item, device, na
 // folder a relative path of its calls is in: the workspace's, or the
 // environment's own for a workspace that is none of a project.
 func (a *App) threadPlace(ctx context.Context, th store.Thread) (sandbox.Box, string, error) {
-	var w account.Workspace
-	err := a.st.Read(ctx, func(r store.Reader) (err error) {
-		w, err = r.Workspace(th.User, th.Workspace)
-		return err
-	})
-	if err != nil {
-		return nil, "", err
-	}
-	box, err := a.envs.In(ctx, th.User, w.Environment)
-	if err != nil {
-		return nil, "", err
-	}
-	root := w.Root
-	if root == "" {
-		if roots := box.Roots(); len(roots) > 0 {
-			root = roots[0]
-		}
-	}
-	return box, root, nil
+	p, err := a.place(InWorkspaceEnvironment(ctx, th.Environment), th.User, th.Workspace)
+	return p.box, p.root, err
 }
 
 // ExpireDeviceCalls fails each call that waits for a device past its
