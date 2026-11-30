@@ -28,8 +28,6 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
-	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/server"
 	"github.com/0xfakeSpike/ollupi/skill"
 )
@@ -69,7 +67,7 @@ func serve(args []string) int {
 		key            = fs.String("tls-key", "", "PEM private key for --tls-cert")
 		gatewayToken   = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
 		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
-		cloudflareURL  = fs.String("cloudflare-sandbox", "", "override the saved Cloudflare bridge URL (SANDBOX_API_URL also works; set SANDBOX_API_KEY with either override)")
+		cloudflareURL  = fs.String("cloudflare-sandbox", "", "set the saved Cloudflare bridge URL (SANDBOX_API_URL also works; set SANDBOX_API_KEY with either option)")
 		cloudflareRoot = fs.String("cloudflare-root", "/workspace", "the folder of a Cloudflare sandbox an environment is rooted at")
 		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
 		scratch        = fs.String("scratch", "", "a folder of the home the first profile's first environment uses, instead of users/<profile>/<environment>")
@@ -113,51 +111,14 @@ func serve(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	sandboxes := map[string]sandbox.Provider{}
-	if address := strings.TrimSpace(os.Getenv("OLLUPI_MAC_SANDBOX_URL")); address != "" {
-		token := os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")
-		if os.Getenv("OLLUPI_MAC_SANDBOX_MODE") == "workspace" {
-			p, err := macrunner.NewWorkspace(address, token)
-			if err != nil {
-				slog.Error("serve: the Mac workspace sandbox", "error", err)
-				return 2
-			}
-			sandboxes["mac"] = p
-		} else {
-			p, err := macrunner.New(address, token)
-			if err != nil {
-				slog.Error("serve: the Mac sandbox", "error", err)
-				return 2
-			}
-			sandboxes["mac"] = p
-		}
-	}
-	bridge := cloudflare.Config{BaseURL: firstOf(*cloudflareURL, os.Getenv("SANDBOX_API_URL")), APIKey: os.Getenv("SANDBOX_API_KEY")}
-	if bridge.BaseURL == "" {
-		bridge, err = cloudflare.LoadConfig(homeDir)
-		if err != nil {
-			slog.Error("serve: the saved Cloudflare sandbox settings", "error", err)
-			return 2
-		}
-	}
-	if bridge.BaseURL != "" {
-		bridge.Root = *cloudflareRoot
-		p, err := cloudflare.New(bridge)
-		if err != nil {
-			slog.Error("serve: the Cloudflare sandbox", "error", err)
-			return 2
-		}
-		sandboxes["cloudflare"] = p
-	}
-
 	if *scratch != "" && (filepath.Base(*scratch) != *scratch || *scratch == "." || *scratch == "..") {
 		slog.Error("serve: --scratch names one folder of the home", "scratch", *scratch)
 		return 2
 	}
-	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), sandboxes: sandboxes, firstSandbox: *firstSandbox, scratch: *scratch}
-	if os.Getenv("OLLUPI_MAC_SANDBOX_DESKTOP") == "1" {
-		opts.legacyMacAddress = os.Getenv("OLLUPI_MAC_SANDBOX_URL")
-		opts.legacyMacToken = os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")
+	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), firstSandbox: *firstSandbox, scratch: *scratch}
+	if err := configureSandboxes(homeDir, *cloudflareURL, *cloudflareRoot, &opts); err != nil {
+		slog.Error("serve: sandbox settings", "error", err)
+		return 2
 	}
 	if *starterSkills != "" {
 		dir, err := filepath.Abs(*starterSkills)
