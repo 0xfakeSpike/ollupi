@@ -42,19 +42,31 @@ func Open(home string) (*Store, error) { return openAt(home, userHome()) }
 // roots are read and written against.
 func openAt(home, base string) (*Store, error) {
 	path := filepath.Join(home, "data", "store.sqlite")
-	g, err := sqlitedb.Open(path)
+	deployment, err := prepareDeployment(home)
+	if err != nil {
+		return nil, fmt.Errorf("store: deployment: %w", err)
+	}
+	g, err := sqlitedb.OpenAttached(path, deploymentSchema, deployment)
 	if err != nil {
 		return nil, err
 	}
-	if err := sqlitedb.Migrate(g, migrations, "migrations"); err != nil {
+	if err := prepareCatalog(g); err != nil {
+		sqlitedb.Close(g)
+		return nil, fmt.Errorf("store: prepare deployment catalog: %w", err)
+	}
+	if err := migrateStore(g); err != nil {
 		sqlitedb.Close(g)
 		return nil, fmt.Errorf("store: %s: %w", path, err)
+	}
+	if err := alignCatalogRevision(g); err != nil {
+		sqlitedb.Close(g)
+		return nil, fmt.Errorf("store: align deployment catalog revision: %w", err)
 	}
 	if err := normalizeRoots(g, base); err != nil {
 		sqlitedb.Close(g)
 		return nil, fmt.Errorf("store: %s: %w", path, err)
 	}
-	r, err := sqlitedb.OpenReader(path, readers)
+	r, err := sqlitedb.OpenAttachedReader(path, deploymentSchema, deployment, readers)
 	if err != nil {
 		sqlitedb.Close(g)
 		return nil, err
@@ -63,6 +75,17 @@ func openAt(home, base string) (*Store, error) {
 		writes: make(chan write), quit: make(chan struct{}), wrote: make(chan struct{})}
 	go s.write()
 	return s, nil
+}
+
+func migrateStore(g *gorm.DB) error {
+	var secureDelete int
+	if err := g.Raw("PRAGMA main.secure_delete").Scan(&secureDelete).Error; err != nil {
+		return err
+	}
+	if err := sqlitedb.Migrate(g, migrations, "migrations"); err != nil {
+		return err
+	}
+	return g.Exec(fmt.Sprintf("PRAGMA main.secure_delete = %d", secureDelete)).Error
 }
 
 const readers = 4

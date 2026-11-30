@@ -6,7 +6,7 @@ Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbo
 
 ## 启动
 
-独立启动需要至少一个沙箱。使用 Cloudflare bridge 时，先在 Desktop 的「设置 → 环境 → Sandbox 服务」保存连接，再将 `data/sandbox-settings.sqlite` 复制到服务器对应的 Ollupi 数据目录。下面假设该文件已放在 `~/.ollupi/data/`。
+独立启动需要至少一个沙箱。使用 Cloudflare bridge 时，先在 Desktop 的「设置 → 环境 → Sandbox 服务」保存连接，再将 `data/deployment.sqlite` 复制到服务器对应的 Ollupi 数据目录。下面假设该文件已放在 `~/.ollupi/data/`。
 
 ```bash
 go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
@@ -36,7 +36,7 @@ token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OP
 
 [Ollupi Releases](https://github.com/0xfakeSpike/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/0xfakespike/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
 
-创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。使用 Cloudflare bridge 时，确保数据卷的 `data/sandbox-settings.sqlite` 已包含保存的连接。使用 Mac runner 时，也可以通过下文的 Mac runner 连接变量配置。
+创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。使用 Cloudflare bridge 时，确保数据卷的 `data/deployment.sqlite` 已包含保存的连接。使用 Mac runner 时，也可以通过下文的 Mac runner 连接变量配置。
 
 ```bash
 docker volume create ollupi-data
@@ -93,16 +93,18 @@ ollupi serve --listen 0.0.0.0:7777 \
 
 桌面端的地址填 `wss://ollupi.example.com:7777`（443 端口可省略），网关 token 填 `<secret>.<profile>`，Cloudflare Access 两项留空。
 
-## 沙箱连接配置
+## 部署配置库
 
-Desktop 和独立 Ollupi 从 `--home` 下的 `data/sandbox-settings.sqlite` 读取 `sandbox_endpoints` 表。
+Desktop 和独立 Ollupi 共用 `--home` 下的 `data/deployment.sqlite`。数据库保存所有身份共用的模型目录（`providers`、`provider_models`）和沙箱连接（`sandbox_endpoints`）。
 
 | 记录 ID | 驱动 | 使用场景 |
 | --- | --- | --- |
 | `cloudflare` | `cloudflare` | Cloudflare bridge，Desktop 和 NAS 都读取 |
 | `mac` | `mac-workspace` 或 `mac-jobs` | Ollupi 访问 Mac runner |
 
-每条记录保存 URL 和 token。迁移到 NAS 时，复制这个 SQLite 文件，保留 `0600` 权限和 Ollupi 进程的读权限。token 以明文保存。升级时，旧的 `data/cloudflare-sandbox.json` 会导入 SQLite。
+沙箱连接保存 URL、token 和可选的根目录。模型 API key 和沙箱 token 以明文保存。迁移到 NAS 时，复制 `deployment.sqlite` 可沿用现有部署配置，保留 `0600` 权限并让 Ollupi 进程可读写。只想迁移用户数据时，可以为 NAS 单独准备部署配置库。
+
+新版首次打开旧数据时，会从 `store.sqlite` 迁出模型目录，并一次性导入旧的 `sandbox-settings.sqlite`。旧沙箱配置文件会保留。更早的 `data/cloudflare-sandbox.json` 仍支持导入。升级前停止 Ollupi 并备份原数据库和附件。回退到旧版本时，恢复升级前的数据库备份。
 
 - Cloudflare 的 URL、Token 和基目录可以在 Desktop 的「设置 → 环境 → Sandbox 服务」一起保存。独立 Ollupi 启动时从 SQLite 的 `cloudflare` 记录读取连接。
 - Mac runner 首次配置或更新时传入 `OLLUPI_MAC_SANDBOX_URL` 和 `OLLUPI_MAC_SANDBOX_TOKEN`。使用 GitHub 工作区时，在 runner 配置中设置 `"manageWorkspaces": true`，并在保存连接时提供 `OLLUPI_MAC_SANDBOX_MODE=workspace`。以后省略这些变量即可复用 SQLite 配置。
@@ -120,11 +122,11 @@ Desktop 和独立 Ollupi 从 `--home` 下的 `data/sandbox-settings.sqlite` 读�
 
 ## 模型
 
-新服务器里没有模型：模型服务和密钥属于部署的数据库，由运营者连上来后在「设置 → 模型」里添加，保存即生效，不用重启。在那之前新会话发不出去（没有可用的模型）。
+空的部署配置库没有模型。运营者连上来后在「设置 → 模型」里添加模型服务和密钥，保存即生效，不用重启。在那之前新会话发不出去（没有可用的模型）。
 
 ## 数据与限制
 
-- `--home` 下的 `data/` 保存 SQLite 数据库，`attachments/` 保存附件。工作区路径由提供者决定。`data/sandbox-settings.sqlite` 的 `sandbox_endpoints` 表保存沙箱连接凭据。
+- `data/store.sqlite` 保存用户数据和运行状态，`data/deployment.sqlite` 保存沙箱连接和模型目录，`attachments/` 保存附件。工作区路径由提供者决定。
 - 沙箱的命令、文件和终端能力由提供者决定。Mac runner 的受限命令通过 macOS Seatbelt 执行。`mac-workspace` 模式支持 GitHub 工作区的检出、命令和文件操作，`mac-jobs` 模式支持预配置作业和工作区文件读取。
 - 不要用 root 跑。
 - `home/data` 里是模型密钥和所有身份的数据：备份它，别把它放进任何工作区。

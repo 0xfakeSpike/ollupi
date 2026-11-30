@@ -144,5 +144,5 @@ flowchart TB
   - 之后通知按 seq 顺序到达，seq 不超过读结果的直接丢掉。
 
   写接口的返回值不带 seq：`Update` 返回之前通知已经进了出站队列，镜像应以通知为准，不要应用写结果。
-- **模型目录是部署的，用户的选择在设置里。** `Tx.SetCatalog` 整份替换 `providers` 和 `provider_models`；已经在调模型的轮次用原来的客户端跑完。用户选哪个模型开新会话、哪个模型学记忆，存在 `Settings.Model`、`Settings.LearnModel`，照常经事务提交、以 `settings/changed` 通知。记忆抽取每次处理一个用户时都重新读它的设置，不需要监听设置的变化。
+- **模型目录是部署的，用户的选择在设置里。** `Tx.SetCatalog` 整份替换 `deployment.sqlite` 中的 `providers` 和 `provider_models`。已经在调模型的轮次用原来的客户端跑完。用户选哪个模型开新会话、哪个模型学记忆，存在 `store.sqlite` 的 `Settings.Model`、`Settings.LearnModel`，照常经事务提交、以 `settings/changed` 通知。记忆抽取每次处理一个用户时都重新读它的设置，不需要监听设置的变化。
 - **只有这几处由时间驱动：** 定时任务按最早的下次运行时间定闹钟，最长一分钟醒一次核对时钟（Go 的计时器不计电脑睡眠的时间，归档的会话恢复时也没有定时任务事件）；抽取和用量失败后定时重试；shard 定时续租；wshub 定时 ping。

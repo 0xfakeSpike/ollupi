@@ -1,6 +1,9 @@
 package sqlitedb
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -9,20 +12,53 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mattn/go-sqlite3"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 func Open(path string) (*gorm.DB, error) {
-	return open(path, "_txlock=immediate", 1)
+	return open(path, "_txlock=immediate", 1, nil)
 }
 
 func OpenReader(path string, conns int) (*gorm.DB, error) {
-	return open(path, "_txlock=deferred&_query_only=on", conns)
+	return open(path, "_txlock=deferred&_query_only=on", conns, nil)
 }
 
-func open(path, mode string, conns int) (*gorm.DB, error) {
+// OpenAttached opens a writer and attaches an already provisioned SQLite
+// file on every connection. The reader attaches the same file read-only.
+func OpenAttached(path, schema, attached string) (*gorm.DB, error) {
+	return open(path, "_txlock=immediate", 1, attachment(schema, attached, "rw"))
+}
+
+func OpenAttachedReader(path, schema, attached string, conns int) (*gorm.DB, error) {
+	return open(path, "_txlock=deferred&_query_only=on", conns, attachment(schema, attached, "ro"))
+}
+
+func attachment(schema, path, mode string) func(*sqlite3.SQLiteConn) error {
+	dsn := (&url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=" + mode}).String()
+	return func(c *sqlite3.SQLiteConn) error {
+		_, err := c.Exec("ATTACH DATABASE ? AS ?", []driver.Value{dsn, schema})
+		return err
+	}
+}
+
+type connector struct {
+	driver *sqlite3.SQLiteDriver
+	dsn    string
+}
+
+func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return c.driver.Open(c.dsn)
+}
+
+func (c connector) Driver() driver.Driver { return c.driver }
+
+func open(path, mode string, conns int, hook func(*sqlite3.SQLiteConn) error) (*gorm.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create directory of %s: %w", path, err)
 	}
@@ -31,11 +67,21 @@ func open(path, mode string, conns int) (*gorm.DB, error) {
 		Path:     filepath.ToSlash(path),
 		RawQuery: "_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on&" + mode,
 	}).String()
-	g, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	var pool *sql.DB
+	dialect := sqlite.Config{DSN: dsn}
+	if hook != nil {
+		pool = sql.OpenDB(connector{driver: &sqlite3.SQLiteDriver{ConnectHook: hook}, dsn: dsn})
+		pool.SetMaxOpenConns(conns)
+		dialect.Conn = pool
+	}
+	g, err := gorm.Open(sqlite.New(dialect), &gorm.Config{
 		Logger:  logger.Default.LogMode(logger.Silent),
 		NowFunc: func() time.Time { return time.Now().UTC() },
 	})
 	if err != nil {
+		if pool != nil {
+			_ = pool.Close()
+		}
 		return nil, fmt.Errorf("storage: open %s: %w", path, err)
 	}
 	conn, err := g.DB()

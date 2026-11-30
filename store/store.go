@@ -15,6 +15,9 @@ import (
 var (
 	ErrNotFound  = errors.New("store: not found")
 	ErrShardLost = errors.New("store: a later holder of the shard writes to it now")
+	// ErrCatalogSnapshot asks the caller to read again when its main and
+	// deployment WAL snapshots span a concurrent catalog update.
+	ErrCatalogSnapshot = errors.New("store: the model catalog changed during the read")
 )
 
 // ErrBusy is a change refused while a turn of what it changes is in progress
@@ -79,6 +82,8 @@ type Reader interface {
 	// Catalog is the deployment's providers and their models, keys
 	// included, in order.
 	Catalog() ([]account.ModelProvider, error)
+	// CatalogSeq is the commit of the catalog in this read's snapshot.
+	CatalogSeq() (int64, error)
 
 	Skills(user string) ([]skill.Skill, error)
 	Skill(user, name string) (skill.Skill, error)
