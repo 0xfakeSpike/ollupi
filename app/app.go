@@ -87,11 +87,14 @@ func (a *App) EnsureUser(ctx context.Context, user string) error {
 func (a *App) Models(ctx context.Context, user string) (models []llm.Model, first string, seq int64, err error) {
 	var s account.Settings
 	var catalog []account.ModelProvider
-	err = a.st.Read(ctx, func(r store.Reader) error {
+	err = a.readCatalog(ctx, func(r store.Reader) error {
 		if s, err = r.Settings(user); err != nil {
 			return err
 		}
 		if catalog, err = r.Catalog(); err != nil {
+			return err
+		}
+		if _, err := r.CatalogSeq(); err != nil {
 			return err
 		}
 		seq, err = r.Seq()

@@ -13,6 +13,9 @@ import (
 )
 
 const (
+	// Database is the filename in Ollupi's data directory for shared deployment configuration.
+	Database = "deployment.sqlite"
+
 	Cloudflare = "cloudflare"
 	Mac        = "mac"
 
@@ -32,7 +35,7 @@ type Store struct {
 }
 
 func Open(home string) (*Store, error) {
-	path := filepath.Join(home, "data", "sandbox-settings.sqlite")
+	path := filepath.Join(home, "data", Database)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
@@ -65,6 +68,10 @@ func Open(home string) (*Store, error) {
 		return nil, err
 	}
 	if err := ensureRootPathColumn(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateEndpointDatabase(db, filepath.Dir(path)); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
