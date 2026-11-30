@@ -93,8 +93,11 @@ func soak(args []string) {
 				mu.Lock()
 				ids = append(ids, turnID)
 				mu.Unlock()
+				tr.mu.Lock()
+				done := tr.done[id]
+				tr.mu.Unlock()
 				select {
-				case <-tr.done[id]:
+				case <-done:
 				case <-time.After(time.Hour):
 					log.Fatal("timed out waiting for a turn")
 				}
