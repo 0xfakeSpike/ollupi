@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -782,12 +783,13 @@ func TestADeploymentWithoutModelsListsNoneNotNull(t *testing.T) {
 
 func TestAWorkspaceFileIsServedOverHTTPAndNothingOutsideIt(t *testing.T) {
 	_, c := connect(t)
-	dir := t.TempDir()
+	dir, url := t.TempDir(), "https://github.com/example/project"
+	initGatewayCheckout(t, dir, url)
 	if err := os.WriteFile(filepath.Join(dir, "a b.png"), []byte("\x89PNG"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var added WorkspaceResult
-	c.call("workspace/add", WorkspaceAddParams{Path: dir, GitHubURL: "https://github.com/example/project"}, &added)
+	c.call("workspace/add", WorkspaceAddParams{Path: dir, GitHubURL: url}, &added)
 	var listed WorkspaceFilesResult
 	c.call("workspace/listFiles", WorkspacePathParams{WorkspaceID: added.Workspace.ID}, &listed)
 	if len(listed.Data) != 1 || listed.Data[0].Name != "a b.png" {
@@ -817,8 +819,10 @@ func TestAWorkspaceFileIsServedOverHTTPAndNothingOutsideIt(t *testing.T) {
 func TestATerminalStreamsWhatItsShellPrintsUntilItExits(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	_, c := connect(t)
+	dir, repoURL := t.TempDir(), "https://github.com/example/project"
+	initGatewayCheckout(t, dir, repoURL)
 	var added WorkspaceResult
-	c.call("workspace/add", WorkspaceAddParams{Path: t.TempDir(), GitHubURL: "https://github.com/example/project"}, &added)
+	c.call("workspace/add", WorkspaceAddParams{Path: dir, GitHubURL: repoURL}, &added)
 	var opened TerminalOpenResult
 	c.call("terminal/open", TerminalOpenParams{WorkspaceID: added.Workspace.ID, Cols: 80, Rows: 24}, &opened)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -848,5 +852,18 @@ func TestATerminalStreamsWhatItsShellPrintsUntilItExits(t *testing.T) {
 	}
 	if !strings.Contains(seen.String(), "from-42") {
 		t.Errorf("the stream showed %q", seen.String())
+	}
+}
+
+func initGatewayCheckout(t *testing.T, dir, url string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	for _, args := range [][]string{{"init", "-q", dir}, {"-C", dir, "remote", "add", "origin", url}} {
+		if out, err := exec.Command(git, args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
 	}
 }

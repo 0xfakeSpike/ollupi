@@ -57,7 +57,7 @@ func (a *App) workspacePlace(ctx context.Context, user string, w account.Workspa
 	}
 	root := w.Root
 	if w.RepositoryProject() {
-		if root, err = a.checkout(ctx, box, w, env.ID); err != nil {
+		if root, err = a.checkout(ctx, box, w, user, env.ID); err != nil {
 			return place{}, err
 		}
 	} else if w.Scratch() {

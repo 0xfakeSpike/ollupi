@@ -377,6 +377,7 @@ func TestAttachmentsAreCopiedAndGoWithTheirConversation(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+	initCheckout(t, dir, "https://github.com/example/project")
 	os.WriteFile(filepath.Join(dir, "plan.md"), []byte("# Plan"), 0o600)
 	outside := filepath.Join(t.TempDir(), "secret.txt")
 	os.WriteFile(outside, []byte("no"), 0o600)
