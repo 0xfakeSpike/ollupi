@@ -1,6 +1,7 @@
 package endpoints
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -8,6 +9,49 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func TestLegacyEndpointTableKeepsSavedConnectionsAndRoot(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "data")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "sandbox-settings.sqlite")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`CREATE TABLE sandbox_endpoints (id TEXT PRIMARY KEY, driver TEXT NOT NULL, url TEXT NOT NULL, token TEXT NOT NULL);
+		INSERT INTO sandbox_endpoints VALUES ('cloudflare', 'cloudflare', 'https://sandbox.example.com', 'fixture-token')`)
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	legacy := Endpoint{Driver: Cloudflare, URL: "https://sandbox.example.com", Token: "fixture-token"}
+	if got, err := store.Get(Cloudflare); err != nil || got != legacy {
+		t.Fatal("the old credential was not preserved", err)
+	}
+	const root = "/workspace/projects"
+	settings := legacy
+	settings.RootPath = root
+	if err := store.Put(Cloudflare, settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(Cloudflare, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Get(Cloudflare); err != nil || got != settings {
+		t.Fatal("saving credentials lost the root", err)
+	}
+}
 
 func TestSandboxSettingsMigrateCloudflareOnce(t *testing.T) {
 	home := t.TempDir()

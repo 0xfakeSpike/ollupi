@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +57,8 @@ func (b *bridge) handler() http.Handler {
 		b.mu.Unlock()
 		stdout, stderr, exit := "", "", 0
 		switch in.Argv[0] {
+		case "realpath":
+			stdout = in.Argv[len(in.Argv)-1] + "\n"
 		case "env":
 			if strings.HasSuffix(in.Argv[len(in.Argv)-1], "/missing") {
 				stderr, exit = "stat: cannot stat '/workspace/missing': No such file or directory", 1
@@ -179,6 +182,32 @@ func TestFilesGoThroughTheBridge(t *testing.T) {
 	data, err := io.ReadAll(f)
 	if err != nil || string(data) != "hello" {
 		t.Fatalf("read %q, %v", data, err)
+	}
+}
+
+func TestCustomRootIsAvailableOnOpen(t *testing.T) {
+	bridge := &bridge{files: map[string][]byte{}}
+	server := httptest.NewServer(bridge.handler())
+	defer server.Close()
+	const root = "/workspace/project files"
+	provider, err := New(Config{BaseURL: server.URL, APIKey: "fixture", Root: root + "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := open(t, provider, nil)
+	if !slices.Equal(box.Roots(), []string{root}) {
+		t.Fatalf("roots = %v", box.Roots())
+	}
+	if !slices.ContainsFunc(bridge.execs, func(argv []string) bool {
+		return slices.Equal(argv, []string{"mkdir", "-p", "--", root})
+	}) {
+		t.Fatal("the sandbox root was not created")
+	}
+	if err := box.WriteFile(context.Background(), root+"/hello.txt", []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(Config{BaseURL: server.URL, APIKey: "fixture", Root: "/workspace/../tmp"}); err == nil {
+		t.Fatal("accepted a root that the bridge cannot serve")
 	}
 }
 

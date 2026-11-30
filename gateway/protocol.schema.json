@@ -3325,14 +3325,14 @@
         "name": {
           "type": "string"
         },
-        "existingOnly": {
-          "type": "boolean"
-        },
         "endpoint": {
           "type": "string"
         },
         "tokenConfigured": {
           "type": "boolean"
+        },
+        "rootPath": {
+          "type": "string"
         }
       },
       "required": [

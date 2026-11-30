@@ -44,7 +44,7 @@ type Config struct {
 	// Name is what people call this provider's sandboxes. Empty is Cloudflare.
 	Name string
 	// Root is the folder of the sandbox that an environment's box is rooted
-	// at. Empty is /workspace.
+	// at. Empty is /workspace. A custom folder must be under /workspace.
 	Root string
 }
 
@@ -66,14 +66,25 @@ func New(cfg Config) (*Provider, error) {
 	if name == "" {
 		name = "Cloudflare"
 	}
-	root := cfg.Root
+	root := strings.TrimSpace(cfg.Root)
 	if root == "" {
 		root = "/workspace"
+	} else {
+		if _, err := filePath(root); err != nil {
+			return nil, err
+		}
+		if strings.ContainsAny(root, "\x00\r\n") {
+			return nil, errors.New("cloudflare: the sandbox root contains an invalid character")
+		}
+		root = path.Clean(root)
 	}
 	return &Provider{client: NewClient(cfg.BaseURL, cfg.APIKey), name: name, root: root}, nil
 }
 
 func (p *Provider) Name() string { return p.name }
+
+// RootPath reports the configured directory inside each sandbox.
+func (p *Provider) RootPath() string { return p.root }
 
 // Endpoint reports the bridge's address without URL credentials or a query.
 func (p *Provider) Endpoint() string {
@@ -112,7 +123,24 @@ func (p *Provider) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, erro
 		}
 		m.id = id
 	}
-	return &box{Box: sandbox.Remote(m, []string{p.root}, "Cloudflare sandbox"), m: m}, nil
+	b := &box{Box: sandbox.Remote(m, []string{p.root}, "Cloudflare sandbox"), m: m}
+	if p.root != "/workspace" {
+		canonical, err := b.Canonical(ctx, p.root)
+		if err != nil {
+			return nil, err
+		}
+		if canonical != p.root {
+			return nil, fmt.Errorf("cloudflare: sandbox root %q resolves to %q; configure the actual directory", p.root, canonical)
+		}
+		res, err := m.Run(ctx, sandbox.Command{Program: "mkdir", Args: []string{"-p", "--", p.root}, Timeout: 15 * time.Second})
+		if err != nil {
+			return nil, fmt.Errorf("cloudflare: create sandbox root %q: %w", p.root, err)
+		}
+		if res.ExitCode != 0 {
+			return nil, fmt.Errorf("cloudflare: create sandbox root %q: %s", p.root, strings.TrimSpace(res.Stderr))
+		}
+	}
+	return b, nil
 }
 
 // keptSandbox is the sandbox id an environment kept, if any.
