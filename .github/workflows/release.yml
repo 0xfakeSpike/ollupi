@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 env:
   IMAGE: ghcr.io/0xfakespike/ollupi
   VERSION: ${{ github.ref_name }}
@@ -44,7 +48,7 @@ jobs:
             -e SANDBOX_API_URL=https://sandbox.invalid -e SANDBOX_API_KEY=smoke-bridge \
             "$IMAGE:$VERSION"
           trap 'docker logs ollupi-smoke; docker rm -fv ollupi-smoke >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+          curl --fail --silent --show-error --noproxy '*' --retry 20 --retry-all-errors --retry-delay 1 \
             --max-time 3 http://127.0.0.1:7777/healthz
           test "$(docker exec ollupi-smoke id -u)" = 10001
           docker exec ollupi-smoke test -s /var/lib/ollupi/data/store.sqlite
