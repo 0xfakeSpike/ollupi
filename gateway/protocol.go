@@ -122,6 +122,7 @@ var protocol = struct {
 		"mcpServer/delete":             handle((*conn).mcpServerDelete),
 		"workspace/list":               read(handle((*conn).workspaceList)),
 		"workspace/add":                handle((*conn).workspaceAdd),
+		"workspace/linkRepository":     handle((*conn).workspaceLinkRepository),
 		"workspace/rename":             handle((*conn).workspaceRename),
 		"workspace/move":               handle((*conn).workspaceMove),
 		"workspace/archive":            handle((*conn).workspaceArchive),
@@ -129,6 +130,7 @@ var protocol = struct {
 		"workspace/updatePermissions":  handle((*conn).workspacePermissions),
 		"workspace/updateInstructions": handle((*conn).workspaceInstructions),
 		"workspace/updateProviders":    handle((*conn).workspaceProviders),
+		"workspace/resolve":            read(handle((*conn).workspaceResolve)),
 		"workspace/listFiles":          read(handle((*conn).workspaceListFiles)),
 		"workspace/readFile":           read(handle((*conn).workspaceReadFile)),
 		"workspace/statFile":           read(handle((*conn).workspaceStatFile)),
@@ -689,12 +691,19 @@ type WorkspaceListResult struct {
 }
 
 type WorkspaceAddParams struct {
-	Path      string `json:"path"`
+	// Path is an optional checkout to import. A repository can be added
+	// before any of its environments have cloned it.
+	Path      string `json:"path,omitempty"`
 	Name      string `json:"name,omitempty"`
 	GitHubURL string `json:"githubUrl"`
 	// EnvironmentID is the environment whose folder path is; omitted, the
 	// user's first.
 	EnvironmentID string `json:"environmentId,omitempty"`
+}
+
+type WorkspaceLinkRepositoryParams struct {
+	WorkspaceID string `json:"workspaceId"`
+	GitHubURL   string `json:"githubUrl"`
 }
 
 type WorkspaceRenameParams struct {
@@ -745,8 +754,12 @@ type EnvironmentListResult struct {
 }
 
 type SandboxProviderRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	ExistingOnly bool   `json:"existingOnly,omitempty"`
+	// Endpoint and TokenConfigured are connection metadata for operators.
+	Endpoint        string `json:"endpoint,omitempty"`
+	TokenConfigured bool   `json:"tokenConfigured,omitempty"`
 }
 
 type EnvironmentAddParams struct {

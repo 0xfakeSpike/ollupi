@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -23,7 +24,7 @@ func setup(t *testing.T) (*Provider, *sqlite.Store, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	box, err := sandbox.New(sandbox.Config{Mode: "full-access", Roots: []string{t.TempDir()}})
+	box, err := harnessbox.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

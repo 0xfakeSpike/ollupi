@@ -69,7 +69,7 @@ func serve(args []string) int {
 		key            = fs.String("tls-key", "", "PEM private key for --tls-cert")
 		gatewayToken   = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
 		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
-		cloudflareURL  = fs.String("cloudflare-sandbox", "", "URL of a Cloudflare sandbox bridge this server offers (its token comes from SANDBOX_API_KEY; SANDBOX_API_URL also works)")
+		cloudflareURL  = fs.String("cloudflare-sandbox", "", "override the saved Cloudflare bridge URL (SANDBOX_API_URL also works; set SANDBOX_API_KEY with either override)")
 		cloudflareRoot = fs.String("cloudflare-root", "/workspace", "the folder of a Cloudflare sandbox an environment is rooted at")
 		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
 		scratch        = fs.String("scratch", "", "a folder of the home the first profile's first environment uses, instead of users/<profile>/<environment>")
@@ -113,19 +113,36 @@ func serve(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// A Cloudflare sandbox bridge is one more sandbox this deployment offers;
-	// its token comes from the environment, never from an argument.
 	sandboxes := map[string]sandbox.Provider{}
 	if address := strings.TrimSpace(os.Getenv("OLLUPI_MAC_SANDBOX_URL")); address != "" {
-		p, err := macrunner.New(address, os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN"))
+		token := os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")
+		if os.Getenv("OLLUPI_MAC_SANDBOX_MODE") == "workspace" {
+			p, err := macrunner.NewWorkspace(address, token)
+			if err != nil {
+				slog.Error("serve: the Mac workspace sandbox", "error", err)
+				return 2
+			}
+			sandboxes["mac"] = p
+		} else {
+			p, err := macrunner.New(address, token)
+			if err != nil {
+				slog.Error("serve: the Mac sandbox", "error", err)
+				return 2
+			}
+			sandboxes["mac"] = p
+		}
+	}
+	bridge := cloudflare.Config{BaseURL: firstOf(*cloudflareURL, os.Getenv("SANDBOX_API_URL")), APIKey: os.Getenv("SANDBOX_API_KEY")}
+	if bridge.BaseURL == "" {
+		bridge, err = cloudflare.LoadConfig(homeDir)
 		if err != nil {
-			slog.Error("serve: the Mac sandbox", "error", err)
+			slog.Error("serve: the saved Cloudflare sandbox settings", "error", err)
 			return 2
 		}
-		sandboxes["mac"] = p
 	}
-	if address := firstOf(*cloudflareURL, os.Getenv("SANDBOX_API_URL")); address != "" {
-		p, err := cloudflare.New(cloudflare.Config{BaseURL: address, APIKey: os.Getenv("SANDBOX_API_KEY"), Root: *cloudflareRoot})
+	if bridge.BaseURL != "" {
+		bridge.Root = *cloudflareRoot
+		p, err := cloudflare.New(bridge)
 		if err != nil {
 			slog.Error("serve: the Cloudflare sandbox", "error", err)
 			return 2
@@ -138,6 +155,10 @@ func serve(args []string) int {
 		return 2
 	}
 	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), sandboxes: sandboxes, firstSandbox: *firstSandbox, scratch: *scratch}
+	if os.Getenv("OLLUPI_MAC_SANDBOX_DESKTOP") == "1" {
+		opts.legacyMacAddress = os.Getenv("OLLUPI_MAC_SANDBOX_URL")
+		opts.legacyMacToken = os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")
+	}
 	if *starterSkills != "" {
 		dir, err := filepath.Abs(*starterSkills)
 		if err != nil {
@@ -193,11 +214,12 @@ func serve(args []string) int {
 
 // options are what the flags make of a server beyond its home and tokens.
 type options struct {
-	origins, hosts []string
-	sandboxes      map[string]sandbox.Provider
-	firstSandbox   string
-	scratch        string
-	starter        func() ([]skill.Package, error)
+	origins, hosts                   []string
+	sandboxes                        map[string]sandbox.Provider
+	firstSandbox                     string
+	scratch                          string
+	legacyMacAddress, legacyMacToken string
+	starter                          func() ([]skill.Package, error)
 }
 
 // mainRoles are the main agent's: ollupi runs it as one or the other by the
@@ -209,16 +231,18 @@ var mainRoles = []string{string(agent.FullMain), string(agent.CompactMain)}
 // starting with the admin's profile.
 func newServer(ctx context.Context, home, secret, operator string, o options) (*server.Server, error) {
 	return server.New(ctx, server.Config{
-		Home:           home,
-		Token:          secret,
-		OperatorToken:  operator,
-		AllowedOrigins: o.origins,
-		AllowedHosts:   o.hosts,
-		Sandboxes:      o.sandboxes,
-		Sandbox:        o.firstSandbox,
-		First:          server.Profile{ID: AdminProfile, Name: AdminName},
-		StarterSkills:  o.starter,
-		Scratch:        o.scratch,
+		Home:             home,
+		Token:            secret,
+		OperatorToken:    operator,
+		AllowedOrigins:   o.origins,
+		AllowedHosts:     o.hosts,
+		Sandboxes:        o.sandboxes,
+		Sandbox:          o.firstSandbox,
+		First:            server.Profile{ID: AdminProfile, Name: AdminName},
+		StarterSkills:    o.starter,
+		Scratch:          o.scratch,
+		LegacyMacAddress: o.legacyMacAddress,
+		LegacyMacToken:   o.legacyMacToken,
 	})
 }
 

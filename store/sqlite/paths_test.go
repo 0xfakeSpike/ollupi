@@ -53,7 +53,18 @@ func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 	}
 	// The association table can be populated while the installed server is
 	// still on v29. Migration 30 must keep those associations on first open.
-	if err := s.g.Exec("PRAGMA user_version = 29").Error; err != nil {
+	for _, sql := range []string{
+		"DROP INDEX threads_environment",
+		"ALTER TABLE threads DROP COLUMN environment_id",
+		"PRAGMA user_version = 29",
+	} {
+		if err := s.g.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	if err := s.g.Exec(`INSERT INTO threads (id, user_id, title, workspace_id, created_at, updated_at)
+        VALUES ('t1', 'a', 'Kept thread', 'w1', ?, ?)`, now, now).Error; err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -61,6 +72,14 @@ func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 	w := read(t, reopened, func(r store.Reader) (account.Workspace, error) { return r.Workspace("a", "w1") })
 	if w.GitHubURL != repo || w.Root != "/srv/project" {
 		t.Fatalf("workspace after upgrade: %+v", w)
+	}
+	th := read(t, reopened, func(r store.Reader) (store.Thread, error) { return r.Thread("t1") })
+	if th.Workspace != "w1" || th.Environment != "here-a" {
+		t.Fatalf("conversation after upgrade: %+v", th)
+	}
+	var broken int
+	if err := reopened.g.Raw("SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken).Error; err != nil || broken != 0 {
+		t.Fatalf("foreign keys after upgrade: %d broken, %v", broken, err)
 	}
 }
 

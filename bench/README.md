@@ -140,7 +140,7 @@ go test -tags sqlite_fts5 ./bench # each experiment at a size that ends in secon
 | `steady-N` | `steady -c N` | Closed loop at N sessions |
 | `steady-faults` | `steady -c 1024 -fail 0.05 -others 256` | Failing requests and a shared quota |
 | `steady-lognormal` | `steady -c 1536 -sigma 0.6` | Long-tailed model latency |
-| `steady-workspace-write`, `steady-full-access` | `steady -c 1024 -command workspace-write` (or `full-access`) | Tool calls as real commands through `run_command`, within the sandbox's limits or with full access |
+| `steady-full-access` | `steady -c 1024 -command full-access` | Run sleep through the local benchmark fixture |
 | `burst` | `burst -n 3000 -slots 512 -calls 256 -latency 5s -jitter 2s -tool 1s -timeline results/burst.csv` | Many turns at once against a quota |
 | `resume` | `resume` | Waking idle sessions; restarting with sessions waiting and running |
 | `crash`, `crash-lease` | `crash -n 500 -kills 30`; `crash -n 400 -kills 8 -lease 1500ms` | Random `kill -9`; with a lease, a standby takes over |

@@ -21,12 +21,14 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
 	"github.com/0xfakeSpike/ollupi/store"
 	_ "golang.org/x/crypto/x509roots/fallback"
 )
 
 func main() {
 	home := flag.String("home", ".ollupi-quickstart", "where to keep the SQLite database")
+	workDir := flag.String("workspace", "/workspace", "an existing directory in the Cloudflare sandbox")
 	flag.Parse()
 
 	model := required("OLLUPI_MODEL")
@@ -49,9 +51,11 @@ func main() {
 	if err := os.MkdirAll(homeDir, 0o700); err != nil {
 		log.Fatalf("quickstart: create home: %v", err)
 	}
-	workDir, err := os.Getwd()
+	bridge, err := cloudflare.New(cloudflare.Config{
+		BaseURL: required("SANDBOX_API_URL"), APIKey: required("SANDBOX_API_KEY"),
+	})
 	if err != nil {
-		log.Fatalf("quickstart: current directory: %v", err)
+		log.Fatalf("quickstart: Cloudflare sandbox: %v", err)
 	}
 	const user = "demo"
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -59,13 +63,8 @@ func main() {
 	h, err := host.New(ctx, host.Config{
 		Home: homeDir, Name: "ollupi-quickstart",
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)},
-		// Conversations run on this machine, the one sandbox offered: each
-		// environment a folder under the home, commands limited by the mode.
-		Sandboxes: map[string]sandbox.Provider{"local": sandbox.Local{
-			Dir:    filepath.Join(homeDir, "users"),
-			Config: sandbox.Config{Mode: cmp.Or(os.Getenv("OLLUPI_SANDBOX"), string(sandbox.ModeWorkspaceWrite))},
-		}},
-		Sandbox: "local",
+		Sandboxes:   map[string]sandbox.Provider{"cloudflare": bridge},
+		Sandbox:     "cloudflare",
 	})
 	if err != nil {
 		log.Fatalf("quickstart: host: %v", err)
@@ -80,8 +79,7 @@ func main() {
 	if err := h.App.EnsureUser(ctx, user); err != nil {
 		log.Fatalf("quickstart: user: %v", err)
 	}
-	// The current folder is the project the conversation works in.
-	project, err := h.App.AddWorkspace(ctx, user, "", workDir, "", "https://github.com/example/project")
+	project, err := h.App.AddWorkspace(ctx, user, "", *workDir, "", "https://github.com/example/project")
 	if err != nil {
 		log.Fatalf("quickstart: workspace: %v", err)
 	}
@@ -132,7 +130,7 @@ func main() {
 
 	prompt := strings.TrimSpace(strings.Join(flag.Args(), " "))
 	if prompt == "" {
-		prompt = "In two sentences, explain what this Go repository does. Do not modify any files."
+		prompt = "Summarize the files in this workspace in two sentences."
 	}
 	turn, _, err := h.App.Send(ctx, user, thread.ID, app.Input{Text: prompt})
 	if err != nil {

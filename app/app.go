@@ -14,6 +14,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
+	"golang.org/x/sync/singleflight"
 )
 
 var (
@@ -67,6 +68,7 @@ type App struct {
 	terms       terminals
 	cal         cron.Calendar
 	deployment  policy.Settings
+	checkouts   singleflight.Group
 }
 
 // New makes the app of a deployment whose conversations run in the

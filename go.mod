@@ -15,12 +15,10 @@ require (
 	github.com/go-git/go-git/v5 v5.19.3
 	github.com/google/jsonschema-go v0.4.2
 	github.com/google/uuid v1.6.0
-	github.com/mattn/go-ieproxy v0.0.12
 	github.com/modelcontextprotocol/go-sdk v1.4.1
 	github.com/openai/openai-go v1.12.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/rs/cors v1.11.1
-	github.com/things-go/go-socks5 v0.1.4
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20250710172143-459a9db11b9c
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.62.0

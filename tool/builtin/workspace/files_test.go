@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"os"
 	"path/filepath"
@@ -76,7 +77,7 @@ func TestFileTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	box, err := sandbox.New(sandbox.Config{Mode: "full-access", Roots: []string{root}})
+	box, err := harnessbox.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestAChangeIsShownRelativeToItsWorkspaceAndWholeWithoutOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	box, err := sandbox.New(sandbox.Config{Mode: "full-access", Roots: []string{scratch}, ExtraWritable: []string{project}})
+	box, err := harnessbox.New(scratch)
 	if err != nil {
 		t.Fatal(err)
 	}

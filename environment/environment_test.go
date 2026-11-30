@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -75,7 +76,7 @@ func setup(t *testing.T, home string, c *cloud) (*Boxes, store.Store) {
 	}
 	t.Cleanup(func() { st.Close() })
 	b, err := New(st, map[string]sandbox.Provider{
-		"local": sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}},
+		"local": harnessbox.Provider{Dir: t.TempDir()},
 		"cloud": c,
 	}, "local")
 	if err != nil {
@@ -88,11 +89,11 @@ func setup(t *testing.T, home string, c *cloud) (*Boxes, store.Store) {
 func TestAnEnvironmentIsOpenedOnceAndFoundAgainAfterARestart(t *testing.T) {
 	ctx, home, c := context.Background(), t.TempDir(), &cloud{}
 	b, st := setup(t, home, c)
-	if got := b.Providers(); !slices.Equal(got, []Provider{{ID: "local", Name: sandbox.LocalName}, {ID: "cloud", Name: "A cloud sandbox"}}) {
+	if got := b.Providers(); !slices.Equal(got, []Provider{{ID: "local", Name: harnessbox.Name}, {ID: "cloud", Name: "A cloud sandbox"}}) {
 		t.Errorf("providers %+v", got)
 	}
 	first := b.First()
-	if first.Provider != "local" || first.Name != sandbox.LocalName {
+	if first.Provider != "local" || first.Name != harnessbox.Name {
 		t.Errorf("a user's first environment %+v", first)
 	}
 	if b.Check("cloud", json.RawMessage(`{"template":"nope"}`)) == nil || !errors.Is(b.Check("elsewhere", nil), ErrUnknownProvider) {

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/workspace"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
@@ -34,10 +33,12 @@ func steady(args []string) {
 	fail := fs.Float64("fail", 0, "share of model requests answered with a 500")
 	toolLatency := fs.Duration("tool", time.Second, "tool latency")
 	rounds := fs.Int("rounds", 2, "tool calls in each turn, each followed by a model call")
-	command := fs.String("command", "", "run each tool call as `sleep` through run_command, in a sandbox of this mode "+
-		"(workspace-write, read-only or full-access), in place of the fake tool")
+	command := fs.String("command", "", "use full-access to benchmark sleep through run_command instead of the fake tool")
 	profile := fs.String("cpuprofile", "", "write a CPU profile of the run to this file")
 	fs.Parse(args)
+	if *command != "" && *command != "full-access" {
+		log.Fatal("steady: -command supports full-access in the benchmark harness")
+	}
 	if *slots == 0 {
 		*slots = *c
 	}
@@ -56,19 +57,15 @@ func steady(args []string) {
 	http.DefaultTransport.(*http.Transport).MaxIdleConnsPerHost = *calls
 	dir := tempHome()
 	defer os.RemoveAll(dir)
-	// Each tool call is work, or with -command a sleep through run_command
-	// in this machine's sandbox of that mode.
+	// Each tool call is synthetic work, or sleep through run_command.
 	var providers []kit.Provider
-	sandboxes := thisMachine(dir, string(sandbox.ModeFullAccess))
-	if *command != "" {
-		sandboxes = thisMachine(dir, *command)
-	} else {
+	if *command == "" {
 		providers = []kit.Provider{work{latency: *toolLatency}}
 	}
 	tr := newTracker()
 	e := newEngine(host.Config{
 		Home: dir, Dial: fakeDial(fakeConnection(url, *calls)),
-		Tools: providers, Sandboxes: sandboxes,
+		Tools: providers,
 		Slots: *slots,
 	})
 	dbs := watchDB(e.Store)

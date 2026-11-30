@@ -22,6 +22,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
@@ -68,9 +69,8 @@ func main() {
 	h, err := host.New(ctx, host.Config{
 		Home: home, Name: "ollupi",
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.Never)},
-		Sandboxes: map[string]sandbox.Provider{"local": sandbox.Local{
-			Dir: filepath.Join(home, "users"), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}},
-		Sandbox: "local",
+		Sandboxes:   map[string]sandbox.Provider{"harness": harnessbox.Provider{Dir: filepath.Join(home, "users")}},
+		Sandbox:     "harness",
 	})
 	if err != nil {
 		log.Fatalf("eval: %v", err)

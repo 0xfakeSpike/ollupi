@@ -31,6 +31,10 @@ type Provider struct {
 	ID string
 	// Name is what its sandboxes are called.
 	Name string
+	// Endpoint is a deployment setting, visible to the operator only.
+	Endpoint string
+	// ExistingOnly indicates that a legacy provider can reopen saved environments.
+	ExistingOnly bool
 }
 
 // Boxes are the boxes of users' environments.
@@ -59,7 +63,7 @@ func New(st store.Store, providers map[string]sandbox.Provider, first string) (*
 	if len(providers) == 0 {
 		return nil, errors.New("environment: the deployment offers no sandbox")
 	}
-	if providers[first] == nil {
+	if providers[first] == nil || existingOnly(providers[first]) {
 		return nil, fmt.Errorf("environment: the first environment is a sandbox of %q, which is not offered", first)
 	}
 	b := &Boxes{st: st, providers: maps.Clone(providers), first: first, open: map[string]*opened{}}
@@ -86,6 +90,10 @@ func (b *Boxes) Providers() []Provider {
 	out := make([]Provider, len(ids))
 	for i, id := range ids {
 		out[i] = Provider{ID: id, Name: b.providers[id].Name()}
+		if described, ok := b.providers[id].(interface{ Endpoint() string }); ok {
+			out[i].Endpoint = described.Endpoint()
+		}
+		out[i].ExistingOnly = existingOnly(b.providers[id])
 	}
 	return out
 }
@@ -98,10 +106,15 @@ func (b *Boxes) First() account.Environment {
 // Check says whether an environment may be made of provider with config.
 func (b *Boxes) Check(provider string, config json.RawMessage) error {
 	p := b.providers[provider]
-	if p == nil {
+	if p == nil || existingOnly(p) {
 		return fmt.Errorf("%w: %q", ErrUnknownProvider, provider)
 	}
 	return p.Check(config)
+}
+
+func existingOnly(p sandbox.Provider) bool {
+	legacy, ok := p.(interface{ ExistingOnly() bool })
+	return ok && legacy.ExistingOnly()
 }
 
 // In is the box of one of user's environments; an empty environment is the

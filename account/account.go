@@ -66,8 +66,8 @@ const ScratchName = "Scratch"
 type Workspace struct {
 	ID   string
 	Name string
-	// Environment is the environment whose folder Root is: a workspace is a
-	// folder of one machine.
+	// Environment and Root describe a saved checkout or an environment-owned
+	// workspace. A repository project can also run in other environments.
 	Environment string
 	// Root is the folder; empty for a scratch workspace, whose folder is the
 	// environment's own, as its sandbox names it.
@@ -117,6 +117,16 @@ func SameGitHubRepository(a, b string) bool {
 	_, left := githubRepositoryParts(a)
 	_, right := githubRepositoryParts(b)
 	return left != "" && strings.EqualFold(left, right)
+}
+
+func (w Workspace) RepositoryProject() bool {
+	return w.Kind == ProjectWorkspace && w.GitHubURL != ""
+}
+
+// GitHubRepositoryKey is the canonical owner/repository checkout key.
+func GitHubRepositoryKey(value string) string {
+	_, slug := githubRepositoryParts(value)
+	return strings.ToLower(slug)
 }
 
 type Providers struct {
@@ -202,18 +212,19 @@ func NewEnvironment(name, provider string, config json.RawMessage) Environment {
 }
 
 type Thread struct {
-	ID         string
-	Title      string
-	Settings   policy.Settings
-	Workspace  string
-	Parent     string
-	ParentItem string
-	Role       string
-	Created    time.Time
-	Updated    time.Time
-	Archived   *time.Time
-	Replied    *time.Time
-	Read       *time.Time
+	ID          string
+	Title       string
+	Settings    policy.Settings
+	Workspace   string
+	Environment string
+	Parent      string
+	ParentItem  string
+	Role        string
+	Created     time.Time
+	Updated     time.Time
+	Archived    *time.Time
+	Replied     *time.Time
+	Read        *time.Time
 }
 
 func (t Thread) Layer() policy.Layer {

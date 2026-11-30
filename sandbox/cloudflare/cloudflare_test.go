@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,8 +56,12 @@ func (b *bridge) handler() http.Handler {
 		b.mu.Unlock()
 		stdout, stderr, exit := "", "", 0
 		switch in.Argv[0] {
-		case "stat":
-			stdout = "directory\t0\t1700000000\t755\n"
+		case "env":
+			if strings.HasSuffix(in.Argv[len(in.Argv)-1], "/missing") {
+				stderr, exit = "stat: cannot stat '/workspace/missing': No such file or directory", 1
+			} else {
+				stdout = "directory\t0\t1700000000\t755\n"
+			}
 		case "find":
 			stdout = "a.txt\tf\t3\t1700000000.5\nsub\td\t0\t1700000001.0\n"
 		case "echo":
@@ -184,6 +190,9 @@ func TestStatAndReadDirAskTheSandbox(t *testing.T) {
 	st, err := box.Stat(ctx, "/workspace/dir")
 	if err != nil || !st.IsDir() {
 		t.Fatalf("stat = %+v, %v", st, err)
+	}
+	if _, err := box.Stat(ctx, "/workspace/missing"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing checkout: %v", err)
 	}
 	entries, err := box.ReadDir(ctx, "/workspace")
 	if err != nil || len(entries) != 2 || entries[0].Name() != "a.txt" || !entries[1].IsDir() {

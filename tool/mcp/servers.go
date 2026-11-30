@@ -210,13 +210,21 @@ func (u *Users) connect(c *connected, name string) error {
 	if err := u.st.Read(u.ctx, func(r store.Reader) (err error) { stored, err = r.MCPServers(name); return err }); err != nil {
 		return fmt.Errorf("mcp: the servers of the user: %w", err)
 	}
-	box, err := u.boxes(u.ctx, name, "")
-	if err != nil {
-		return fmt.Errorf("mcp: the first environment of the user: %w", err)
+	var box sandbox.Box
+	var boxErr error
+	if len(stored) > 0 {
+		box, boxErr = u.boxes(u.ctx, name, "")
+		if boxErr != nil {
+			boxErr = fmt.Errorf("mcp: the first environment of the user: %w", boxErr)
+		}
 	}
 	c.links = make([]link, len(stored))
 	var wg sync.WaitGroup
 	for i, s := range stored {
+		if boxErr != nil {
+			c.links[i] = link{server: s, err: boxErr}
+			continue
+		}
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(u.ctx, connectTimeout)
 			defer cancel()

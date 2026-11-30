@@ -33,12 +33,41 @@ func (a *App) Workspaces(ctx context.Context, user string) (ws []account.Workspa
 	return ws, seq, err
 }
 
-// AddWorkspace registers a project folder and its GitHub repository in one
-// of the user's environments; an empty environment means the user's first.
+// AddWorkspace registers a GitHub repository. An optional folder imports
+// an existing checkout from the selected environment.
 func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, githubURL string) (account.Workspace, error) {
 	githubURL, err := account.GitHubRepositoryURL(githubURL)
 	if err != nil {
 		return account.Workspace{}, err
+	}
+	if path == "" {
+		if name == "" {
+			name = filepath.Base(strings.TrimSuffix(githubURL, ".git"))
+		}
+		name, err = account.Name("a workspace name", name)
+		if err != nil {
+			return account.Workspace{}, err
+		}
+		now := time.Now().UTC()
+		w := account.Workspace{ID: uuid.NewString(), Name: name, GitHubURL: githubURL, Kind: account.ProjectWorkspace, Created: now, Updated: now}
+		err = a.st.Update(ctx, func(tx store.Tx) error {
+			all, err := tx.Workspaces(user)
+			if err != nil {
+				return err
+			}
+			for _, existing := range all {
+				if existing.RepositoryProject() && account.SameGitHubRepository(existing.GitHubURL, githubURL) {
+					w = existing
+					if w.Archived == nil {
+						return nil
+					}
+					w.Archived, w.Updated = nil, now
+					break
+				}
+			}
+			return tx.PutWorkspace(user, w)
+		})
+		return w, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, workspaceTimeout)
 	defer cancel()
@@ -68,6 +97,20 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 	now := time.Now().UTC()
 	w := account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Root: root, GitHubURL: githubURL, Kind: account.ProjectWorkspace, Created: now, Updated: now}
 	err = a.st.Update(ctx, func(tx store.Tx) error {
+		all, err := tx.Workspaces(user)
+		if err != nil {
+			return err
+		}
+		for _, existing := range all {
+			if existing.RepositoryProject() && account.SameGitHubRepository(existing.GitHubURL, githubURL) {
+				w = existing
+				if w.Archived == nil {
+					return nil
+				}
+				w.Archived, w.Updated = nil, now
+				return tx.PutWorkspace(user, w)
+			}
+		}
 		if i >= 0 {
 			stored, err := tx.Workspace(user, existing[i].ID)
 			if err != nil {
@@ -91,6 +134,34 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 		return tx.PutWorkspace(user, w)
 	})
 	return w, err
+}
+
+// LinkWorkspaceRepository gives an existing project a repository while
+// retaining its original checkout and conversation history.
+func (a *App) LinkWorkspaceRepository(ctx context.Context, user, id, githubURL string) (account.Workspace, error) {
+	githubURL, err := account.GitHubRepositoryURL(githubURL)
+	if err != nil {
+		return account.Workspace{}, err
+	}
+	return a.changeWorkspace(ctx, user, id, func(tx store.Tx, w *account.Workspace) error {
+		if w.Kind != account.ProjectWorkspace {
+			return fmt.Errorf("%w: only a project workspace can have a GitHub repository", account.ErrInvalidGitHubURL)
+		}
+		if w.GitHubURL != "" && !account.SameGitHubRepository(w.GitHubURL, githubURL) {
+			return fmt.Errorf("%w: this workspace is already linked to another GitHub repository", account.ErrInvalidGitHubURL)
+		}
+		all, err := tx.Workspaces(user)
+		if err != nil {
+			return err
+		}
+		for _, other := range all {
+			if other.ID != id && other.RepositoryProject() && account.SameGitHubRepository(other.GitHubURL, githubURL) {
+				return fmt.Errorf("%w: this repository is already linked to workspace %s", account.ErrInvalidGitHubURL, other.Name)
+			}
+		}
+		w.GitHubURL = githubURL
+		return nil
+	})
 }
 
 func (a *App) RenameWorkspace(ctx context.Context, user, id, name string) (account.Workspace, error) {
@@ -239,7 +310,7 @@ func (a *App) ArchiveWorkspace(ctx context.Context, user, id string, archived bo
 		return nil
 	})
 	if err == nil && archived {
-		a.closeTerminals(func(u, w string) bool { return u != user || w != id })
+		a.closeTerminals(func(u, w, _ string) bool { return u != user || w != id })
 	}
 	return w, err
 }
@@ -262,7 +333,7 @@ func (a *App) MoveWorkspace(ctx context.Context, user, id, path string) (account
 	if err := a.st.Read(ctx, func(r store.Reader) (err error) { at, err = r.Workspace(user, id); return err }); err != nil {
 		return account.Workspace{}, err
 	}
-	if at.Kept() {
+	if at.Kept() || at.Root == "" {
 		return account.Workspace{}, fmt.Errorf("workspace %s: %w", at.Name, ErrKeptFolder)
 	}
 	box, err := a.envs.In(ctx, user, at.Environment)
@@ -463,7 +534,6 @@ func (a *App) putEnvironment(tx store.Tx, user string, e account.Environment) er
 // in, then removes its sandbox. A user's first environment stays.
 func (a *App) DeleteEnvironment(ctx context.Context, user, id string) error {
 	var e account.Environment
-	var scratch string
 	err := a.st.Update(ctx, func(tx store.Tx) (err error) {
 		if e, err = tx.Environment(user, id); err != nil {
 			return err
@@ -482,19 +552,12 @@ func (a *App) DeleteEnvironment(ctx context.Context, user, id string) error {
 		if used {
 			return fmt.Errorf("environment %s: %w", e.Name, ErrEnvironmentInUse)
 		}
-		w, err := tx.Scratch(user, id)
-		if err != nil {
-			return err
-		}
-		scratch = w.ID
 		return tx.DeleteEnvironment(user, id)
 	})
 	if err != nil {
 		return err
 	}
-	if scratch != "" {
-		a.closeTerminals(func(u, w string) bool { return u != user || w != scratch })
-	}
+	a.closeTerminals(func(u, _, environment string) bool { return u != user || environment != id })
 	if err := a.envs.Remove(context.WithoutCancel(ctx), user, e); err != nil {
 		return fmt.Errorf("the environment is deleted, but its sandbox may be left: %w", err)
 	}

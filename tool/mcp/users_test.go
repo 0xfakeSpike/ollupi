@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,6 +42,31 @@ func (m *serverMachine) Start(ctx context.Context, c sandbox.Command, _ io.Write
 }
 
 func (m *serverMachine) Close() error { return nil }
+
+func TestAnUnavailableFirstEnvironmentDoesNotHideBuiltinTools(t *testing.T) {
+	ctx := context.Background()
+	users, _ := newUsers(t, ctx, map[string][]account.MCPServer{
+		"empty":       nil,
+		"with-server": {{Name: "own", Command: "mcp-server"}},
+	}, func(_ context.Context, user, _ string) (sandbox.Box, error) {
+		if user == "empty" {
+			t.Error("a user with no MCP servers opened an environment")
+		}
+		return nil, errors.New("sandbox provider unavailable")
+	})
+	defer users.Close()
+
+	for _, user := range []string{"empty", "with-server"} {
+		set, err := users.Tools(ctx, user)
+		if err != nil || len(set.Specs()) == 0 {
+			t.Fatalf("%s: expected built-in tools, got %v", user, err)
+		}
+	}
+	statuses, err := users.Statuses("with-server")
+	if err != nil || len(statuses) != 1 || statuses[0].Connected || !strings.Contains(statuses[0].Error, "sandbox provider unavailable") {
+		t.Fatalf("expected an unavailable MCP server, got %+v, %v", statuses, err)
+	}
+}
 
 func TestEachUsersServersRunInTheirMachine(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

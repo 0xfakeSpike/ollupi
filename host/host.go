@@ -152,7 +152,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	hubTools.App = h.App
 	runner := run.New(st, modelSet, h.Users.Tools, files,
 		run.Deployment{Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
-			Environment: h.describe, Devices: h.Devices})
+			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Devices: h.Devices})
 	slots := cmp.Or(cfg.Slots, defaultSlots)
 	h.scheduler = schedule.New(st, schedule.Threads(runner.Run), slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),

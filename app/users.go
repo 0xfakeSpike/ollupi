@@ -83,7 +83,7 @@ func (a *App) DeleteUser(ctx context.Context, operator, id string) error {
 	if err != nil {
 		return err
 	}
-	a.closeTerminals(func(u, _ string) bool { return u != id })
+	a.closeTerminals(func(u, _, _ string) bool { return u != id })
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), attachmentTimeout)
 	defer cancel()
 	var errs []error

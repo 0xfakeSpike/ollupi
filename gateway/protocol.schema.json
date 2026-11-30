@@ -3324,6 +3324,15 @@
         },
         "name": {
           "type": "string"
+        },
+        "existingOnly": {
+          "type": "boolean"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "tokenConfigured": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -3934,6 +3943,9 @@
         "workspaceId": {
           "type": "string"
         },
+        "environmentId": {
+          "type": "string"
+        },
         "cols": {
           "type": "integer"
         },
@@ -4241,6 +4253,9 @@
           "type": "string"
         },
         "workspaceId": {
+          "type": "string"
+        },
+        "environmentId": {
           "type": "string"
         },
         "title": {
@@ -5185,7 +5200,6 @@
         }
       },
       "required": [
-        "path",
         "githubUrl"
       ],
       "additionalProperties": false
@@ -5231,6 +5245,9 @@
         "workspaceId": {
           "type": "string"
         },
+        "environmentId": {
+          "type": "string"
+        },
         "message": {
           "type": "string"
         }
@@ -5245,6 +5262,9 @@
       "type": "object",
       "properties": {
         "workspaceId": {
+          "type": "string"
+        },
+        "environmentId": {
           "type": "string"
         },
         "path": {
@@ -5264,6 +5284,9 @@
       "type": "object",
       "properties": {
         "workspaceId": {
+          "type": "string"
+        },
+        "environmentId": {
           "type": "string"
         },
         "path": {
@@ -5300,6 +5323,9 @@
       "properties": {
         "workspaceId": {
           "type": "string"
+        },
+        "environmentId": {
+          "type": "string"
         }
       },
       "required": [
@@ -5330,6 +5356,22 @@
         "hub",
         "scratch"
       ]
+    },
+    "WorkspaceLinkRepositoryParams": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string"
+        },
+        "githubUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "githubUrl"
+      ],
+      "additionalProperties": false
     },
     "WorkspaceListResult": {
       "type": "object",
@@ -5372,6 +5414,9 @@
         "workspaceId": {
           "type": "string"
         },
+        "environmentId": {
+          "type": "string"
+        },
         "path": {
           "type": "string"
         }
@@ -5385,6 +5430,9 @@
       "type": "object",
       "properties": {
         "workspaceId": {
+          "type": "string"
+        },
+        "environmentId": {
           "type": "string"
         },
         "paths": {
@@ -6118,6 +6166,14 @@
         "$ref": "#/$defs/Empty"
       }
     },
+    "workspace/linkRepository": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceLinkRepositoryParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceResult"
+      }
+    },
     "workspace/list": {
       "params": {
         "$ref": "#/$defs/Empty"
@@ -6153,6 +6209,14 @@
     "workspace/rename": {
       "params": {
         "$ref": "#/$defs/WorkspaceRenameParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WorkspaceResult"
+      }
+    },
+    "workspace/resolve": {
+      "params": {
+        "$ref": "#/$defs/WorkspaceIDParams"
       },
       "result": {
         "$ref": "#/$defs/WorkspaceResult"

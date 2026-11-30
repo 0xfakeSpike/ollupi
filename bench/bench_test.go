@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -99,16 +98,8 @@ func TestSteady(t *testing.T) {
 }
 
 func TestSteadyCommands(t *testing.T) {
-	modes := []string{"full-access"}
-	if runtime.GOOS == "darwin" {
-		modes = append(modes, "workspace-write")
-	}
-	for _, mode := range modes {
-		t.Run(mode, func(t *testing.T) {
-			out := bench(t, append([]string{"steady", "-c", "4", "-turns", "1", "-command", mode}, fast...)...)
-			want(t, out[0], "command", mode, "turns", "4", "failed_turns", "0")
-		})
-	}
+	out := bench(t, append([]string{"steady", "-c", "4", "-turns", "1", "-command", "full-access"}, fast...)...)
+	want(t, out[0], "command", "full-access", "turns", "4", "failed_turns", "0")
 }
 
 func TestBurst(t *testing.T) {

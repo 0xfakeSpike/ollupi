@@ -18,6 +18,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
@@ -63,7 +64,7 @@ func tools(context.Context, string) (tool.Set, error) { return set{}, nil }
 // environments folders of a temporary one.
 func here(t testing.TB, st store.Store) *environment.Boxes {
 	t.Helper()
-	envs, err := environment.New(st, map[string]sandbox.Provider{"local": sandbox.Local{Dir: t.TempDir(), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}}, "local")
+	envs, err := environment.New(st, map[string]sandbox.Provider{"local": harnessbox.Provider{Dir: t.TempDir()}}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +648,7 @@ func TestAMoveLeftByACrashIsSettledOnStart(t *testing.T) {
 	}
 }
 
-func TestAWorkspaceAndItsConversationsAreInOneEnvironment(t *testing.T) {
+func TestRepositoryWorkspaceRunsConversationsInDifferentEnvironments(t *testing.T) {
 	f := setup(t)
 	envs, _, err := f.a.Environments(f.ctx, "u")
 	if err != nil || len(envs) != 1 || envs[0].Provider != "local" {
@@ -662,18 +663,16 @@ func TestAWorkspaceAndItsConversationsAreInOneEnvironment(t *testing.T) {
 	}
 	other := must[account.Environment](t)(f.a.AddEnvironment(f.ctx, "u", "Elsewhere", "local", nil))
 
-	dir := t.TempDir()
-	here := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", dir, "here", "https://github.com/example/project"))
-	there := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", other.ID, dir, "there", "https://github.com/example/project"))
-	if here.Environment != first.ID || there.Environment != other.ID || here.ID == there.ID {
-		t.Errorf("one folder in two environments: %+v, %+v", here, there)
+	here := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", "", "project", "https://github.com/example/project"))
+	there := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", other.ID, "", "duplicate", "git@github.com:EXAMPLE/Project.git"))
+	if here.Environment != "" || here.Root != "" || here.ID != there.ID {
+		t.Errorf("repository registered twice or bound to a folder: %+v, %+v", here, there)
 	}
-
-	if th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", there.ID, "", "in there")); th.Workspace != there.ID {
-		t.Errorf("a conversation started in %s is in %s", there.ID, th.Workspace)
+	if th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", here.ID, "", "in first")); th.Workspace != here.ID || th.Environment != first.ID {
+		t.Errorf("default environment: %+v", th)
 	}
-	if _, err := f.a.StartThread(f.ctx, "u", there.ID, first.ID, "mismatched"); !errors.Is(err, ErrInvalidEnvironment) {
-		t.Errorf("a conversation in a workspace, but in another environment: %v", err)
+	if th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", here.ID, other.ID, "in there")); th.Workspace != here.ID || th.Environment != other.ID {
+		t.Errorf("selected environment: %+v", th)
 	}
 	var firstScratch, otherScratch account.Workspace
 	if err := f.st.Read(f.ctx, func(r store.Reader) (err error) {

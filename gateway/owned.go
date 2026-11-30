@@ -135,6 +135,11 @@ func (c *conn) workspaceAdd(ctx context.Context, p WorkspaceAddParams) (Workspac
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
+func (c *conn) workspaceLinkRepository(ctx context.Context, p WorkspaceLinkRepositoryParams) (WorkspaceResult, error) {
+	w, err := c.s.app.LinkWorkspaceRepository(ctx, c.user, p.WorkspaceID, p.GitHubURL)
+	return WorkspaceResult{Workspace: workspaceRow(w)}, err
+}
+
 func (c *conn) workspaceRename(ctx context.Context, p WorkspaceRenameParams) (WorkspaceResult, error) {
 	w, err := c.s.app.RenameWorkspace(ctx, c.user, p.WorkspaceID, p.Name)
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
@@ -179,7 +184,11 @@ func (c *conn) environmentList(ctx context.Context, _ Empty) (EnvironmentListRes
 	envs, seq, err := c.s.app.Environments(ctx, c.user)
 	providers := []SandboxProviderRow{}
 	for _, p := range c.s.app.Providers() {
-		providers = append(providers, SandboxProviderRow{ID: p.ID, Name: p.Name})
+		row := SandboxProviderRow{ID: p.ID, Name: p.Name, ExistingOnly: p.ExistingOnly}
+		if c.operator && p.Endpoint != "" {
+			row.Endpoint, row.TokenConfigured = p.Endpoint, true
+		}
+		providers = append(providers, row)
 	}
 	return EnvironmentListResult{Data: each(envs, environmentRow), Seq: seq, Providers: providers}, err
 }

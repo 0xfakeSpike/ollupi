@@ -3,6 +3,7 @@ package workspace
 import (
 	"bufio"
 	"context"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"os"
 	"path/filepath"
@@ -55,7 +56,7 @@ func readFixture(t *testing.T) (root string, call func(name string, args map[str
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(root, "src", "a.go"), old, old)
 
-	box, err := sandbox.New(sandbox.Config{Mode: "full-access", Roots: []string{root}, DenyRead: []string{secrets}})
+	box, err := harnessbox.New(root, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
