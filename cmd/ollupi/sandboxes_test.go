@@ -8,7 +8,7 @@ import (
 )
 
 func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
-	for _, key := range []string{"SANDBOX_API_URL", "SANDBOX_API_KEY", "OLLUPI_MAC_SANDBOX_URL",
+	for _, key := range []string{"OLLUPI_MAC_SANDBOX_URL",
 		"OLLUPI_MAC_SANDBOX_TOKEN", "OLLUPI_MAC_SANDBOX_MODE", "OLLUPI_MAC_SANDBOX_EPHEMERAL", "OLLUPI_MAC_SANDBOX_ROOT_PATH"} {
 		t.Setenv(key, "")
 	}
@@ -31,7 +31,7 @@ func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 
 	var nas options
 	const cloudRoot = "/workspace/projects"
-	if err := configureSandboxes(home, "", cloudRoot, &nas); err != nil {
+	if err := configureSandboxes(home, cloudRoot, &nas); err != nil {
 		t.Fatal(err)
 	}
 	address, ok := nas.sandboxes["mac"].(interface{ Endpoint() string })
@@ -53,7 +53,7 @@ func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	const localRoot = "/Volumes/dev/sandbox"
 	t.Setenv("OLLUPI_MAC_SANDBOX_ROOT_PATH", localRoot)
 	var desktop options
-	if err := configureSandboxes(home, "", "/workspace", &desktop); err != nil {
+	if err := configureSandboxes(home, "/workspace", &desktop); err != nil {
 		t.Fatal(err)
 	}
 	local, ok := desktop.sandboxes["mac"].(interface {
@@ -78,28 +78,46 @@ func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	}
 }
 
-func TestServePersistsExplicitBridgeEndpoint(t *testing.T) {
+func TestServeIgnoresCloudflareEnvironmentVariables(t *testing.T) {
 	t.Setenv("OLLUPI_MAC_SANDBOX_URL", "")
 	t.Setenv("SANDBOX_API_URL", "https://sandbox.example.com")
 	t.Setenv("SANDBOX_API_KEY", "fixture-token")
 	home := t.TempDir()
 
 	var first options
-	if err := configureSandboxes(home, "", "/workspace", &first); err != nil {
+	if err := configureSandboxes(home, "", &first); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SANDBOX_API_URL", "")
-	t.Setenv("SANDBOX_API_KEY", "")
+	if first.sandboxes[endpoints.Cloudflare] != nil {
+		t.Fatal("startup registered Cloudflare from obsolete environment variables")
+	}
+	settings, err := endpoints.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settings.Close()
+	if got, err := settings.Get(endpoints.Cloudflare); err != nil || got != (endpoints.Endpoint{}) {
+		t.Fatal("startup persisted Cloudflare from obsolete environment variables")
+	}
+	saved := endpoints.Endpoint{Driver: endpoints.Cloudflare, URL: "https://saved.example.com", Token: "saved-token"}
+	if err := settings.Put(endpoints.Cloudflare, saved); err != nil {
+		t.Fatal(err)
+	}
 	var restarted options
-	if err := configureSandboxes(home, "", "/workspace", &restarted); err != nil || restarted.sandboxes["cloudflare"] == nil {
-		t.Fatalf("the saved bridge was not loaded after restart: %v", err)
+	if err := configureSandboxes(home, "", &restarted); err != nil {
+		t.Fatal(err)
+	}
+	p, ok := restarted.sandboxes[endpoints.Cloudflare].(interface{ Endpoint() string })
+	if !ok || p.Endpoint() != saved.URL {
+		t.Fatal("startup did not use the saved Cloudflare bridge")
+	}
+	if got, err := settings.Get(endpoints.Cloudflare); err != nil || got != saved {
+		t.Fatal("startup modified the saved Cloudflare bridge")
 	}
 }
 
 func TestServeLoadsSavedCloudflareRootWithFlagOverride(t *testing.T) {
 	t.Setenv("OLLUPI_MAC_SANDBOX_URL", "")
-	t.Setenv("SANDBOX_API_URL", "")
-	t.Setenv("SANDBOX_API_KEY", "")
 	home := t.TempDir()
 	settings, err := endpoints.Open(home)
 	if err != nil {
@@ -113,16 +131,13 @@ func TestServeLoadsSavedCloudflareRootWithFlagOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ address, token, flag, want string }{
-		{"", "", "", savedRoot},
-		{"", "", "/workspace/override", "/workspace/override"},
-		{address, "new-token", "", savedRoot},
-		{address, "new-token", "/workspace/override", "/workspace/override"},
-		{"", "", "", savedRoot},
+	for _, tc := range []struct{ flag, want string }{
+		{"", savedRoot},
+		{"/workspace/override", "/workspace/override"},
+		{"", savedRoot},
 	} {
-		t.Setenv("SANDBOX_API_KEY", tc.token)
 		var o options
-		if err := configureSandboxes(home, tc.address, tc.flag, &o); err != nil {
+		if err := configureSandboxes(home, tc.flag, &o); err != nil {
 			t.Fatal(err)
 		}
 		if p := o.sandboxes[endpoints.Cloudflare].(interface{ RootPath() string }); p.RootPath() != tc.want {

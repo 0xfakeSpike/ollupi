@@ -67,7 +67,6 @@ func serve(args []string) int {
 		key            = fs.String("tls-key", "", "PEM private key for --tls-cert")
 		gatewayToken   = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
 		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
-		cloudflareURL  = fs.String("cloudflare-sandbox", "", "set the saved Cloudflare bridge URL (SANDBOX_API_URL also works; set SANDBOX_API_KEY with either option)")
 		cloudflareRoot = fs.String("cloudflare-root", "", "override the saved Cloudflare sandbox root (default /workspace)")
 		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
 		starterSkills  = fs.String("starter-skills", "", "a folder of skill folders (SKILL.md and the files beside it) every new profile's main agent starts with")
@@ -111,7 +110,7 @@ func serve(args []string) int {
 	defer stop()
 
 	opts := options{origins: splitList(*origins), hosts: splitList(*hosts), firstSandbox: *firstSandbox}
-	if err := configureSandboxes(homeDir, *cloudflareURL, *cloudflareRoot, &opts); err != nil {
+	if err := configureSandboxes(homeDir, *cloudflareRoot, &opts); err != nil {
 		slog.Error("serve: sandbox settings", "error", err)
 		return 2
 	}

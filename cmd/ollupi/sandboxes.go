@@ -12,7 +12,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 )
 
-func configureSandboxes(home, cloudflareURL, cloudflareRoot string, opts *options) error {
+func configureSandboxes(home, cloudflareRoot string, opts *options) error {
 	store, err := endpoints.Open(home)
 	if err != nil {
 		return err
@@ -20,39 +20,20 @@ func configureSandboxes(home, cloudflareURL, cloudflareRoot string, opts *option
 	defer store.Close()
 	opts.sandboxes = make(map[string]sandbox.Provider)
 
-	bridge := endpoints.Endpoint{
-		Driver: endpoints.Cloudflare,
-		URL:    firstOf(cloudflareURL, os.Getenv("SANDBOX_API_URL")),
-		Token:  os.Getenv("SANDBOX_API_KEY"),
+	if err := store.MigrateCloudflare(home); err != nil {
+		return fmt.Errorf("migrate Cloudflare sandbox settings: %w", err)
 	}
-	var savedRoot string
-	if bridge.URL == "" {
-		if err := store.MigrateCloudflare(home); err != nil {
-			return fmt.Errorf("migrate Cloudflare sandbox settings: %w", err)
-		}
-	} else if cloudflareRoot == "" {
-		saved, err := store.Get(endpoints.Cloudflare)
-		if err != nil {
-			return err
-		}
-		savedRoot = saved.RootPath
-	}
-	if err := configureEndpoint(store, endpoints.Cloudflare, bridge, true, func(e endpoints.Endpoint) error {
+	if err := configureEndpoint(store, endpoints.Cloudflare, endpoints.Endpoint{}, false, func(e endpoints.Endpoint) error {
 		if e.Driver != endpoints.Cloudflare {
 			return errors.New("expected the Cloudflare driver")
 		}
-		p, err := cloudflare.New(cloudflare.Config{BaseURL: e.URL, APIKey: e.Token, Root: firstOf(cloudflareRoot, e.RootPath, savedRoot)})
+		p, err := cloudflare.New(cloudflare.Config{BaseURL: e.URL, APIKey: e.Token, Root: firstOf(cloudflareRoot, e.RootPath)})
 		if err == nil {
 			opts.sandboxes[endpoints.Cloudflare] = p
 		}
 		return err
 	}); err != nil {
 		return err
-	}
-	if bridge.URL != "" {
-		if err := store.MigrateCloudflare(home); err != nil {
-			return fmt.Errorf("migrate Cloudflare sandbox settings: %w", err)
-		}
 	}
 
 	mac := endpoints.Endpoint{URL: strings.TrimSpace(os.Getenv("OLLUPI_MAC_SANDBOX_URL")), Token: os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")}

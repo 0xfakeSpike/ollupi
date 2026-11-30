@@ -6,15 +6,13 @@ Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbo
 
 ## 启动
 
-独立启动需要至少一个沙箱。已有 `data/sandbox-settings.sqlite` 时可以随数据目录复制。下面以首次通过环境变量配置 Cloudflare bridge 为例。
+独立启动需要至少一个沙箱。使用 Cloudflare bridge 时，先在 Desktop 的「设置 → 环境 → Sandbox 服务」保存连接，再将 `data/sandbox-settings.sqlite` 复制到服务器对应的 Ollupi 数据目录。下面假设该文件已放在 `~/.ollupi/data/`。
 
 ```bash
 go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
 
 export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
 export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
-export SANDBOX_API_URL='https://<bridge>'
-export SANDBOX_API_KEY='<bridge-token>'
 ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777 --allow-origin ollupi
 ```
 
@@ -38,7 +36,7 @@ token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OP
 
 [Ollupi Releases](https://github.com/0xfakeSpike/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/0xfakespike/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
 
-创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。首次部署可同时设置 `SANDBOX_API_URL` / `SANDBOX_API_KEY`，或下文的 Mac runner 连接变量。已有部署可以沿用数据卷中的沙箱配置。
+创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。使用 Cloudflare bridge 时，确保数据卷的 `data/sandbox-settings.sqlite` 已包含保存的连接。使用 Mac runner 时，也可以通过下文的 Mac runner 连接变量配置。
 
 ```bash
 docker volume create ollupi-data
@@ -64,7 +62,7 @@ docker run -d --name ollupi --restart unless-stopped \
 | `--tls-cert` / `--tls-key` | 空 | PEM 证书和私钥；两个都给时直接服务 `wss://`，否则是 `ws://` |
 | `--gateway-token` / `--operator-token` | 读同名环境变量 | 也可以从参数给；优先用环境变量，命令行参数在进程列表里能被别的用户看到 |
 | `--starter-skills` | 空 | 一个文件夹，里面每个子文件夹是一个技能（SKILL.md 和旁边的文件）；每个新身份的主 agent 都从这些技能开始。仓库的 `examples/skills` 是一个例子 |
-| `--cloudflare-sandbox` / `--cloudflare-root` | `sandbox_endpoints` 表（根目录缺省为 `/workspace`） | Cloudflare bridge 地址和工作目录。用 `--cloudflare-sandbox` 或 `SANDBOX_API_URL` 配合 `SANDBOX_API_KEY` 可更新保存的连接。`--cloudflare-root` 仅覆盖本次运行的根目录 |
+| `--cloudflare-root` | `sandbox_endpoints` 表（根目录缺省为 `/workspace`） | 仅覆盖本次运行的 Cloudflare 工作目录 |
 | `--default-sandbox` | 自动选择唯一提供者 | 同时配置多个提供者时指定新身份默认使用的提供者，例如 `mac` 或 `cloudflare` |
 
 ## 在本机常驻：launchd
@@ -106,7 +104,7 @@ Desktop 和独立 Ollupi 从 `--home` 下的 `data/sandbox-settings.sqlite` 读�
 
 每条记录保存 URL 和 token。迁移到 NAS 时，复制这个 SQLite 文件，保留 `0600` 权限和 Ollupi 进程的读权限。token 以明文保存。升级时，旧的 `data/cloudflare-sandbox.json` 会导入 SQLite。
 
-- Cloudflare 的 URL、Token 和基目录可以在 Desktop 的「设置 → 环境 → Sandbox 服务」一起保存。独立 Ollupi 启动时同时给出 `SANDBOX_API_URL` 和 `SANDBOX_API_KEY`（或使用 `--cloudflare-sandbox` 提供 URL）可更新 SQLite 中这条记录的连接凭据。
+- Cloudflare 的 URL、Token 和基目录可以在 Desktop 的「设置 → 环境 → Sandbox 服务」一起保存。独立 Ollupi 启动时从 SQLite 的 `cloudflare` 记录读取连接。
 - Mac runner 首次配置或更新时传入 `OLLUPI_MAC_SANDBOX_URL` 和 `OLLUPI_MAC_SANDBOX_TOKEN`。使用 GitHub 工作区时，在 runner 配置中设置 `"manageWorkspaces": true`，并在保存连接时提供 `OLLUPI_MAC_SANDBOX_MODE=workspace`。以后省略这些变量即可复用 SQLite 配置。
 - Desktop 启动的本机 runner 也使用 `mac-workspace`。可设 `OLLUPI_MAC_SANDBOX_EPHEMERAL=1` 让传入的 Mac runner 连接仅在本次运行生效，保留 SQLite 中已有的连接。交互式终端通过 workspace 服务连接，由 runner 的 `allowTerminal` 配置决定是否开放。
 - 同时配置多个 Provider 时，用 `--default-sandbox cloudflare` 或 `--default-sandbox mac` 指定新身份的默认环境。

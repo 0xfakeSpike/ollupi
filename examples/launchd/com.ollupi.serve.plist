@@ -28,10 +28,6 @@
     <string>REPLACE-WITH-A-SECRET</string>
     <key>OLLUPI_OPERATOR_TOKEN</key>
     <string>REPLACE-WITH-ANOTHER-SECRET</string>
-    <key>SANDBOX_API_URL</key>
-    <string>https://YOUR-BRIDGE</string>
-    <key>SANDBOX_API_KEY</key>
-    <string>REPLACE-WITH-YOUR-BRIDGE-TOKEN</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

@@ -43,11 +43,33 @@ jobs:
             --label "org.opencontainers.image.version=$VERSION" .
       - name: Verify image boots with SQLite storage
         run: |
+          fixture="$(mktemp -d "$RUNNER_TEMP/ollupi-smoke.XXXXXX")"
+          trap 'docker logs ollupi-smoke || true; docker rm -fv ollupi-smoke >/dev/null || true; sudo chown -R "$(id -u):$(id -g)" "$fixture"' EXIT
+          python3 - "$fixture" <<'PY'
+          import os
+          from pathlib import Path
+          import sqlite3
+          import sys
+
+          os.umask(0o077)
+          data = Path(sys.argv[1]) / "data"
+          data.mkdir()
+          with sqlite3.connect(data / "sandbox-settings.sqlite") as db:
+              db.execute("""CREATE TABLE sandbox_endpoints (
+                  id TEXT PRIMARY KEY NOT NULL,
+                  driver TEXT NOT NULL CHECK (length(driver) > 0),
+                  url TEXT NOT NULL CHECK (length(url) > 0),
+                  token TEXT NOT NULL CHECK (length(token) > 0),
+                  root_path TEXT
+              )""")
+              db.execute("INSERT INTO sandbox_endpoints VALUES (?, ?, ?, ?, ?)",
+                         ("cloudflare", "cloudflare", "https://sandbox.invalid", "smoke-bridge", "/workspace"))
+          PY
+          sudo chown -R 10001:10001 "$fixture"
           docker run -d --name ollupi-smoke -p 127.0.0.1:7777:7777 \
             -e OLLUPI_GATEWAY_TOKEN=smoke-gateway -e OLLUPI_OPERATOR_TOKEN=smoke-operator \
-            -e SANDBOX_API_URL=https://sandbox.invalid -e SANDBOX_API_KEY=smoke-bridge \
+            --volume "$fixture:/var/lib/ollupi" \
             "$IMAGE:$VERSION"
-          trap 'docker logs ollupi-smoke; docker rm -fv ollupi-smoke >/dev/null' EXIT
           curl --fail --silent --show-error --noproxy '*' --retry 20 --retry-all-errors --retry-delay 1 \
             --max-time 3 http://127.0.0.1:7777/healthz
           test "$(docker exec ollupi-smoke id -u)" = 10001

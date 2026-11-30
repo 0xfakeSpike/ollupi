@@ -9,7 +9,7 @@ cp com.ollupi.serve.plist ~/Library/LaunchAgents/
 chmod 600 ~/Library/LaunchAgents/com.ollupi.serve.plist
 ```
 
-Edit the copy with your macOS user name, two different gateway secrets generated with `openssl rand -hex 32`, and the URL and token for your Cloudflare sandbox bridge. To use a standalone Mac runner instead, supply `OLLUPI_MAC_SANDBOX_URL` and `OLLUPI_MAC_SANDBOX_TOKEN` in place of the Cloudflare variables. Add `--starter-skills /path/to/skills` to start new profiles with skills from that folder.
+Edit the copy with your macOS user name and two different secrets generated with `openssl rand -hex 32`. Save the Cloudflare bridge connection from Desktop settings, then keep or copy its `data/sandbox-settings.sqlite` into the configured `--home`. To use a standalone Mac runner instead, supply `OLLUPI_MAC_SANDBOX_URL` and `OLLUPI_MAC_SANDBOX_TOKEN`. Add `--starter-skills /path/to/skills` to start new profiles with skills from that folder.
 
 ```bash
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ollupi.serve.plist
