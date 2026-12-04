@@ -12,7 +12,7 @@ Ollupi is a Go runtime for durable, multi-tenant agents. It provides crash recov
 ## What you can build
 
 - **A local coding agent.** Give it a project folder, code-editing and command tools, approvals, memory, and specialized subagents.
-- **A multi-user agent backend.** Serve many users from one shard, give each user separate models, sandboxes, connections, quotas, and stored history.
+- **A multi-user agent backend.** Serve many users from one shard, isolate each user's sandboxes, quotas, settings, and stored history, and let each user select from an operator-managed model catalog.
 - **Durable long-running work.** Queue chats, background commands, subagents, and scheduled jobs without tying each task to a process or VM.
 
 The same engine runs a desktop-scale deployment and a sharded server. [ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) is the desktop client built on it.
@@ -26,7 +26,7 @@ The same engine runs a desktop-scale deployment and a sharded server. [ollupi-de
 | Crash recovery | Append-only conversation logs; after a process restart, the scheduler reconstructs and resumes runnable turns |
 | Asynchronous tools | Tools that support background execution run outside the turn in a dedicated pool with global and per-user concurrency limits; their reports return to the originating turn |
 | Scheduling | Session execution is pooled with per-user limits, time limits, and fair ordering; sharded deployments can fail over to a standby process |
-| Models | OpenAI-compatible, Anthropic, and Gemini clients; per-connection concurrency, retries, and per-user model sets |
+| Models | Operator-managed OpenAI-compatible, Anthropic, and Gemini catalog; per-connection concurrency and retries; per-user default and learning-model selection; optional host-supplied per-user client routing |
 | Tools and context | File/read/command tools, MCP servers, skills, memory recall and extraction, compaction, and attachments |
 | Agent workflows | Specialized subagents, a hub for coordinating projects, todos, scheduled jobs, plans, and user questions |
 | Isolation and policy | Per-user sandboxed commands and files, layered permission rules, approvals, and full-access escalation |
@@ -61,7 +61,7 @@ The benchmark suite exercises the real host, SQLite store, scheduler, and gatewa
 | Repeated `kill -9` during active turns and tools | Every accepted turn completes; no tool call runs twice |
 | `kill -9` while asynchronous background commands run | 200 of 200 calls report back, each marked cut off where appropriate |
 
-Caveat: above the measured 1,536 sessions, turn latency rises while the store waits on its one SQLite connection; at 4,096 sessions it was 2.8 times the solo latency. Sharding is the scale-out path.
+Caveat: in the measured v0.18.0 build, turn latency rose above 1,536 sessions while reads and writes waited on one SQLite connection; at 4,096 sessions it was 2.8 times the solo latency. The current four-reader, serialized-writer store has not yet been measured with the same suite, so capacity must be revalidated rather than inferred from that historical bottleneck.
 
 ![Comparison with pi and DeepSeek Harness](docs/images/bench-compare.svg)
 
@@ -77,14 +77,14 @@ More detail: [workspace, conversation, turn, and item lifecycle](docs/lifecycle.
 
 One SQLite database is one shard. Users share a shard but remain isolated by user, and a shard process holds a renewable lease in a separate catalog. When a process exits, a standby acquires the shard lease and recovers its session work from the database. This is the cross-process failover path that complements agent-level crash recovery. Lease epochs prevent a stalled former holder from writing after a new holder starts. A router places users on accepting shards and publishes the selected shard to an Envoy external processor when one is used.
 
-Commands, files, and MCP servers are reached through `sandbox.Box`. A deployment offers sandboxes as providers (`sandbox.Provider` in `host.Config.Sandboxes`): the Mac runner and Cloudflare use that interface, with remote machines available through `sandbox.Remote`. Each environment a user has is one sandbox of a provider, made the first time a conversation needs it and found again after a restart from the state the provider keeps. Every user starts with one environment of the first provider; a workspace is a folder of one environment, and a conversation keeps the environment it started in. Model traffic may use each user's own connection, and attachments are stored under the host's `attachments` directory.
+Commands, files, and MCP servers are reached through `sandbox.Box`. A deployment offers sandboxes as providers (`sandbox.Provider` in `host.Config.Sandboxes`): the Mac runner and Cloudflare use that interface, with remote machines available through `sandbox.Remote`. Each environment a user has is one sandbox of a provider, made the first time a conversation needs it and found again after a restart from the state the provider keeps. Every user starts with one environment of the first provider. Scratch and hub workspaces stay in one environment; a GitHub project workspace can have a managed checkout in several environments. A conversation records the environment it started in and uses that checkout throughout. The standalone server uses the deployment's shared model catalog; an embedding host can optionally route a catalog connection to a per-user client with `host.Config.ClientFor`. Attachments are stored under the host's `attachments` directory.
 
 ## Serving
 
 The desktop app is one client of the engine, not the only one:
 
 ```bash
-go install github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
+go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
 export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
 export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
 ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777

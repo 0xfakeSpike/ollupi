@@ -12,7 +12,7 @@ Ollupi 是一个用 Go 编写、面向持久化与多租户场景的 Agent runti
 ## 可以用它做什么
 
 - **本地编程 Agent。** 为它配置工作区、文件与命令工具、审批、记忆和不同类型的子 Agent。
-- **多租户 Agent 后端。** 在一个分片中服务多个用户，并为每个用户保留独立的模型、沙箱、连接、额度和历史记录。
+- **多租户 Agent 后端。** 在一个分片中服务多个用户，隔离每个用户的沙箱、额度、设置和历史记录，并让每个用户从运营者管理的模型目录中选择模型。
 - **长时间、可恢复的任务。** 统一排队对话、后台命令、子 Agent 和定时任务，不再让每个任务绑定一个进程或 VM。
 
 同一套引擎既适合单机桌面产品，也适合多分片服务。[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) 就是基于 Ollupi 构建的桌面客户端。
@@ -26,7 +26,7 @@ Ollupi 是一个用 Go 编写、面向持久化与多租户场景的 Agent runti
 | 宕机恢复 | 使用只追加的对话日志；进程重启后，调度器会重建并继续执行可运行的轮次 |
 | 工具异步执行 | 支持后台执行的工具会脱离当前轮次，在独立工具池中运行；工具池分别限制全局和单用户并发，完成后把报告送回原轮次 |
 | 调度 | 会话执行采用池化调度，支持单用户上限、时限和公平排序；分片部署还可由备份进程接管 |
-| 模型 | 支持 OpenAI 兼容、Anthropic 和 Gemini；每个连接独立控制并发与重试，可给用户配置各自的模型 |
+| 模型 | 运营者统一管理 OpenAI 兼容、Anthropic 和 Gemini 目录；每个连接独立控制并发与重试；用户各自选择默认模型和学习模型；宿主可选按用户路由客户端 |
 | 工具与上下文 | 文件、读取、命令工具，MCP Server，Skills，记忆召回与抽取，上下文压缩和附件 |
 | Agent 工作流 | 专用子 Agent、用于协调项目的中枢、待办、定时任务、计划和用户提问 |
 | 隔离与权限 | 按用户隔离的命令与文件沙箱、分层权限规则、审批和提权 |
@@ -61,7 +61,7 @@ Bench 使用真实的 Host、SQLite 存储、调度器和 gateway，只模拟模
 | 活跃轮次和工具执行期间反复 `kill -9` | 所有已接受的轮次都完成，没有工具调用执行两次 |
 | 异步后台命令运行期间 `kill -9` | 200 个调用全部有结果返回，其中被切断的会明确标记 |
 
-限制：实测超过 1,536 个会话后，轮次延迟会因所有会话等待一个 SQLite 连接而上升；4,096 个会话时约为单会话延迟的 2.8 倍。扩容路径是增加分片。
+限制：被测的 v0.18.0 在 1,536 个会话以上会因读写共用一条 SQLite 连接而延迟上升，4,096 个会话时约为单会话延迟的 2.8 倍。当前实现已改为四个读连接和一条串行写队列，但尚未用同一套负载重测，不能把旧瓶颈直接当成当前容量结论。
 
 ![与 pi 和 DeepSeek Harness 的对比](docs/images/bench-compare.svg)
 
@@ -77,14 +77,14 @@ Bench 使用真实的 Host、SQLite 存储、调度器和 gateway，只模拟模
 
 一个 SQLite 数据库就是一个分片。分片中的用户共享表，但数据按用户隔离。分片进程从独立目录服务取得可续租的租约；当前进程退出后，备份进程取得该分片的租约，并从数据库恢复会话工作。这是与 Agent 级宕机恢复互补的跨进程故障转移路径。租约 epoch 防止已经失效的旧进程在新进程启动后继续写入。Router 把用户放到可接受流量的分片，并在使用 Envoy 时把选中的分片告诉外部处理器。
 
-命令、文件和本地 MCP Server 都通过 `sandbox.Box` 访问；云沙箱只需实现 `sandbox.Machine`。对话会保留启动时选择的环境。模型流量可以使用每个用户自己的连接，附件保存在 Host 的 `attachments` 目录中。
+命令、文件和本地 MCP Server 都通过 `sandbox.Box` 访问。部署通过 `host.Config.Sandboxes` 提供一组 `sandbox.Provider`；Mac runner 和 Cloudflare 都实现这套接口，远程机器可以通过 `sandbox.Remote` 接入。用户的每个执行环境是某个 Provider 的一个沙箱，在第一次被会话使用时创建，并由 Provider 保存的状态在重启后找回。每个用户从默认 Provider 的一个环境开始。临时工作区和中枢工作区固定在一个环境；GitHub 项目工作区可以在多个环境中分别拥有受管检出。会话会记录它启动时选择的环境，并始终使用那个环境中的检出。独立服务默认使用部署共享的模型目录；嵌入式宿主可选用 `host.Config.ClientFor` 把目录中的连接按用户路由到不同客户端。附件保存在 Host 的 `attachments` 目录中。
 
 ## 跑成一个服务器
 
 桌面端只是引擎的一个客户端，不是唯一的：
 
 ```bash
-go install github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
+go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
 export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
 export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
 ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777
@@ -94,10 +94,10 @@ ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777
 
 ## 安全与运行边界
 
-- `sandbox.Here` 让命令拥有这台机器的完整权限，只适合允许使用整台机器的用户。
+- 完全权限只在 Provider 支持时可用。允许 Agent 在 Desktop 的 Mac runner 上执行命令，应视为允许它访问那台机器。
 - 在 `never` 审批策略下，提权命令不会询问用户。不要向不受信任的用户提供该策略。
 - 仓库的 `.git` 在沙箱内可写。命令写入的 Git hook 之后可能在沙箱限制之外执行。
-- 对非常大的单分片历史和高并发，SQLite 是实测瓶颈。分片数量应根据实际负载决定，并记住每个分片只有一个 SQLite 连接。
+- 对非常大的单分片历史和高并发，SQLite 是实测瓶颈。分片数量应根据实际负载决定，并记住每个分片通过一个连接写入（读取使用一个小型只读连接池）。
 - Bench 数字来自 v0.18.0，且在同一台 Apple M1 上测得。部署容量应使用 [bench](bench/README.md) 在自己的环境中重新验证。
 
 ## 文档

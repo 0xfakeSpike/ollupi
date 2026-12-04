@@ -1,12 +1,14 @@
 # 架构简图
 
-一句话：所有改动都经 `store.Update` 写进 SQLite；提交后 store 把变化发到总线 `store.Feed` 上，订阅方听到后回 store 读，再做自己的事。
+一句话：运行时和应用状态的改动都经 `store.Update` 写进 SQLite；提交后 store 把变化发到总线 `store.Feed` 上，订阅方听到后回 store 读，再做自己的事。
 
 ![架构：一条写路径，一条总线，一个进程承载所有会话](images/architecture.svg)
 
-- **写**：一切变化都在 `store.Update` 的一个事务里写下。会话的变化是向日志追加记录，每条先过 `conversation.Check`；资源（设置、工作区、技能、模型目录……）整行替换。
+- **写**：运行时和应用状态的变化都在 `store.Update` 的一个事务里写下。会话的变化是向日志追加记录，每条先过 `conversation.Check`；资源（设置、工作区、技能、模型目录……）整行替换。用户与会话状态在 `data/store.sqlite`，模型目录在同一连接附加的 `data/deployment.sqlite`，所以改模型目录仍与它的 `seq` 和通知一起提交。
 - **读**：会话的视图（`conversation.View`）由同一组纯函数从日志折叠出来；`turns`、`items` 表和 `threads` 的状态列只是它的物化。读走四条只读连接，不等写。
 - **通知**：提交后，这次改了什么作为事件放上 feed，同一次提交共用一个 `seq`。订阅方只把事件当唤醒信号，回 store 读当前状态，所以漏一个、多一个都无害。写的一方不通知任何人。
+
+`deployment.sqlite` 还保存启动时读取的沙箱连接（`sandbox_endpoints`）。它们是部署配置，不经会话 feed；独立服务在下次启动时装配对应的 Provider。数据库中的模型 API key 和沙箱 token 都是明文，因此文件必须是普通文件且权限不能宽于 `0600`。
 
 本页和同目录的两篇都按当前代码写，面向贡献者：事件谁写谁听、一轮怎么走、约定见 [event-flow.md](event-flow.md)；工作区、会话、轮次、条目的状态见 [lifecycle.md](lifecycle.md)。对外的完整文档在 [ollupi-docs](https://github.com/0xfakeSpike/ollupi-docs)。
 
@@ -27,8 +29,8 @@
 | 存储 | `store`、`store/sqlite`、`conversation` | 唯一写路径（写队列和一个写协程）；会话是只追加的日志；提交后按 seq 发事件 |
 | 调度 | `schedule` | 听到"可运行"就在槽位里起一次运行；后台任务另有一组槽位 |
 | 执行 | `run`、`agent`、`prompt` | 读视图，`agent.Next` 决定下一步（调模型、跑工具、结束或等待），结果写回日志；要等人时就返回、让出槽位 |
-| 模型 | `host`、`pkg/llm` | 部署的模型目录存在 store 里，由运营者修改，用户在里面选；目录变了，宿主换掉变了的客户端 |
-| 工具 | `tool`、`tool/builtin/*`、`tool/mcp`、`policy`、`environment`、`pkg/sandbox` | 权限按部署、用户、工作区、会话四层判定；命令和文件在会话所在执行环境的沙箱里执行 |
+| 模型 | `host`、`pkg/llm` | 部署的模型目录存在 `deployment.sqlite`，由运营者修改，用户在里面选；目录变了，宿主换掉变了的客户端 |
+| 工具 | `tool`、`tool/builtin/*`、`tool/mcp`、`policy`、`environment`、`pkg/sandbox` | 权限按部署、用户、工作区、会话四层判定；命令和文件在会话记录的执行环境中运行，GitHub 项目先解析为该环境里的受管检出 |
 | 后台 | `cron`、`extract`、`usage` | 定时任务到点发消息；轮次结束后学记忆；补用量记录 |
 | 装配 | `host` | 打开 store，把上面这些接起来、一起运行 |
 | 分片（可选） | `shard`、`router`、`catalog` | 多台机器时用租约占分片，router 按用户选分片 |
