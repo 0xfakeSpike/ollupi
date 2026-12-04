@@ -31,6 +31,10 @@ func bench(t *testing.T, args ...string) []map[string]string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], args...)
+	// A benchmark starts servers of its own. If one survives the benchmark
+	// process after the context kills it, do not let an inherited output pipe
+	// keep the parent test waiting until the suite-wide timeout.
+	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -190,12 +194,15 @@ func TestUsers(t *testing.T) {
 }
 
 func TestShards(t *testing.T) {
-	out := bench(t, append([]string{"shards", "-n", "1,2", "-direct", "-c", "64", "-per-user", "16", "-turns", "2"}, fast...)...)
+	// This is a correctness smoke test, not the capacity benchmark. Keep the
+	// load small enough for race builds on hosted macOS runners while covering
+	// a direct shard and one- and two-shard router paths.
+	out := bench(t, append([]string{"shards", "-n", "1,2", "-direct", "-c", "16", "-per-user", "8", "-turns", "2"}, fast...)...)
 	if len(out) != 3 {
 		t.Fatalf("%d steps, want 3", len(out))
 	}
 	for _, step := range out {
-		want(t, step, "turns", "128", "failed_turns", "0")
+		want(t, step, "turns", "32", "failed_turns", "0")
 	}
 	want(t, out[2], "shards", "2", "via", "router")
 }
