@@ -2,9 +2,41 @@
 
 Measures Ollupi's scheduling and persistence, not model quality. The engine is real — the host, the SQLite database, the scheduler, the gateway — and only the model and the tools are simulated. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
-Every number below was measured on Ollupi v0.18.0 on 2026-11-19, one run each, on an Apple M1 (8 cores, 8 GB) with one SQLite database. Raw output is in [results](results); the comparison with other harnesses is in [compare](compare/README.md). The figures are drawn by [docs/images/figures.py](../docs/images/figures.py).
+## v0.35.19 native suite
 
-## Results
+On 5 December 2026, 24 native Ollupi workloads ran serially on an 8-core Apple M1 with 16 GiB RAM and Go 1.27.0, once per workload. In the capacity sweep, each session ran three consecutive turns. Three simulated model calls and two tools give a nominal 17 s per turn. Across six concurrency levels, 36,864 turns ended with 0 failures.
+
+![Median turn duration and peak RSS at six concurrency levels](../docs/images/bench-capacity-v0.35.19.svg)
+
+| Sessions | Turn p50 (s) | p99 (s) | Turns/s | Peak RSS (MiB) |
+| --- | --- | --- | --- | --- |
+| 512 | 17.2 | 21.6 | 24.6 | 185 |
+| 1,024 | 17.5 | 22.0 | 49.3 | 314 |
+| 1,536 | 17.8 | 22.9 | 71.9 | 444 |
+| 2,048 | 22.5 | 28.0 | 80.1 | 533 |
+| 3,072 | 30.2 | 36.4 | 91.6 | 716 |
+| 4,096 | 40.7 | 48.0 | 94.0 | 897 |
+
+- Over eight minutes of growing history, mean history per session rose from 9 to 67 turns and window p50 rose from 3.49 to 11.99 s (first and last 30-second samples). Store counters cover the writer handle. Read-pool and write-queue waits need separate instrumentation.
+- With a quota of 256 calls, a burst of 3,000 turns took 182.3 s with 0 HTTP 429 responses. After 30 process kills, 600 turns completed with 0 duplicate tool executions.
+- At 4,096 sessions, v0.18.0 recorded a p50 of 48.2 s on an 8 GiB M1. This run recorded 40.7 s. Each version has one observation on its respective machine.
+
+| Workload | v0.35.19 result |
+| --- | --- |
+| Parked sessions | 50,000 waiting sessions used 68.3 MiB RSS and 393.8 MiB on disk |
+| Long commands | Median wait for a new session’s first model call was 16 ms in background mode and 144.5 s in foreground mode |
+| User fairness | With one user running 1,024 sessions, other users waited 254.3 s at p50. A 64-slot limit per user brought that to 8 ms |
+| Shards and reconnection | Three measurements pending |
+| Mixed load and subagents | 1,000 scheduled jobs drained in 57.3 s. With eight subagents per parent, 576 turns ended with 0 failures |
+| Bounded history | Replacing sessions every ten turns gave 35,001 turns ended during the eight-minute sampling period, with 150–174 MiB RSS |
+
+[Results, user fairness, raw logs and timelines](results/v0.35.19/README.md)
+
+## v0.18.0 baseline and harness comparison
+
+The following baseline was measured on Ollupi v0.18.0 on 2026-11-19, one run each, on an Apple M1 (8 cores, 8 GB) with one SQLite database. Raw output is in [results](results); the comparison with other harnesses is in [compare](compare/README.md). The figures are drawn by [docs/images/figures.py](../docs/images/figures.py).
+
+### Baseline results
 
 | Question | Answer | Raw output |
 |---|---|---|
