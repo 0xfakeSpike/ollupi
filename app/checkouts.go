@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,8 +103,20 @@ func repositoryDestination(ctx context.Context, box sandbox.Box, root, slug stri
 	return base, dir, nil
 }
 
+const (
+	repositoryCloneTimeout = 30 * time.Minute
+	cloneIdleTimeout       = 5 * time.Minute
+	cloneSampleInterval    = 15 * time.Second
+)
+
+var (
+	errCloneStalled = fmt.Errorf("clone made no download progress for %s", cloneIdleTimeout)
+	errCloneTimeout = fmt.Errorf("clone exceeded its %s time limit", repositoryCloneTimeout)
+)
+
 func checkoutRepository(ctx context.Context, box sandbox.Box, url, root, slug string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	// Leave time after the transfer for the runner's checkout and origin verification.
+	ctx, cancel := context.WithTimeout(ctx, repositoryCloneTimeout+time.Minute)
 	defer cancel()
 	base, dir, err := repositoryDestination(ctx, box, root, slug)
 	if err != nil {
@@ -129,13 +142,8 @@ func checkoutRepository(ctx context.Context, box sandbox.Box, url, root, slug st
 		defer finish()
 		_ = repositoryCommand(cleanup, box, base, "rm", "-rf", "--", stage)
 	}()
-	if clone, ok := box.(repositoryCloner); ok {
-		err = clone.CloneRepository(ctx, url, base, stage)
-	} else {
-		err = repositoryCommand(ctx, box, base, "git", "clone", "--", url, stage)
-	}
-	if err != nil {
-		return "", fmt.Errorf("%w: could not clone %s in this environment: %v", ErrInvalidPath, slug, err)
+	if err := cloneRepository(ctx, box, url, base, stage); err != nil {
+		return "", fmt.Errorf("%w: could not clone %s in this environment: %w", ErrInvalidPath, slug, err)
 	}
 	if _, err := checkRepository(ctx, box, url, stage); err != nil {
 		return "", err
@@ -150,14 +158,104 @@ func checkoutRepository(ctx context.Context, box sandbox.Box, url, root, slug st
 	return dir, nil
 }
 
+func cloneRepository(ctx context.Context, box sandbox.Box, url, base, stage string) error {
+	deadline, stop := context.WithTimeoutCause(ctx, repositoryCloneTimeout, errCloneTimeout)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(deadline)
+	done := make(chan struct{})
+	lastGrowth := time.Now()
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(cloneSampleInterval)
+		defer ticker.Stop()
+		var previous cloneSize
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				current, ok := sampleCloneSize(ctx, box, base, stage)
+				if !ok {
+					continue
+				}
+				if current.bytes > 0 && (current.pack != previous.pack || current.bytes > previous.bytes) {
+					lastGrowth = time.Now()
+				}
+				previous = current
+				if time.Since(lastGrowth) >= cloneIdleTimeout {
+					cancel(errCloneStalled)
+					return
+				}
+			}
+		}
+	}()
+	var err error
+	if clone, ok := box.(repositoryCloner); ok {
+		err = clone.CloneRepository(ctx, url, base, stage)
+	} else {
+		err = timedRepositoryCommand(ctx, box, repositoryCloneTimeout, base, "git", "clone", "--", url, stage)
+	}
+	cause := context.Cause(ctx)
+	cancel(nil)
+	<-done // Finish any outstanding probe before the stage is published or removed.
+	if cause != nil {
+		return cause
+	}
+	return err
+}
+
+type cloneSize struct {
+	pack  bool
+	bytes int64
+}
+
+func sampleCloneSize(ctx context.Context, box sandbox.Box, base, stage string) (cloneSize, bool) {
+	ctx, cancel := context.WithTimeout(ctx, cloneSampleInterval)
+	defer cancel()
+	packDir := filepath.Join(stage, ".git", "objects", "pack")
+	entries, err := box.ReadDir(ctx, packDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Some remote runners preserve ENOENT only on stat.
+		if _, err := box.Stat(ctx, packDir); !errors.Is(err, fs.ErrNotExist) {
+			return cloneSize{}, false
+		}
+	}
+	var size cloneSize
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), "tmp_pack_") {
+			info, err := entry.Info()
+			if err != nil {
+				return cloneSize{}, false
+			}
+			size.pack = true
+			size.bytes += info.Size()
+		}
+	}
+	if size.pack {
+		return size, true
+	}
+	// Loose objects and working-tree checkout may grow without a temporary pack.
+	out, err := box.Run(ctx, sandbox.Command{Program: "du", Args: []string{"-sk", stage}, Cwd: base, Timeout: cloneSampleInterval})
+	if err != nil || out.ExitCode != 0 {
+		_, statErr := box.Stat(ctx, stage)
+		return cloneSize{}, errors.Is(statErr, fs.ErrNotExist)
+	}
+	fields := strings.Fields(out.Stdout)
+	if len(fields) == 0 {
+		return cloneSize{}, false
+	}
+	kib, err := strconv.ParseInt(fields[0], 10, 64)
+	return cloneSize{bytes: kib * 1024}, err == nil && kib >= 0
+}
+
 // migrateRepository copies a standalone import before its old directory binding
 // is cleared. The original stays available even if publication or saving fails.
-func migrateRepository(ctx context.Context, box sandbox.Box, w account.Workspace, root, slug string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+func migrateRepository(parentCtx context.Context, box sandbox.Box, w account.Workspace, root, slug string) (string, error) {
+	ctx, cancel := context.WithTimeout(parentCtx, 3*time.Minute)
 	defer cancel()
 	source, sourceErr := box.Directory(ctx, w.Root)
 	if errors.Is(sourceErr, fs.ErrNotExist) {
-		return checkoutRepository(ctx, box, w.GitHubURL, root, slug)
+		return checkoutRepository(parentCtx, box, w.GitHubURL, root, slug)
 	}
 	base, dir, err := repositoryDestination(ctx, box, root, slug)
 	if err != nil {
@@ -249,7 +347,11 @@ func checkRepository(ctx context.Context, box sandbox.Box, url, dir string) (str
 }
 
 func repositoryCommand(ctx context.Context, box sandbox.Box, cwd, program string, args ...string) error {
-	out, err := box.Run(ctx, sandbox.Command{Program: program, Args: args, Cwd: cwd, Timeout: 2 * time.Minute,
+	return timedRepositoryCommand(ctx, box, 2*time.Minute, cwd, program, args...)
+}
+
+func timedRepositoryCommand(ctx context.Context, box sandbox.Box, timeout time.Duration, cwd, program string, args ...string) error {
+	out, err := box.Run(ctx, sandbox.Command{Program: program, Args: args, Cwd: cwd, Timeout: timeout,
 		Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"}})
 	if err != nil {
 		return err
