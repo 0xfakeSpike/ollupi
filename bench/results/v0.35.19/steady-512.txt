@@ -1,0 +1,3 @@
+# bench steady -c 512
+# 13630c1, 2026-12-05 00:24:28, Apple M1, 8 cores, 16 GB
+command=fake c=512 slots=512 calls=512 turns=1536 total_s=62.4 turns_per_s=24.6 model_calls_per_s=74 alone_s=17.0 p50_s=17.2 p95_s=20.6 p99_s=21.6 peak_in_flight=512 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=185 heap_peak_mb=99 db_kb_per_turn=20.4 cpu_cores=1.01 cpu_ms_per_turn=40.9 command_cpu_ms_per_turn=0.1 db_reads_per_turn=89.6 db_writes_per_turn=48.0 db_rows_written_per_turn=48.0 db_read_ms_per_turn=1.57 db_write_ms_per_turn=1.52 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0

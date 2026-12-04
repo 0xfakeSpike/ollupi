@@ -1,0 +1,5 @@
+# bench users -user-slots 64 -heavy-calls 64 -heavy-limit 32
+# 13630c1, 2026-12-05 01:44:40, Apple M1, 8 cores, 16 GB
+users=32 c=8 heavy=1024 calls=16 heavy_calls=64 heavy_limit=32 slots=512 user_slots=64 run_s=631 alone_s=17.0 jain_others=1.000 heavy_peak_in_flight=34 heavy_refused_429=7303 heavy_failed_turns=143 others_refused_429=0 others_failed_turns=0
+class=others turns=2827 wait_p50_ms=8 wait_p99_ms=999 took_p50_s=17.1 took_p99_s=21.4 took_max_s=22.8
+class=heavy turns=1401 wait_p50_ms=297525 wait_p99_ms=445408 took_p50_s=322.1 took_p99_s=482.7 took_max_s=501.6

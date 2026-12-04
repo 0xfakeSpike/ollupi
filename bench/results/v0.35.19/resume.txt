@@ -1,0 +1,6 @@
+# bench resume
+# 13630c1, 2026-12-05 00:50:20, Apple M1, 8 cores, 16 GB
+history_turns=10 first_request_p50_ms=5.6 first_request_p95_ms=9.3
+history_turns=100 first_request_p50_ms=11.5 first_request_p95_ms=15.1
+history_turns=1000 first_request_p50_ms=81.4 first_request_p95_ms=89.6
+restart waiting=10000 running=500 start_ms=2 resent_ms=400
