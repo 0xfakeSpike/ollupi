@@ -9,7 +9,7 @@ Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbo
 独立启动需要至少一个沙箱。使用 Cloudflare bridge 时，先在 Desktop 的「设置 → 环境 → Sandbox 服务」保存连接，再将 `data/deployment.sqlite` 复制到服务器对应的 Ollupi 数据目录。下面假设该文件已放在 `~/.ollupi/data/`。
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@latest
+go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
 
 export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
 export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
@@ -55,12 +55,12 @@ docker run -d --name ollupi --restart unless-stopped \
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `--home` | `$OLLUPI_HOME` 或 `~/.ollupi` | 数据库、附件、每个身份的文件夹 |
+| `--home` | `$OLLUPI_HOME` 或 `~/.ollupi` | 用户与运行状态、部署配置和附件；工作区文件由外部 Sandbox Provider 保存 |
 | `--listen` | `127.0.0.1:7777` | 网关监听的地址。默认只监听本机；要直接对外就换成 `0.0.0.0:7777` 或具体的网卡地址，并用 `--allow-host` 放行访问它的 Host |
 | `--allow-host` | 空 | 除 `localhost`、`127.0.0.1`、`::1` 之外，还接受哪些 Host 名（不带端口），逗号分隔；反向代理不改写 Host 时用 |
 | `--allow-origin` | 空 | 除本机之外，还接受哪些 WebSocket Origin，逗号分隔。桌面端的页面 Origin 是 `app://ollupi`，所以填 `ollupi` |
 | `--tls-cert` / `--tls-key` | 空 | PEM 证书和私钥；两个都给时直接服务 `wss://`，否则是 `ws://` |
-| `--gateway-token` / `--operator-token` | 读同名环境变量 | 也可以从参数给；优先用环境变量，命令行参数在进程列表里能被别的用户看到 |
+| `--gateway-token` / `--operator-token` | 读同名环境变量 | 也可以从参数给；当前实现中参数优先于环境变量。命令行参数在进程列表里能被别的用户看到，因此部署时应使用环境变量 |
 | `--starter-skills` | 空 | 一个文件夹，里面每个子文件夹是一个技能（SKILL.md 和旁边的文件）；每个新身份的主 agent 都从这些技能开始。仓库的 `examples/skills` 是一个例子 |
 | `--cloudflare-root` | `sandbox_endpoints` 表（根目录缺省为 `/workspace`） | 仅覆盖本次运行的 Cloudflare 工作目录 |
 | `--default-sandbox` | 自动选择唯一提供者 | 同时配置多个提供者时指定新身份默认使用的提供者，例如 `mac` 或 `cloudflare` |
@@ -73,7 +73,7 @@ docker run -d --name ollupi --restart unless-stopped \
 
 一个连接可以在 `initialize` 里说自己来自用户的哪台设备（`device`），并声明这台设备能执行的工具（`tools`），比如桌面端的内置浏览器。这些工具在设备连着时加进这个用户的工具里，从下一次 run 起 agent 就能用；权限判定和审批与别的工具一样。
 
-调用不经同步 RPC：引擎在对话日志里记一条「等设备」的条目（`clientAsked`），轮次让出槽位等待；设备从事件流或 `clientTool/list` 看到指给自己的条目，执行后用 `clientTool/result` 提交，轮次接着跑。声明了 `describe` 的工具先让设备说明这次调用会碰什么（`clientTool/describe`，浏览器给的是 host），按它做权限判定；执行时设备核对标签页还在判定时的站点上，不在就拒绝。条目在库里，断线重连、换设备、服务重启后都还在；2 分钟内没有设备回应，调用失败并告诉模型设备不在线。
+调用不经同步 RPC：引擎在对话日志里记一条「等设备」的条目（`clientAsked`），轮次让出槽位等待；设备从事件流或 `clientTool/list` 看到指给自己的条目，执行后用 `clientTool/result` 提交，轮次接着跑。声明了 `describe` 的工具先让设备说明这次调用会碰什么（`clientTool/describe`，浏览器给的是 host），按它做权限判定；执行时设备核对标签页还在判定时的站点上，不在就拒绝。条目在库里，断线重连、换设备、服务重启后都还在。说明阶段和执行阶段各等 2 分钟：说明超时表示设备尚未执行；调用已交给设备后才超时则结果未知，模型必须先检查状态再决定是否重试。
 
 ## 让桌面端连上
 
@@ -122,11 +122,12 @@ Desktop 和独立 Ollupi 共用 `--home` 下的 `data/deployment.sqlite`。数�
 
 ## 模型
 
-空的部署配置库没有模型。运营者连上来后在「设置 → 模型」里添加模型服务和密钥，保存即生效，不用重启。在那之前新会话发不出去（没有可用的模型）。
+空的部署配置库没有模型。运营者连上来后从侧边栏打开「模型」，添加模型服务和密钥；保存即生效，不用重启。在那之前新会话发不出去（没有可用的模型）。
 
 ## 数据与限制
 
 - `data/store.sqlite` 保存用户数据和运行状态，`data/deployment.sqlite` 保存沙箱连接和模型目录，`attachments/` 保存附件。工作区路径由提供者决定。
+- GitHub 项目不是固定在一个环境里的路径：第一次在某个环境使用时，会在该环境根目录的 `repositories/<owner>/<repository>` 下创建或复用受管检出；会话会固定使用它创建时所选环境的那一份。登记项目时导入的已有 checkout 会先复制到受管位置，原目录不会被删除。
 - 沙箱的命令、文件和终端能力由提供者决定。Mac runner 的受限命令通过 macOS Seatbelt 执行。`mac-workspace` 模式支持 GitHub 工作区的检出、命令和文件操作，`mac-jobs` 模式支持预配置作业和工作区文件读取。
 - 不要用 root 跑。
 - `home/data` 里是模型密钥和所有身份的数据：备份它，别把它放进任何工作区。

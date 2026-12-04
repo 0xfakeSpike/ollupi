@@ -7,8 +7,9 @@
 ```mermaid
 flowchart LR
   user["用户"] --> env["执行环境<br/>environments"]
-  env --> ws["工作区<br/>workspaces"]
+  user --> ws["工作区<br/>workspaces"]
   ws --> thread["会话<br/>threads"]
+  env --> thread
   thread --> log["日志<br/>entries"]
   log -- "折叠" --> turn["轮次<br/>turns"]
   log -- "折叠" --> item["条目<br/>items"]
@@ -17,14 +18,14 @@ flowchart LR
 
 | 概念 | 是什么 | 保存在 | 归属 | 怎样结束 |
 |---|---|---|---|---|
-| 工作区 | 某个执行环境里的一个文件夹，带一层权限设置 | `workspaces` | 用户和执行环境 | 只能归档，不能删除；临时工作区随环境一起删 |
-| 会话 | 一段对话，在某个工作区里，运行在它所在的执行环境 | `threads`，日志在 `entries` | 用户；子会话还属于父会话的一个调用 | 归档或删除，二者都要求空闲 |
+| 工作区 | 一个项目、一个中枢或一个环境的临时文件夹，带一层权限设置；GitHub 项目可在多个环境分别检出 | `workspaces`；项目链接在 `workspace_repositories` | 用户；临时与中枢工作区还固定属于一个环境 | 只能归档，不能删除；临时工作区随环境一起删 |
+| 会话 | 一段对话，引用一个工作区，并单独记录实际运行的执行环境 | `threads`，日志在 `entries` | 用户；子会话还属于父会话的一个调用 | 归档或删除，二者都要求空闲 |
 | 轮次 | 用户（或定时任务、父 agent）交给 agent 的一件事 | 日志的投影，物化在 `turns` | 会话 | `completed` / `failed` / `interrupted` |
 | 条目 | 轮次里的一步：一条消息、一段思考、一次工具调用…… | 日志的投影，物化在 `items` | 会话和轮次 | `completed` / `failed` / `declined` |
 
 ## 工作区
 
-工作区是某个执行环境里的一个文件夹。执行环境是部署提供的某种沙箱（`sandbox.Provider`，本机是其中一种）的一个实例，第一次用到时才打开；同一个路径在两个环境里是两个文件夹。每个会话都在一个工作区里，在工作区所在的环境里运行，工具调用在这个文件夹里执行；工作区的权限设置是权限分层里的一层（部署 → 用户 → 工作区 → 会话）。
+工作区是用户组织会话、指令和权限的单位。执行环境是部署提供的某种沙箱（`sandbox.Provider`）的一个实例，第一次用到时才打开。临时工作区和中枢工作区各自固定在一个环境；GitHub 项目工作区描述的是仓库，可以在不同环境中分别解析成不同的受管检出。每个会话同时引用工作区和启动时选择的环境，工具调用始终在这二者解析出的文件夹里执行；工作区的权限设置是权限分层里的一层（部署 → 用户 → 工作区 → 会话）。
 
 每个执行环境都有一个临时工作区（`kind` 为 `scratch`），随环境一起建、一起删，`root` 为空，文件夹就是环境自己的文件夹。开会话时不指定工作区，会话就进所选环境（默认用户的第一个环境）的临时工作区。临时工作区不能归档（`app.ErrScratchWorkspace`），也不能移动（`app.ErrKeptFolder`）。
 
@@ -38,24 +39,25 @@ stateDiagram-v2
   archived --> live: ArchiveWorkspace(false)<br/>或对同一文件夹再 AddWorkspace
 ```
 
-- **添加**：`app.AddWorkspace` 校验 GitHub 仓库链接后，让沙箱确认路径是个目录（`box.Directory`），再按文件夹去重（`box.Same`）。重复添加可给旧项目补上链接或恢复归档，但不会改掉已关联的仓库。
-- **移动**：`app.MoveWorkspace` 把项目的文件夹搬到一个已存在且为空的目录，只改 `root`。会话、记忆、定时任务都按工作区 id 引用它。移动要求名下的会话都空闲（`Reader.WorkspaceBusy`）。开始移动是一次写入：在同一个事务里检查空闲，并在工作区上记下 `moving_to`（要搬去的目录）。排新轮次的事务也在事务里读它，看到正在移动就拒绝。两者都排在同一个写队列里，所以不会出现"刚检查完空闲，就排进来一个轮次"的情况。搬完（或者没搬成）再用一次写入改 `root`、清掉 `moving_to`，每次都会发 `workspace/changed`，客户端能看到 `movingTo`。进程在移动途中退出的话，host 启动时由 `app.SettleMoves` 收尾：原目录还在就留在原处，否则目标目录在就改成目标。
+- **添加项目**：`app.AddWorkspace` 要求一个规范的 GitHub HTTPS 或 SSH 仓库链接。只给链接时先登记项目，不立即接触沙箱；也可以同时给环境和现有的独立 Git checkout，把它登记成待导入的原始检出。同一用户的同一仓库只登记一次，重复添加会返回现有项目或恢复归档；已有项目也可用 `app.LinkWorkspaceRepository` 补上链接，但不能换成另一个仓库。
+- **受管检出**：会话或文件接口第一次在某个环境使用 GitHub 项目时，`app.checkout` 在环境根目录的 `repositories/<owner>/<repository>` 下准备检出。已有目录必须有 `.git`，且 `remote.origin.url` 必须仍是同一个 GitHub 仓库；否则拒绝复用。没有目录时通过 Provider 的 `CloneRepository` 能力或非交互式 `git clone` 建立临时目录，校验后再原子发布。一个导入的旧检出第一次在原环境使用时会被复制到受管位置，原目录保留；保存成功后，项目不再绑定那个旧路径。每个会话把环境记在 `threads.environment_id`，因此后来切换查看环境不会改变它正在使用的检出。
+- **移动旧路径**：`app.MoveWorkspace` 只适用于仍保存着独立路径的项目；已经只有受管检出的 GitHub 项目，以及临时/中枢工作区，都不能移动。它把旧项目文件夹搬到一个已存在且为空的目录，只改 `root`。会话、记忆、定时任务都按工作区 id 引用它。移动要求名下的会话都空闲（`Reader.WorkspaceBusy`）。开始移动是一次写入：在同一个事务里检查空闲，并在工作区上记下 `moving_to`（要搬去的目录）。排新轮次的事务也在事务里读它，看到正在移动就拒绝。两者都排在同一个写队列里，所以不会出现"刚检查完空闲，就排进来一个轮次"的情况。搬完（或者没搬成）再用一次写入改 `root`、清掉 `moving_to`，每次都会发 `workspace/changed`，客户端能看到 `movingTo`。进程在移动途中退出的话，host 启动时由 `app.SettleMoves` 收尾：原目录还在就留在原处，否则目标目录在就改成目标。
 - **归档**：已归档的工作区不能新建会话，名下的会话也不能发新消息（`account.ErrWorkspaceArchived`）。
 - **指令**：`app.UpdateWorkspaceInstructions` 给工作区一段指令（最多两万字）。这个工作区里每个会话、每个角色的系统提示词都带上它，放在角色规则之后（`# WORKSPACE INSTRUCTIONS`）。
 - **工具来源**：`app.UpdateWorkspaceProviders` 给工作区开（`enabled`）或关（`disabled`）某些 provider 的工具，名字要是用户工具里有的 provider。部署可以把一些 provider 设成默认关闭（`host.Config.OptIn`）：它们只在 `enabled` 里写了它们的工作区出现，没挂工作区的会话里也没有。这一层排在工作区权限之后（`account.Layers`），对所有角色都生效；`disabled` 优先于 `enabled`。
-- **类型**：工作区是项目（`project`）、中枢（`hub`）或临时（`scratch`）。项目是用户选的文件夹；中枢和临时工作区的文件夹由执行环境保管，不能移动（`app.ErrKeptFolder`）。中枢由 `app.StartHub` 建：在用户第一个环境替它保管的文件夹里（`Box.Folder("super-agent")`，本机是 `~/.ollupi/super-agent`），已有就返回它，归档了就恢复；每个用户只有一个。中枢默认关闭：部署打开 `host.Config.Hub` 才注册中枢工具，没有中枢工具时 `StartHub` 被拒绝（`app.ErrNoHub`）；会话不记这个类型，它在哪种工作区里，每一轮就按哪种选角色（见"轮次"）。
+- **类型**：工作区是项目（`project`）、中枢（`hub`）或临时（`scratch`）。新项目由 GitHub 仓库标识，可选择导入一个已有检出；中枢和临时工作区的文件夹由执行环境保管，不能移动（`app.ErrKeptFolder`）。中枢由 `app.StartHub` 建：在用户第一个环境替它保管的文件夹里（`Box.Folder("super-agent")`），已有就返回它，归档了就恢复；每个用户只有一个。中枢默认关闭：部署打开 `host.Config.Hub` 才注册中枢工具，没有中枢工具时 `StartHub` 被拒绝（`app.ErrNoHub`）；会话不记这个类型，它在哪种工作区里，每一轮就按哪种选角色（见"轮次"）。
 - **中枢**：中枢工作区里的会话以 `hub-main-agent` 运行。它不做项目里的活，用中枢专有的工具（`tool/builtin/hub`）把工作交给项目：`list_workspaces` 列出工作区；`start_conversation` 在一个项目工作区里新建会话并发出第一条消息，`send_message` 给一个项目工作区里的会话发消息，二者都走用户自己用的 `app.StartThread` / `app.Send`。发送者记在消息上，不写进正文：`app.Input.From` 是发消息的中枢会话，app 核对它是这个用户的会话后，把它的 id 和当时的标题记进用户消息（`conversation.UserMessage.From`、`Item.From`），协议里是这条消息的 `sentByThreadId`，`read_conversation` 里是它的 `from`；给模型看的消息头写成 `[sent <时间> by the hub conversation "<标题>" on the user's behalf]`，压缩摘要里列出的早先消息也注明。会话按它所在工作区的权限运行，中枢角色自带的规则放行这两个调用；`list_conversations` 默认列出中枢工作区里任何一个会话开过的会话（按 `items_calls` 索引从这些会话日志里的 `start_conversation` 调用找，`Reader.Calls`），也能按 id 或工作区查用户的任何会话，给出状态、排队的轮次、最后一轮怎样结束、是否已读和最后回答的开头；`read_conversation` 给出一个会话最近几轮的消息。中枢不能把工作交给中枢工作区，也不能启动子 agent 或用浏览器；其他角色都没有这些工具。
 - **中枢的待办**：中枢的待办和已完成事项存在引擎里，`todos` 表（迁移 0012）是唯一的真相：一条待办有 id、标题、状态（`open` 未开始 / `handed` 已交给会话 / `done` 完成 / `dropped` 放弃）、指向的项目工作区与会话、备注、完成时的一句话结果和结束时间（`ended_at`，归档按它分月）。中枢会话用 `add_todo` / `update_todo` / `list_todos` 维护它们，不写文件，也不读 `TODO.md`；交给项目时用 `start_conversation` 的 `todo` 参数：`app.HandOff` 在一个事务里新建会话、发出第一条消息、链接待办并置 `handed`，任何一步被拒绝，三样都不留下。待办跟着用户走，不跟着文件夹：中枢换了工作区，待办还在。删掉一个会话时，挂在它上面的 `handed` 待办退回 `open` 并解除链接。桌面端用 `todo/list` 读、`todo/update` 改，每次 Add/Put 成功都收到 `todo/changed`。早先记在中枢工作区根目录 `TODO.md` 和 `done/*.md` 里的计划在第一次读待办时一次性导入，`TODO.md` 随后改名为 `TODO.md.imported-<年-月-日>`；`done/*.md` 原样留着，引擎不再读写这些文件。
 
-代码：[account/account.go](../account/account.go)、[app/owned.go](../app/owned.go)、[tool/builtin/hub/](../tool/builtin/hub/)、[store/sqlite/owned.go](../store/sqlite/owned.go)。
+代码：[account/account.go](../account/account.go)、[app/owned.go](../app/owned.go)、[app/checkouts.go](../app/checkouts.go)、[app/places.go](../app/places.go)、[tool/builtin/hub/](../tool/builtin/hub/)、[store/sqlite/owned.go](../store/sqlite/owned.go)。
 
 ## 会话
 
-会话是一段对话。它在一个工作区里，带一层自己的权限设置。
+会话是一段对话。它引用一个工作区和一个执行环境，并带一层自己的权限设置。临时、中枢和没有仓库链接的旧项目只能使用工作区自己的环境；GitHub 项目可以在创建会话时选择用户的任一环境，省略时使用项目保存的环境或用户的第一个环境。这个选择写进 `threads.environment_id`，之后每一轮、同一工作区的 `workspaceFile` 输入、设备调用、文件操作和终端都沿用它；经 `POST /uploads` 上传的设备本地附件不从这个环境按路径读取。
 
 - **顶层会话**：用户通过 `app.StartThread` 创建，出现在会话列表里。
 - **子会话**：子 agent 的会话。父会话里启动它的调用结束时，runner 在同一事务里创建子会话、给它排上第一个轮次和任务消息（`run.launch`）。它记着 `parent_id`、`parent_item` 和它的角色（`role`，即启动它的工具；顶层会话的角色每一轮现选，这一列为空），继承父会话的工作区和权限设置（启动时把父会话的会话级权限复制一份，之后两个会话各改各的，已批准过的"总是允许"仍按所在工作区共享）。用户可以像对顶层会话一样给它发消息、插话、中断，这些轮次沿用它的角色。
-- **子会话**：`general-sub-agent`（干活：写代码、写文本、画图、操作浏览器，工具跟主 agent 一样，复杂和跨界的任务都交给它）、`explore-sub-agent`（查清事实：项目代码怎么运作，或网页和文档怎么说；先画出项目结构、读一手来源、每条结论带出处；只读，拿不到改文件的工具，要的文档写在报告里）、`verify-sub-agent`（验证做完的活：跑构建和全部测试、亲手试行为和该失败的情况，每条标准给出通过、失败或没查到及证据；拿不到改文件的工具，什么都不修）汇报：父轮次等它，它只汇报启动它的那一轮，报告写进启动它的轮次；它不出现在会话列表和搜索里，随父会话一起删除。
+- **子会话**：`general-sub-agent`（干活：写代码、写文本、画图、操作浏览器；可行动，但没有 `subagents`、`cron`、`hub`）、`explore-sub-agent`（查清事实：项目代码怎么运作，或网页和文档怎么说；只读，可用 workspace、Web 和浏览器等证据来源）、`verify-sub-agent`（验收做完的活：跑构建和测试、亲手试行为；只读且没有 Web，什么都不修）汇报：父轮次等它，它只汇报启动它的那一轮，报告写进启动它的轮次；它不出现在会话列表和搜索里，随父会话一起删除。
 - **角色怎么分**：角色只按能力边界分：回复交给谁（用户，或启动它的 agent）、权限（能动手，还是只读）、固定的约定（干活、查清、判断）。做哪一行的活不单独成角色：写代码、写文本、画图、操作浏览器的经验写在主 agent 和 `general-sub-agent` 共用的规则里，更专的知识放进 skill。一个 skill 挂给哪些角色只看它自己的设置，没有角色之间的继承；原来挂给主 agent 的 skill 都补挂给了 `general-sub-agent`。
 
 ```mermaid
@@ -199,7 +201,7 @@ stateDiagram-v2
 | 操作 | 要求 | 对下层的影响 |
 |---|---|---|
 | 归档工作区 | 无 | 不能新建会话，名下会话不能发新消息 |
-| 移动工作区 | 名下会话都空闲 | 只改 `root`，其余都按 id 引用 |
+| 移动仍保存独立路径的项目 | 项目有 `root`，且名下会话都空闲 | 只改旧路径的 `root`，其余都按 id 引用；受管检出不走这条路径 |
 | 归档会话 | 空闲 | 不能发新消息 |
 | 删除会话 | 空闲 | 日志、子会话、定时任务、附件一起删除 |
 | 结束轮次 | 有当前轮次 | 还没结束的调用先关掉；它在等的子 agent 被停掉并汇报，不等的照常运行；还没汇报的后台调用记为随轮次停止并被取消；子会话被启动的那一轮向在等它的父轮次汇报；排在后面的轮次成为当前轮次 |
