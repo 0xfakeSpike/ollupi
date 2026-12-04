@@ -1,0 +1,3 @@
+# bench fanout
+# 13630c1, 2026-12-05 01:11:12, Apple M1, 8 cores, 16 GB
+parents=64 n=8 subagents=512 slots=32 calls=256 total_s=325.3 bound_s=272.0 efficiency=0.84 p50_s=184.1 max_s=325.2 failed_turns=0 turns_ended=576 parents_holding_slot_peak=64 parents_waiting_peak=64 refused_429=0

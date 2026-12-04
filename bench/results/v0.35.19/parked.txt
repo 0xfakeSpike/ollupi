@@ -1,0 +1,3 @@
+# bench parked -n 50000 -state waiting -latency 5s -rounds 3
+# 13630c1, 2026-12-05 00:47:17, Apple M1, 8 cores, 16 GB
+state=waiting n=50000 setup_s=154.7 idle_cpu_ms_per_s=0.0 rss_parked_mb=68.3 heap_parked_mb=12.5 db_mb=393.8 turns=48 run_s=15.16 turns_per_s=3.2 cpu_ms_per_turn=61.5 p50_ms=5048 p95_ms=5073 p99_ms=5077 overhead_p50_ms=48

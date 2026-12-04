@@ -5,7 +5,7 @@ results=$root/bench/results
 locks=$root/bench/compare/.locks
 
 all="parked isolated steady-512 steady-1024 steady-1536 steady-2048 steady-3072 steady-4096 steady-faults
-steady-lognormal steady-workspace-write steady-full-access burst resume crash crash-lease background background-foreground
+steady-lognormal steady-full-access burst resume crash crash-lease background background-foreground
 mix fanout soak soak-history users users-slots users-limit shards conns conns-router"
 
 args() {
@@ -14,8 +14,8 @@ args() {
 	isolated) echo "isolated -k 20" ;;
 	steady-faults) echo "steady -c 1024 -fail 0.05 -others 256" ;;
 	steady-lognormal) echo "steady -c 1536 -sigma 0.6" ;;
-	steady-workspace-write) echo "steady -c 1024 -command workspace-write" ;;
 	steady-full-access) echo "steady -c 1024 -command full-access" ;;
+	steady-*[!0-9]*|steady-) return 1 ;;
 	steady-*) echo "steady -c ${1#steady-}" ;;
 	burst) echo "burst -n 3000 -slots 512 -calls 256 -latency 5s -jitter 2s -tool 1s -timeline $results/burst.csv" ;;
 	resume) echo "resume" ;;

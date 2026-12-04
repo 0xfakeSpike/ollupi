@@ -1,0 +1,3 @@
+# bench background -mode foreground
+# 13630c1, 2026-12-05 01:01:39, Apple M1, 8 cores, 16 GB
+mode=foreground long=256 seconds=30 slots=32 task_slots=32 user_task_slots=4 users=64 total_s=257.4 bound_s=240.0 long_p50_s=159.4 long_p99_s=256.8 probes=255 probe_alone_s=5.0 probe_wait_p50_ms=144488 probe_wait_p99_ms=252257 probe_wait_max_ms=254153 probe_took_p50_s=149.6 probe_took_p99_s=257.2 failed_turns=0 requests=1277 refused_429=0 rss_peak_mb=124 goroutines_peak=206 cpu_ms_per_turn=69.8

@@ -1,0 +1,12 @@
+# bench mix
+# 13630c1, 2026-12-05 01:06:40, Apple M1, 8 cores, 16 GB
+c=256 delegate=0.20 peak=1000 slots=512 calls=256 run_s=269 peak_drained_s=57.3 failed_turns=0 jain_user=0.977
+wait kind=user n=2578 p50_ms=9 p99_ms=55843 max_ms=56297
+wait kind=user_outside_peak n=2379 p50_ms=9 p99_ms=3537 max_ms=5885
+wait kind=user_during_peak n=199 p50_ms=47871 p99_ms=56246 max_ms=56297
+wait kind=sub n=529 p50_ms=6 p99_ms=63201 max_ms=63917
+wait kind=cron n=1000 p50_ms=27892 p99_ms=55990 max_ms=56332
+took kind=work n=2049 p50_s=17.6 p99_s=78.1 max_s=81.7
+took kind=delegate n=529 p50_s=28.1 p99_s=94.0 max_s=95.6
+took kind=sub n=529 p50_s=17.7 p99_s=83.9 max_s=85.0
+took kind=cron n=1000 p50_s=52.4 p99_s=80.1 max_s=82.3

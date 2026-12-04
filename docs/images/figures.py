@@ -422,6 +422,43 @@ def capacity():
     f.save("bench-capacity.svg")
 
 
+def capacity_remeasurement():
+    sessions = (512, 1024, 1536, 2048, 3072, 4096)
+
+    def measurements(directory):
+        rows = []
+        for count in sessions:
+            with open(f"{ROOT}/bench/results/{directory}steady-{count}.txt") as result:
+                line = next(line for line in result if line.startswith("command=fake "))
+                rows.append(dict(field.split("=", 1) for field in line.split()))
+        return rows
+
+    baseline = measurements("")
+    current = measurements("v0.35.19/")
+    peak = current[-1]
+    f = Figure(CHART_H, "OLLUPI BENCH · CAPACITY", "Concurrent sessions on two Ollupi builds",
+               "Three turns per session, three model calls and two tools per turn. Simulated workloads with a nominal solo turn of 17 s.",
+               "8-core Apple M1 · v0.18.0: 8 GiB RAM · v0.35.19: 16 GiB RAM · one run per load and build", "bench/results/v0.35.19")
+    f.kpis([(peak["p50_s"], "s", "turn p50 at 4,096 sessions, v0.35.19"),
+            (peak["turns_per_s"], "turns/s", "throughput at 4,096 sessions, v0.35.19"),
+            (peak["rss_peak_mb"], "MiB", "peak RSS at 4,096 sessions, v0.35.19")])
+    f.legend(W - PAD, 360, [(INDIGO, "v0.35.19 (16 GiB)", False), (ROSE, "v0.18.0 (8 GiB)", True)])
+    xt = [(n, f"{n:,}") for n in (1024, 2048, 3072, 4096)]
+    for x, metric, title, unit, step in [
+        (160, "p50_s", "Median turn duration", "seconds", 10),
+        (940, "rss_peak_mb", "Peak resident memory", "MiB", 200),
+    ]:
+        maximum = max(float(row[metric]) for row in baseline + current)
+        top = math.ceil(maximum / step) * step
+        panel = Plot(f, x, 470, 600, 360, (0, 4352), (0, top))
+        panel.frame(title, unit, [(n, str(n)) for n in range(0, top + 1, step)], xt, "Concurrent sessions")
+        for data, color, dashed in [(baseline, ROSE, True), (current, INDIGO, False)]:
+            points = [(int(row["c"]), float(row[metric])) for row in data]
+            panel.line(points, color, dashed=dashed)
+            panel.dots(points, color)
+    f.save("bench-capacity-v0.35.19.svg")
+
+
 def background():
     f = Figure(BARS_H, "OLLUPI BENCH · BACKGROUND CALLS", "A long command in the background leaves its slot to other turns",
                "256 turns each run a 30 s command on 32 slots, 32 commands at a time, while a new session sends a 5 s turn every second",
@@ -504,6 +541,7 @@ def soak():
 architecture()
 comparison()
 capacity()
+capacity_remeasurement()
 background()
 recovery()
 users()
