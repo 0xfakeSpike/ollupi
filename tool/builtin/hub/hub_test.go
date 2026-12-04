@@ -60,7 +60,7 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(func() { st.Close() })
 	p := &Provider{St: st}
 	tools := func(ctx context.Context, _ string) (tool.Set, error) { return kit.New(ctx, nil, p) }
-	a := app.New(st, catalog{{ID: "main", API: account.OpenAI, Models: []account.ProviderModel{{Name: "big", Limits: llm.Limits{Context: 200_000, Output: 8_000}}}}}, tools, noStatuses, here(t, st), blob.Dir(t.TempDir()), cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)})
+	a := app.New(st, catalog{{ID: "main", API: account.OpenAI, Models: []account.ProviderModel{{Name: "big", Limits: llm.Limits{Context: 200_000, Output: 8_000}}}}}, tools, noStatuses, here(t, st), blob.Dir(t.TempDir()), cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, true)
 	p.App = a
 	f := &fixture{t: t, ctx: context.Background(), st: st, a: a, p: p}
 	if err := a.EnsureUser(f.ctx, "u"); err != nil {

@@ -144,7 +144,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	builtins = append(builtins, cronjobs.New(st, h.cal))
 	h.Devices = device.New()
 	h.Users = mcp.NewUsers(ctx, mcp.Client{Name: cfg.Name, Version: version()}, st, envs.In, h.Devices, builtins...)
-	h.App = app.New(st, modelSet, h.Users.Tools, h.Users.Statuses, envs, files, h.cal, cfg.Permissions)
+	h.App = app.New(st, modelSet, h.Users.Tools, h.Users.Statuses, envs, files, h.cal, cfg.Permissions, cfg.Hub)
 	if err := h.App.ClearUploads(ctx); err != nil {
 		slog.Warn("host: the uploads of an earlier run are left in the store", "error", err)
 	}

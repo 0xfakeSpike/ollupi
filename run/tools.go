@@ -43,6 +43,16 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 	if err != nil {
 		return end(err.Error())
 	}
+	if s.workspace.Kind == account.HubWorkspace && s.workspace.Root == "" && spec.Provider == agent.WorkspaceProvider {
+		if r.prepareWorkspace == nil {
+			return end("the hub has no workspace directory")
+		}
+		prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
+		if err != nil {
+			return end(err.Error())
+		}
+		s.workspace = prepared
+	}
 	c := tool.Call{Caller: s.caller(item), Tool: call.Name, Arguments: args}
 	if spec.Client && spec.Content {
 		// The device says what the call would touch; it is judged by that

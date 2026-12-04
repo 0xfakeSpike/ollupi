@@ -197,7 +197,7 @@ func testModels(t *testing.T, catalog ...account.ModelProvider) (*models, *app.A
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { envs.Close() })
-	a := app.New(st, ms, nil, nil, envs, nil, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)})
+	a := app.New(st, ms, nil, nil, envs, nil, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, false)
 	for _, u := range []string{"a", "b"} {
 		if err := a.EnsureUser(context.Background(), u); err != nil {
 			t.Fatal(err)

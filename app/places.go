@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,8 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 	}
 	root := w.Root
 	switch {
+	case w.Kind == account.HubWorkspace && root == "":
+		root, err = a.prepareHubFolder(ctx, user, w, box)
 	case w.RepositoryProject() && use == prepareCheckout:
 		root, err = a.checkout(ctx, box, w, user, env.ID)
 		if err == nil {
@@ -97,6 +100,41 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 	return place{workspace: w, box: box, root: root}, nil
 }
 
+// Keep a new hub's files inside its environment so a confined runner can serve
+// them. A hub with a saved root continues to use that folder.
+func (a *App) prepareHubFolder(ctx context.Context, user string, w account.Workspace, box sandbox.Box) (string, error) {
+	roots := box.Roots()
+	if len(roots) == 0 {
+		return "", fmt.Errorf("%w: no environment folder for %s", ErrInvalidPath, w.Name)
+	}
+	dir := filepath.Join(roots[0], HubFolder)
+	canonical, err := box.Canonical(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if canonical != dir {
+		return "", fmt.Errorf("%w: the hub folder resolves outside its expected location", ErrInvalidPath)
+	}
+	if err := box.CheckWrite(roots, dir); err != nil {
+		return "", err
+	}
+	// MakeDir can race another first access, and some providers report an
+	// untyped error for an existing directory. Verify the resulting directory.
+	createErr := box.MakeDir(ctx, dir)
+	root, err := box.Directory(ctx, dir)
+	if err != nil {
+		return "", fmt.Errorf("prepare the hub folder: %w", errors.Join(createErr, err))
+	}
+	if root != dir {
+		return "", fmt.Errorf("%w: the hub folder changed location", ErrInvalidPath)
+	}
+	_, err = a.changeWorkspace(ctx, user, w.ID, func(_ store.Tx, latest *account.Workspace) error {
+		latest.Root = root
+		return nil
+	})
+	return root, err
+}
+
 // ResolveWorkspace returns a display path from metadata alone. An environment
 // whose root is unknown can still be used through the file and execution APIs.
 func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (account.Workspace, error) {
@@ -104,7 +142,7 @@ func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (acc
 	if err != nil {
 		return account.Workspace{}, err
 	}
-	if w.Root == "" || w.Environment != env.ID {
+	if w.Kind != account.HubWorkspace && (w.Root == "" || w.Environment != env.ID) {
 		w.Root = a.envs.Root(user, env)
 		if w.RepositoryProject() && w.Root != "" {
 			w.Root, err = repositoryPath(w.Root, account.GitHubRepositoryKey(w.GitHubURL))
@@ -114,10 +152,9 @@ func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (acc
 	return w, err
 }
 
-// PrepareWorkspace resolves a conversation's checkout before the agent's
-// prompt and tools refer to its paths.
+// PrepareWorkspace locates a repository checkout or binds a hub directory for file tools.
 func (a *App) PrepareWorkspace(ctx context.Context, th store.Thread, w account.Workspace) (account.Workspace, error) {
-	if !w.RepositoryProject() {
+	if !w.RepositoryProject() && !(w.Kind == account.HubWorkspace && w.Root == "") {
 		return w, nil
 	}
 	p, err := a.place(InWorkspaceEnvironment(ctx, th.Environment), th.User, w.ID, prepareCheckout)

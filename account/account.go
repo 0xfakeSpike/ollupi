@@ -48,8 +48,7 @@ type WorkspaceKind string
 
 const (
 	ProjectWorkspace WorkspaceKind = "project"
-	// HubWorkspace is a user's hub: a folder their first environment keeps
-	// for it (StartHub), whose conversations hand work out to the projects.
+	// HubWorkspace is the user's coordinator for conversations across projects.
 	HubWorkspace WorkspaceKind = "hub"
 	// ScratchWorkspace is the folder of an environment itself: every
 	// environment has one, made and deleted with it, and a conversation
@@ -69,8 +68,8 @@ type Workspace struct {
 	// Environment and Root describe a saved checkout or an environment-owned
 	// workspace. A repository project can also run in other environments.
 	Environment string
-	// Root is the folder; empty for a scratch workspace, whose folder is the
-	// environment's own, as its sandbox names it.
+	// Root is a saved folder. Scratch uses its environment's folder. Hubs
+	// bind a folder on first file access, and repository checkouts can be derived.
 	Root         string
 	GitHubURL    string
 	Kind         WorkspaceKind
