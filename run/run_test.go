@@ -71,6 +71,8 @@ var schema = map[string]any{"type": "object"}
 
 func (set) Specs() []tool.Spec {
 	return []tool.Spec{
+		{Name: agent.StartConversationTool, Provider: agent.HubProvider, Schema: schema},
+		{Name: agent.SendMessageTool, Provider: agent.HubProvider, Schema: schema},
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true},
 			Background: tool.BackgroundOptional},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Schema: schema, Content: true},
@@ -199,6 +201,54 @@ func TestATurnReadsAFileAndAnswers(t *testing.T) {
 	}
 	if strings.Join(deltas, "") != "it says hello" {
 		t.Errorf("deltas %q", deltas)
+	}
+}
+
+func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
+	root := t.TempDir()
+	f := setup(t, func(c tool.Call) tool.Result {
+		if c.Root != root {
+			t.Errorf("file tool called with root %q", c.Root)
+		}
+		return tool.Result{Output: json.RawMessage(`"ok"`)}
+	})
+	f.r.environment = func(context.Context, string, string) (string, error) {
+		return "", errors.New("the runner is unavailable while planning")
+	}
+	prepared := 0
+	f.r.prepareWorkspace = func(ctx context.Context, th store.Thread, w account.Workspace) (account.Workspace, error) {
+		prepared++
+		w.Root = root
+		return w, f.st.Update(ctx, func(tx store.Tx) error { return tx.PutWorkspace(th.User, w) })
+	}
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		if req.Messages[len(req.Messages)-1].Role == llm.RoleTool {
+			return answer("read the note")
+		}
+		if prepared != 0 {
+			t.Error("prepared a directory before the model requested a file")
+		}
+		return reply("", llm.ToolCall{ID: "read", Name: agent.ReadFileTool, Arguments: `{"path":"note"}`})
+	}
+	now := time.Now().UTC()
+	f.update(func(tx store.Tx) error {
+		if err := tx.EnsureUser("u", account.Environment{ID: "mac", Name: "Mac", Provider: "mac"}); err != nil {
+			return err
+		}
+		if err := tx.PutWorkspace("u", account.Workspace{ID: "hub", Name: "Super Agent", Kind: account.HubWorkspace, Environment: "mac", Created: now, Updated: now}); err != nil {
+			return err
+		}
+		if err := tx.CreateThread(store.Thread{User: "u", Thread: account.Thread{ID: "th", Workspace: "hub", Environment: "mac", Created: now, Updated: now}}); err != nil {
+			return err
+		}
+		_, err := tx.Append("th",
+			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(agent.HubMain)}},
+			conversation.Entry{Turn: "t1", Item: "m1", Body: conversation.UserMessage{Text: "read my note"}})
+		return err
+	})
+	f.run("th")
+	if prepared != 1 || kinds(f.view("th")) != "userMessage:completed,toolCall:completed,agentMessage:completed" {
+		t.Fatalf("hub prepared %d times, items %s", prepared, kinds(f.view("th")))
 	}
 }
 

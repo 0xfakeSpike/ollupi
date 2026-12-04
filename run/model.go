@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
@@ -216,7 +217,7 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	}
 	system := prompt.System{Role: s.role, Agent: r.name, Prompt: r.prompt, Skills: skills, Instructions: s.workspace.Instructions}
 	inProject := slices.ContainsFunc(slices.Concat(s.sent, s.deferred), func(t prompt.Tool) bool { return t.Provider == agent.WorkspaceProvider })
-	if inProject && r.environment != nil {
+	if inProject && r.environment != nil && s.workspace.Kind != account.HubWorkspace {
 		if system.Environment, err = r.environment(ctx, s.th.User, s.workspace.Environment); err != nil {
 			return prompt.Context{}, fmt.Errorf("run: the environment of the conversation: %w", err)
 		}

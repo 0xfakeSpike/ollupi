@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,9 @@ import (
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/0xfakeSpike/ollupi/tool"
 )
 
 func TestANewStoreGetsItsFirstProfile(t *testing.T) {
@@ -136,6 +139,48 @@ func TestAServerCanOfferAnotherSandbox(t *testing.T) {
 	envs, _, err := h.App.Environments(ctx, "admin")
 	if err != nil || len(envs) != 1 || envs[0].Provider != "cloud" {
 		t.Fatalf("environments = %+v, %v", envs, err)
+	}
+}
+
+func TestMacHubWorksWithoutOpeningTheRunner(t *testing.T) {
+	const offline = "http://127.0.0.1:1"
+	token := strings.Repeat("a", 64)
+	jobs, err := macrunner.New(offline, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := macrunner.NewWorkspace(offline, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, provider := range map[string]sandbox.Provider{"jobs": jobs, "workspace": workspace} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			s, err := New(ctx, Config{Home: t.TempDir(), Token: "secret", OperatorToken: "boss", First: Profile{ID: "u"},
+				Sandboxes: map[string]sandbox.Provider{"mac": provider}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			specs, err := s.App.Tools(ctx, "u")
+			if err != nil || !slices.ContainsFunc(specs, func(spec tool.Spec) bool {
+				return spec.Name == agent.StartConversationTool && spec.Provider == agent.HubProvider
+			}) {
+				t.Fatalf("hub tools missing: %v", err)
+			}
+			hub, err := s.App.StartHub(ctx, "u")
+			if err != nil || hub.Kind != account.HubWorkspace {
+				t.Fatalf("start hub: %+v, %v", hub, err)
+			}
+			display, err := s.App.ResolveWorkspace(ctx, "u", hub.ID)
+			if err != nil || display.Root != "" {
+				t.Fatalf("unexpected hub folder: %+v, %v", display, err)
+			}
+			th, err := s.App.StartThread(ctx, "u", hub.ID, "", "plan")
+			if err != nil || th.Workspace != hub.ID || th.Environment != hub.Environment {
+				t.Fatalf("start conversation: %+v, %v", th, err)
+			}
+		})
 	}
 }
 

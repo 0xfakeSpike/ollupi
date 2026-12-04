@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/environment"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -235,94 +234,40 @@ func (a *App) UpdateWorkspaceProviders(ctx context.Context, user, id string, p a
 	})
 }
 
-// HubFolder is the name of the folder a user's first environment keeps for
-// their hub, beside its own.
+// HubFolder is the directory within the environment for a newly created hub.
 const HubFolder = "super-agent"
 
-// HubName is what a hub workspace is called when it is made.
 const HubName = "Super Agent"
 
-// StartHub is the user's hub workspace: the folder their first environment
-// keeps for it, made the first time and restored if it was archived. A
-// user has one hub; a deployment that offers no hub tools has none.
+// StartHub creates or restores the user's coordinator. Its conversations and
+// todos live in the store, so opening it needs no runner or filesystem.
 func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, error) {
-	box, err := a.toolbox(ctx, user)
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	if !slices.ContainsFunc(box.Tools, func(t policy.Tool) bool { return t.Provider == agent.HubProvider }) {
+	if !a.hubEnabled {
 		return account.Workspace{}, ErrNoHub
 	}
-	var hub *account.Workspace
-	var first account.Environment
-	err = a.st.Read(ctx, func(r store.Reader) error {
-		all, err := r.Workspaces(user)
-		if err != nil {
-			return err
-		}
-		if i := slices.IndexFunc(all, func(w account.Workspace) bool { return w.Kind == account.HubWorkspace }); i >= 0 {
-			hub = &all[i]
-		}
-		first, err = environmentOf(r, user, "")
-		return err
-	})
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	if hub != nil {
-		if hub.Archived == nil {
-			return *hub, nil
-		}
-		return a.changeWorkspace(ctx, user, hub.ID, func(_ store.Tx, w *account.Workspace) error {
-			w.Archived = nil
-			return nil
-		})
-	}
-	envBox, err := a.envs.In(ctx, user, first.ID)
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	root, err := envBox.Folder(ctx, HubFolder)
-	if err != nil {
-		return account.Workspace{}, fmt.Errorf("the hub's folder: %w", err)
-	}
-	now := time.Now().UTC()
-	w := account.Workspace{ID: uuid.NewString(), Name: HubName, Environment: first.ID, Root: root, Kind: account.HubWorkspace, Created: now, Updated: now}
-	err = a.st.Update(ctx, func(tx store.Tx) error {
+	var hub account.Workspace
+	err := a.st.Update(ctx, func(tx store.Tx) error {
 		all, err := tx.Workspaces(user)
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(all, func(o account.Workspace) bool { return o.Kind == account.HubWorkspace }) {
-			// Another start made it meanwhile.
-			return nil
+		now := time.Now().UTC()
+		for _, w := range all {
+			if w.Kind == account.HubWorkspace {
+				hub = w
+				if hub.Archived == nil {
+					return nil
+				}
+				hub.Archived, hub.Updated = nil, now
+				return tx.PutWorkspace(user, hub)
+			}
 		}
-		if i := slices.IndexFunc(all, func(o account.Workspace) bool { return o.Environment == first.ID && o.Root == root }); i >= 0 {
-			// The folder was added as a project before: it is the hub now.
-			w = all[i]
-			w.Kind, w.Archived, w.Updated = account.HubWorkspace, nil, now
-		}
-		return tx.PutWorkspace(user, w)
-	})
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	return a.hubOf(ctx, user)
-}
-
-func (a *App) hubOf(ctx context.Context, user string) (account.Workspace, error) {
-	var hub account.Workspace
-	err := a.st.Read(ctx, func(r store.Reader) error {
-		all, err := r.Workspaces(user)
+		env, err := environmentOf(tx, user, "")
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(all, func(w account.Workspace) bool { return w.Kind == account.HubWorkspace })
-		if i < 0 {
-			return fmt.Errorf("the hub workspace: %w", store.ErrNotFound)
-		}
-		hub = all[i]
-		return nil
+		hub = account.Workspace{ID: uuid.NewString(), Name: HubName, Environment: env.ID, Kind: account.HubWorkspace, Created: now, Updated: now}
+		return tx.PutWorkspace(user, hub)
 	})
 	return hub, err
 }

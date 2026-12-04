@@ -163,8 +163,6 @@ func (c *conn) workspaceProviders(ctx context.Context, p WorkspaceProvidersParam
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
-// workspaceStartHub is the user's hub workspace, made in the folder their
-// first environment keeps for it the first time.
 func (c *conn) workspaceStartHub(ctx context.Context, _ Empty) (WorkspaceResult, error) {
 	w, err := c.s.app.StartHub(ctx, c.user)
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err

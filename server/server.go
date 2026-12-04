@@ -129,7 +129,7 @@ func New(ctx context.Context, cfg Config) (_ *Server, err error) {
 		Tools: cfg.Tools,
 		// The app's Super Agent is ollupi's hub: the user's one hub
 		// workspace hands work out to the project workspaces.
-		Hub:       sandboxID != "mac",
+		Hub:       true,
 		Sandboxes: sandboxes,
 		Sandbox:   sandboxID,
 		Gateway: &gateway.Options{

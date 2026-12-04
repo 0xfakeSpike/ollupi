@@ -67,13 +67,14 @@ type App struct {
 	terms       terminals
 	cal         cron.Calendar
 	deployment  policy.Settings
+	hubEnabled  bool
 	checkouts   singleflight.Group
 }
 
 // New makes the app of a deployment whose conversations run in the
 // environments of envs.
-func New(st store.Store, catalog Catalog, tools tool.Tools, statuses Statuses, envs *environment.Boxes, attachments Attachments, cal cron.Calendar, deployment policy.Settings) *App {
-	return &App{st: st, catalog: catalog, tools: tools, statuses: statuses, envs: envs, attachments: attachments, cal: cal, deployment: deployment}
+func New(st store.Store, catalog Catalog, tools tool.Tools, statuses Statuses, envs *environment.Boxes, attachments Attachments, cal cron.Calendar, deployment policy.Settings, hubEnabled bool) *App {
+	return &App{st: st, catalog: catalog, tools: tools, statuses: statuses, envs: envs, attachments: attachments, cal: cal, deployment: deployment, hubEnabled: hubEnabled}
 }
 
 // EnsureUser makes user, with their first environment, unless they are.

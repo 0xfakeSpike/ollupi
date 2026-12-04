@@ -211,7 +211,7 @@ func serveWelcomingWithSandbox(t *testing.T, providerID string, provider sandbox
 	devices := device.New()
 	users := mcp.NewUsers(ctx, mcp.Client{Name: "ollupi", Version: "test"}, st, envs.In, devices)
 	t.Cleanup(func() { users.Close() })
-	a := app.New(st, catalog(served), users.Tools, users.Statuses, envs, &files{}, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)})
+	a := app.New(st, catalog(served), users.Tools, users.Statuses, envs, &files{}, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, true)
 	if err := a.EnsureUser(ctx, "u"); err != nil {
 		t.Fatal(err)
 	}

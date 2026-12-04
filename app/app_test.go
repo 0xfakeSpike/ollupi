@@ -52,12 +52,6 @@ func (set) Content(context.Context, tool.Call) (policy.Content, error) { return 
 func (set) Prepare(context.Context, tool.Call) (tool.Plan, error)      { return tool.Plan{}, nil }
 func (set) Invoke(context.Context, tool.Call) tool.Result              { return tool.Result{} }
 
-type plainSet struct{ set }
-
-func (plainSet) Specs() []tool.Spec {
-	return []tool.Spec{{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Content: true}}
-}
-
 func tools(context.Context, string) (tool.Set, error) { return set{}, nil }
 
 // here are the environments of a deployment that offers this machine, its
@@ -126,7 +120,7 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(func() { st.Close() })
 	b := &blobs{files: map[string][]byte{}}
 	f := &fixture{t: t, ctx: context.Background(), st: st, blobs: b,
-		a: New(st, catalog{provider}, tools, noStatuses, here(t, st), b, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)})}
+		a: New(st, catalog{provider}, tools, noStatuses, here(t, st), b, cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, true)}
 	if err := f.a.EnsureUser(f.ctx, "u"); err != nil {
 		t.Fatal(err)
 	}
@@ -456,15 +450,19 @@ func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 	if docs.Kind != account.ProjectWorkspace {
 		t.Errorf("a new workspace is %q", docs.Kind)
 	}
-	noHub := New(f.st, catalog{provider}, func(context.Context, string) (tool.Set, error) { return plainSet{}, nil }, noStatuses, here(f.t, f.st), f.blobs,
-		cron.NewCalendar(time.UTC), policy.Settings{})
+	noHub := New(f.st, catalog{provider}, nil, noStatuses, here(f.t, f.st), f.blobs,
+		cron.NewCalendar(time.UTC), policy.Settings{}, false)
 	if _, err := noHub.StartHub(f.ctx, "u"); !errors.Is(err, ErrNoHub) {
 		t.Errorf("a hub where the deployment offers none: %v", err)
 	}
 	hub := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u"))
 	scratch := must[place](t)(f.a.place(f.ctx, "u", firstScratchOf(t, f).ID, prepareCheckout))
-	if hub.Kind != account.HubWorkspace || hub.Root != filepath.Join(filepath.Dir(scratch.root), HubFolder) {
-		t.Errorf("the hub %+v is not beside the environment's folder %s", hub, scratch.root)
+	if hub.Kind != account.HubWorkspace || hub.Root != "" {
+		t.Fatalf("new hub: %+v", hub)
+	}
+	hub = must[place](t)(f.a.place(f.ctx, "u", hub.ID, prepareCheckout)).workspace
+	if hub.Root != filepath.Join(scratch.root, HubFolder) {
+		t.Errorf("the hub %+v is not in the environment's folder %s", hub, scratch.root)
 	}
 	if st, err := os.Stat(hub.Root); err != nil || !st.IsDir() {
 		t.Errorf("the hub's folder was not made: %v", err)
@@ -483,6 +481,28 @@ func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 	}
 	if turn := sent(t)(f.a.Send(f.ctx, "u", notes.ID, Input{Text: "write notes"})); turn.Role != string(agent.FullMain) {
 		t.Errorf("a turn in a project runs as %s", turn.Role)
+	}
+}
+
+func TestAnExistingHubKeepsItsFilesWhenReopened(t *testing.T) {
+	f := setup(t)
+	legacyRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(legacyRoot, "note"), []byte("saved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	w := account.Workspace{ID: "original-hub", Name: HubName, Environment: firstScratchOf(t, f).Environment,
+		Kind: account.HubWorkspace, Root: legacyRoot, Created: now, Updated: now, Archived: &now}
+	if err := f.st.Update(f.ctx, func(tx store.Tx) error { return tx.PutWorkspace("u", w) }); err != nil {
+		t.Fatal(err)
+	}
+	back := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u"))
+	if back.ID != w.ID || back.Root != w.Root || back.Archived != nil {
+		t.Fatalf("restored hub = %+v", back)
+	}
+	data, _, err := f.a.OpenFile(f.ctx, "u", back.ID, "note")
+	if err != nil || string(data) != "saved" {
+		t.Fatalf("original hub file = %q, %v", data, err)
 	}
 }
 
