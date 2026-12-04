@@ -8,6 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
+	"testing/synctest"
+	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
@@ -19,6 +22,126 @@ type checkoutTestBox struct {
 	sandbox.Box
 	fail   bool
 	clones int
+}
+
+type cloneTimeoutBox struct {
+	sandbox.Box
+	timeout   time.Duration
+	remaining time.Duration
+}
+
+func (b *cloneTimeoutBox) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, error) {
+	if c.Program == "git" && len(c.Args) > 0 && c.Args[0] == "clone" {
+		b.timeout = c.Timeout
+		if deadline, ok := ctx.Deadline(); ok {
+			b.remaining = time.Until(deadline)
+		}
+		return sandbox.Result{}, context.Canceled
+	}
+	return b.Box.Run(ctx, c)
+}
+
+func TestMissingImportAllowsFullCloneTimeout(t *testing.T) {
+	local := must[sandbox.Box](t)(harnessbox.New(t.TempDir()))
+	t.Cleanup(func() { local.Close() })
+	b := &cloneTimeoutBox{Box: local}
+	w := account.Workspace{Root: filepath.Join(t.TempDir(), "missing"), GitHubURL: "https://github.com/owner/project"}
+	_, err := migrateRepository(t.Context(), b, w, b.Roots()[0], "owner/project")
+	if err == nil || b.timeout != repositoryCloneTimeout || b.remaining < b.timeout-time.Second {
+		t.Fatalf("clone timeout %s, enclosing deadline in %s, error %v", b.timeout, b.remaining, err)
+	}
+}
+
+type slowCloneBox struct {
+	sandbox.Box
+	started      time.Time
+	transferFor  time.Duration
+	finishAfter  time.Duration
+	unobservable bool
+}
+
+func (b *slowCloneBox) CloneRepository(ctx context.Context, _, _, _ string) error {
+	select {
+	case <-time.After(b.finishAfter):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (b *slowCloneBox) ReadDir(context.Context, string) ([]fs.DirEntry, error) {
+	if b.unobservable {
+		return nil, fs.ErrPermission
+	}
+	// One byte per minute is still progress, even within the same disk block.
+	n := min(time.Since(b.started), b.transferFor) / time.Minute
+	return fstest.MapFS{"tmp_pack_test": {Data: make([]byte, n)}}.ReadDir(".")
+}
+
+func (b *slowCloneBox) Stat(context.Context, string) (fs.FileInfo, error) {
+	return nil, fs.ErrPermission
+}
+
+func TestCloneProgressLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		grows      time.Duration
+		finishes   time.Duration
+		wantTime   time.Duration
+		wantErr    error
+		probeFails bool
+	}{
+		{"stalled from start", 0, time.Hour, 5 * time.Minute, errCloneStalled, false},
+		{"stalled after growth", 4 * time.Minute, time.Hour, 9 * time.Minute, errCloneStalled, false},
+		{"slow but moving", time.Hour, 12 * time.Minute, 12 * time.Minute, nil, false},
+		{"hard limit while moving", time.Hour, time.Hour, 30 * time.Minute, errCloneTimeout, false},
+		{"failed probes", 0, 8 * time.Minute, 8 * time.Minute, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := &slowCloneBox{started: time.Now(), transferFor: tc.grows, finishAfter: tc.finishes, unobservable: tc.probeFails}
+				err := cloneRepository(t.Context(), b, "repo", "/base", "/stage")
+				if !errors.Is(err, tc.wantErr) || time.Since(b.started) != tc.wantTime {
+					t.Fatalf("finished after %s with %v, want %s and %v", time.Since(b.started), err, tc.wantTime, tc.wantErr)
+				}
+			})
+		})
+	}
+}
+
+func TestCloneSizeInStagingDirectory(t *testing.T) {
+	local := must[sandbox.Box](t)(harnessbox.New(t.TempDir()))
+	t.Cleanup(func() { local.Close() })
+	base := local.Roots()[0]
+	stage := filepath.Join(base, "clone with spaces")
+	if size, ok := sampleCloneSize(t.Context(), local, base, stage); !ok || size != (cloneSize{}) {
+		t.Fatalf("missing stage: size %+v, known %v", size, ok)
+	}
+	pack := filepath.Join(stage, ".git", "objects", "pack")
+	if err := os.MkdirAll(pack, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeCheckoutFile(t, pack, "tmp_pack_test", "123")
+	if size, ok := sampleCloneSize(t.Context(), local, base, stage); !ok || size != (cloneSize{pack: true, bytes: 3}) {
+		t.Fatalf("pack sample: size %+v, known %v", size, ok)
+	}
+	if err := os.Rename(filepath.Join(pack, "tmp_pack_test"), filepath.Join(pack, "finished.pack")); err != nil {
+		t.Fatal(err)
+	}
+	if size, ok := sampleCloneSize(t.Context(), local, base, stage); !ok || size.pack || size.bytes == 0 {
+		t.Fatalf("staging directory sample: size %+v, known %v", size, ok)
+	}
+}
+
+func TestSlowCloneRespectsCallerDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := &slowCloneBox{started: time.Now(), finishAfter: time.Hour}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		if err := cloneRepository(ctx, b, "repo", "/base", "/stage"); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("caller deadline: %v", err)
+		}
+	})
 }
 
 type deniedImportBox struct {
