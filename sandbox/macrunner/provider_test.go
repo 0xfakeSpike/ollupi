@@ -2,7 +2,10 @@ package macrunner
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,43 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 )
+
+func TestWorkspaceRemembersTheRootReportedByItsRunner(t *testing.T) {
+	const root = "/Volumes/Workspaces/u/e"
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/workspaces/open":
+			_ = json.NewEncoder(w).Encode(map[string][]string{"Roots": {root}})
+		case "/v1/workspaces/close":
+		default:
+			t.Errorf("unexpected request: %s", r.URL.Path)
+		}
+	}))
+	token := strings.Repeat("a", 64)
+	p, err := NewWorkspace(web.URL, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Close()
+	var env = sandbox.Env{User: "u", ID: "e"}
+	env.Keep = func(state json.RawMessage) error { env.State = state; return nil }
+	box, err := p.Open(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := box.Close(); err != nil {
+		t.Fatal(err)
+	}
+	web.Close()
+	restarted, err := NewWorkspace(web.URL, token)
+	if err != nil || restarted.EnvironmentRoot(env) != root {
+		t.Fatalf("offline runner root = %q, %v", p.EnvironmentRoot(env), err)
+	}
+	other, err := NewWorkspace("https://other.test", token)
+	if err != nil || other.EnvironmentRoot(env) != "" {
+		t.Fatal("the root from a different endpoint was reused")
+	}
+}
 
 func TestLiveRunner(t *testing.T) {
 	address := os.Getenv("OLLUPI_MAC_SANDBOX_URL")

@@ -60,7 +60,7 @@ type TerminalOutput struct {
 // OpenTerminal is the running terminal of a workspace of the user's, or
 // a new one started in its folder at the size given.
 func (a *App) OpenTerminal(ctx context.Context, user, workspace string, cols, rows int) (string, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return "", err
 	}

@@ -279,7 +279,7 @@ func (a *App) ReadDeviceFile(ctx context.Context, user, thread, item, device, na
 // folder a relative path of its calls is in: the workspace's, or the
 // environment's own for a workspace that is none of a project.
 func (a *App) threadPlace(ctx context.Context, th store.Thread) (sandbox.Box, string, error) {
-	p, err := a.place(InWorkspaceEnvironment(ctx, th.Environment), th.User, th.Workspace)
+	p, err := a.place(InWorkspaceEnvironment(ctx, th.Environment), th.User, th.Workspace, prepareCheckout)
 	return p.box, p.root, err
 }
 

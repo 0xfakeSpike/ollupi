@@ -14,6 +14,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/pkg/redact"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -254,9 +255,10 @@ func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []
 	if err != nil {
 		return llm.ChatResponse{}, fmt.Errorf("the model client of the user: %w", err)
 	}
+	redactor := redact.New(s.settings.RedactionKey)
 	mask := func(text string) string { return text }
 	if s.settings.Redaction {
-		mask = s.redactor.Mask
+		mask = redactor.Mask
 	}
 	messages := make([]llm.ChatMessage, 0, len(req.Messages)+1)
 	messages = append(messages, llm.ChatMessage{Role: llm.RoleSystem, Content: mask(req.System)})
@@ -271,16 +273,16 @@ func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []
 		}
 		messages = append(messages, m)
 	}
-	content, reasoning := s.redactor.Stream(), s.redactor.Stream()
+	content, reasoning := redactor.Stream(), redactor.Stream()
 	resp, err := client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
 		InputTokens: req.Stats.CalibratedTokens}, func(d llm.Delta) {
 		llm.Emit(onDelta, llm.Delta{Content: content.Write(d.Content), Reasoning: reasoning.Write(d.Reasoning)})
 	})
 	llm.Emit(onDelta, llm.Delta{Content: content.Flush(), Reasoning: reasoning.Flush()})
-	resp.Message.Content = s.redactor.Restore(resp.Message.Content)
-	resp.Message.ReasoningContent = s.redactor.Restore(resp.Message.ReasoningContent)
+	resp.Message.Content = redactor.Restore(resp.Message.Content)
+	resp.Message.ReasoningContent = redactor.Restore(resp.Message.ReasoningContent)
 	for i := range resp.Message.ToolCalls {
-		resp.Message.ToolCalls[i].Arguments = s.redactor.RestoreJSON(resp.Message.ToolCalls[i].Arguments)
+		resp.Message.ToolCalls[i].Arguments = redactor.RestoreJSON(resp.Message.ToolCalls[i].Arguments)
 	}
 	return resp, err
 }

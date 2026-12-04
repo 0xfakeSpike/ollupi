@@ -175,15 +175,6 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return s.Host.Run(ctx) })
 	g.Go(func() error { return s.Host.Gateway.Serve(ctx, ln) })
-	// Each profile's MCP servers connect and list their tools now rather
-	// than in the first turn; one that cannot is skipped, and mcpServer/list
-	// says why.
-	for _, user := range Profiles(ctx, s.Host.Store) {
-		g.Go(func() error {
-			s.Host.Users.Tools(ctx, user)
-			return nil
-		})
-	}
 	return g.Wait()
 }
 

@@ -4,12 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/sandbox/endpoints"
 )
 
 func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	for _, key := range []string{"OLLUPI_MAC_SANDBOX_URL",
-		"OLLUPI_MAC_SANDBOX_TOKEN", "OLLUPI_MAC_SANDBOX_MODE", "OLLUPI_MAC_SANDBOX_EPHEMERAL", "OLLUPI_MAC_SANDBOX_ROOT_PATH"} {
+		"OLLUPI_MAC_SANDBOX_TOKEN", "OLLUPI_MAC_SANDBOX_MODE", "OLLUPI_MAC_SANDBOX_EPHEMERAL", "OLLUPI_MAC_SANDBOX_ROOT_PATH", "OLLUPI_MAC_SANDBOX_LOCAL_FOLDERS"} {
 		t.Setenv(key, "")
 	}
 	home := t.TempDir()
@@ -50,6 +51,7 @@ func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	t.Setenv("OLLUPI_MAC_SANDBOX_TOKEN", localMac.Token)
 	t.Setenv("OLLUPI_MAC_SANDBOX_MODE", "workspace")
 	t.Setenv("OLLUPI_MAC_SANDBOX_EPHEMERAL", "1")
+	t.Setenv("OLLUPI_MAC_SANDBOX_LOCAL_FOLDERS", "1")
 	const localRoot = "/Volumes/dev/sandbox"
 	t.Setenv("OLLUPI_MAC_SANDBOX_ROOT_PATH", localRoot)
 	var desktop options
@@ -59,9 +61,22 @@ func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {
 	local, ok := desktop.sandboxes["mac"].(interface {
 		Endpoint() string
 		RootPath() string
+		LocalFolders() bool
+		EnvironmentRoot(sandbox.Env) string
 	})
-	if !ok || local.Endpoint() != localMac.URL || local.RootPath() != localRoot || desktop.sandboxes["cloudflare"] == nil {
+	if !ok || !local.LocalFolders() || local.Endpoint() != localMac.URL || local.RootPath() != localRoot || desktop.sandboxes["cloudflare"] == nil {
 		t.Fatal("startup did not select the ephemeral Mac and saved Cloudflare endpoints")
+	}
+	if root := local.EnvironmentRoot(sandbox.Env{User: "u", ID: "e"}); root != localRoot+"/u/e" {
+		t.Fatalf("Mac environment root = %q", root)
+	}
+	t.Setenv("OLLUPI_MAC_SANDBOX_URL", remoteMac.URL)
+	var remote options
+	if err := configureSandboxes(home, "/workspace", &remote); err != nil {
+		t.Fatal(err)
+	}
+	if remote.sandboxes["mac"].(interface{ LocalFolders() bool }).LocalFolders() {
+		t.Fatal("a remote runner offered folders from this computer")
 	}
 	for _, opts := range []options{nas, desktop} {
 		if len(opts.sandboxes) != 2 {

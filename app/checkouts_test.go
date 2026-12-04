@@ -98,6 +98,29 @@ func writeCheckoutFile(t *testing.T, dir, name, body string) {
 	}
 }
 
+func TestLookingAtRepositoryPathsDoesNotPrepareTheCheckout(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	f := setup(t)
+	const url = "https://github.com/owner/project"
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", "", "project", url))
+	place := must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID))
+	env := must[account.Environment](t)(f.a.environment(f.ctx, "u", place.Environment))
+	if _, err := os.Stat(f.a.envs.Root("u", env)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("resolving a path created the environment directory: %v", err)
+	}
+	box := must[sandbox.Box](t)(f.a.envs.In(f.ctx, "u", place.Environment))
+	want := filepath.Join(box.Roots()[0], "repositories", "owner", "project")
+	if place.Root != want {
+		t.Fatalf("located %q, want %q", place.Root, want)
+	}
+	if kind := must[FileKind](t)(f.a.StatFile(f.ctx, "u", w.ID, "README.md")); kind != "" {
+		t.Errorf("file in an absent checkout: %q", kind)
+	}
+	if _, err := os.Stat(filepath.Join(box.Roots()[0], "repositories")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("lookup touched the checkout directory: %v", err)
+	}
+}
+
 func TestPrepareWorkspaceMigratesImportedCheckoutBeforeExecuting(t *testing.T) {
 	f := setup(t)
 	source := t.TempDir()
@@ -116,6 +139,12 @@ func TestPrepareWorkspaceMigratesImportedCheckoutBeforeExecuting(t *testing.T) {
 	head := checkoutGit(t, source, "rev-parse", "HEAD")
 
 	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", source, "project", url))
+	// Reading metadata and explicitly inspecting an existing file both leave
+	// the import in place until an operation needs a prepared checkout.
+	located := must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID))
+	if located.Root != w.Root || must[FileKind](t)(f.a.StatFile(f.ctx, "u", w.ID, "tracked.txt")) != FileKindFile {
+		t.Fatalf("failed to locate the original import at %q", w.Root)
+	}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
 	box := must[sandbox.Box](t)(f.a.envs.In(f.ctx, "u", th.Environment))
 	want := filepath.Join(box.Roots()[0], "repositories", "owner", "project")

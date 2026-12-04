@@ -273,6 +273,113 @@ func TestEnvironmentProviderMetadata(t *testing.T) {
 	}
 }
 
+type desktopRunner struct{ harnessbox.Provider }
+
+func (desktopRunner) LocalFolders() bool { return true }
+
+func TestLocalFolderWorkspaceStaysInThisComputer(t *testing.T) {
+	_, dial, _ := serveWelcomingWithSandbox(t, "mac", desktopRunner{harnessbox.Provider{Dir: t.TempDir()}})
+	c := dial("secret")
+	var envs EnvironmentListResult
+	c.call("environment/list", Empty{}, &envs)
+	here := envs.Data[0].ID
+	if !envs.Providers[0].LocalFolders {
+		t.Fatal("local runner missing from environment list")
+	}
+	// Provider and name alone cannot identify this computer.
+	var other EnvironmentResult
+	c.call("environment/add", EnvironmentAddParams{Name: "This Computer", Provider: "mac"}, &other)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "existing.txt"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var added WorkspaceResult
+	c.call("workspace/add", WorkspaceAddParams{EnvironmentID: here, Path: dir}, &added)
+	w := added.Workspace
+	if w.EnvironmentID != here || w.GitHubURL != "" || w.Kind != account.ProjectWorkspace || w.ID == "" {
+		t.Fatalf("local folder: %+v", w)
+	}
+	var again WorkspaceResult
+	c.call("workspace/add", WorkspaceAddParams{Path: dir}, &again)
+	if again.Workspace.ID != w.ID {
+		t.Fatal("duplicate local workspace")
+	}
+	var th ThreadResult
+	c.call("thread/start", ThreadStartParams{WorkspaceID: w.ID}, &th)
+	if th.Thread.EnvironmentID != here {
+		t.Fatal("thread started in the wrong environment")
+	}
+	var place WorkspaceResult
+	c.call("workspace/resolve", WorkspaceIDParams{WorkspaceID: w.ID}, &place)
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil || place.Workspace.RootPath != root {
+		t.Fatalf("local root: %q, want %q", place.Workspace.RootPath, root)
+	}
+	for _, test := range []struct {
+		method string
+		params any
+	}{
+		{"workspace/add", WorkspaceAddParams{EnvironmentID: other.Environment.ID, Path: dir}},
+		{"workspace/add", WorkspaceAddParams{}},
+		{"workspace/add", WorkspaceAddParams{Path: "relative"}},
+		{"thread/start", ThreadStartParams{WorkspaceID: w.ID, EnvironmentID: other.Environment.ID}},
+		{"workspace/resolve", WorkspaceIDParams{WorkspaceID: w.ID, EnvironmentID: other.Environment.ID}},
+	} {
+		reply := c.reply(test.method, test.params)
+		if reply.Error == nil || reply.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("%s accepted invalid environment or folder: %+v", test.method, reply)
+		}
+	}
+}
+
+func TestReadHistoryAndResolveWithoutContactingSandbox(t *testing.T) {
+	offline := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("viewing history contacted sandbox: %s", r.URL.Path)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer offline.Close()
+	cloud, err := cloudflare.New(cloudflare.Config{BaseURL: offline.URL, APIKey: "fixture", Root: "/workspace/custom"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac, err := macrunner.NewWorkspace(offline.URL, strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name             string
+		provider         sandbox.Provider
+		project, scratch string
+	}{
+		{"cloud", cloud, "/workspace/custom/repositories/owner/project", "/workspace/custom"},
+		{"independent-mac", mac, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, dial, _ := serveWelcomingWithSandbox(t, tc.name, tc.provider)
+			c := dial("secret")
+			var project WorkspaceResult
+			c.call("workspace/add", WorkspaceAddParams{GitHubURL: "https://github.com/Owner/Project"}, &project)
+			for _, test := range []struct{ workspace, want string }{{project.Workspace.ID, tc.project}, {"", tc.scratch}} {
+				var th ThreadResult
+				c.call("thread/start", ThreadStartParams{WorkspaceID: test.workspace}, &th)
+				var turn TurnResult
+				const msg = "Look at src/main.go"
+				c.call("turn/start", TurnStartParams{ThreadID: th.Thread.ID, Input: []UserInput{{Type: "text", Text: msg}}}, &turn)
+				var page ThreadPageResult
+				c.call("thread/resume", ThreadPageParams{ThreadID: th.Thread.ID}, &page)
+				if len(page.Items) != 1 || page.Items[0].Text != msg {
+					t.Fatalf("missing history: %+v", page.Items)
+				}
+				var result WorkspaceResult
+				c.call("workspace/resolve", WorkspaceIDParams{WorkspaceID: th.Thread.WorkspaceID, EnvironmentID: th.Thread.EnvironmentID}, &result)
+				if result.Workspace.RootPath != test.want || result.Workspace.EnvironmentID != th.Thread.EnvironmentID {
+					t.Fatalf("resolve = %+v, want %q in %s", result.Workspace, test.want, th.Thread.EnvironmentID)
+				}
+			}
+		})
+	}
+}
+
 func TestWorkspaceGitHubRepository(t *testing.T) {
 	token := strings.Repeat("a", 64)
 	runner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

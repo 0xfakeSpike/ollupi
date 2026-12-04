@@ -35,6 +35,8 @@ type Provider struct {
 	Endpoint string
 	// RootPath is the configured sandbox base directory, when known.
 	RootPath string
+	// LocalFolders identifies the runner launched for this computer.
+	LocalFolders bool
 }
 
 // Boxes are the boxes of users' environments.
@@ -89,7 +91,7 @@ func (b *Boxes) Providers() []Provider {
 	})
 	out := make([]Provider, len(ids))
 	for i, id := range ids {
-		out[i] = Provider{ID: id, Name: b.providers[id].Name()}
+		out[i] = Provider{ID: id, Name: b.providers[id].Name(), LocalFolders: b.LocalFolders(id)}
 		if described, ok := b.providers[id].(interface{ Endpoint() string }); ok {
 			out[i].Endpoint = described.Endpoint()
 		}
@@ -98,6 +100,22 @@ func (b *Boxes) Providers() []Provider {
 		}
 	}
 	return out
+}
+
+// LocalFolders reports whether the provider serves folders picked on this computer.
+func (b *Boxes) LocalFolders(id string) bool {
+	local, ok := b.providers[id].(interface{ LocalFolders() bool })
+	return ok && local.LocalFolders()
+}
+
+// Root returns the environment's display path if its provider knows it from
+// configuration or saved state. Describing a root must never open its box.
+func (b *Boxes) Root(user string, env account.Environment) string {
+	p, ok := b.providers[env.Provider].(interface{ EnvironmentRoot(sandbox.Env) string })
+	if !ok {
+		return ""
+	}
+	return p.EnvironmentRoot(sandbox.Env{User: user, ID: env.ID, Config: env.Config, State: env.State})
 }
 
 // First is the environment a new user is made with.

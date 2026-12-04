@@ -71,7 +71,7 @@ func TestAWorkspacesFilesAreReadInsideItsRootOnly(t *testing.T) {
 		}
 		return err
 	})
-	p := must[place](t)(f.a.place(f.ctx, "u", scratch.ID))
+	p := must[place](t)(f.a.place(f.ctx, "u", scratch.ID, prepareCheckout))
 	os.WriteFile(filepath.Join(p.root, "note.md"), []byte("scratch"), 0o600)
 	if got := must[Preview](t)(f.a.PreviewFile(f.ctx, "u", scratch.ID, "note.md")); got.Text != "scratch" {
 		t.Errorf("the scratch workspace's file %+v", got)
@@ -97,8 +97,8 @@ func TestAPersonCommitsAWorkspacesChanges(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "outside.txt"), []byte("changed\n"), 0o600)
 
 	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", project, "project", url))
-	project = must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID)).Root
 	c := must[Changes](t)(f.a.Changes(f.ctx, "u", w.ID))
+	project = must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID)).Root
 	if !c.Repo || c.Head.Branch != "main" || len(c.Files) != 2 {
 		t.Fatalf("the changes %+v", c)
 	}

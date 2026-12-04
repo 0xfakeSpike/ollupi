@@ -179,7 +179,7 @@ func (c *conn) environmentList(ctx context.Context, _ Empty) (EnvironmentListRes
 	envs, seq, err := c.s.app.Environments(ctx, c.user)
 	providers := []SandboxProviderRow{}
 	for _, p := range c.s.app.Providers() {
-		row := SandboxProviderRow{ID: p.ID, Name: p.Name}
+		row := SandboxProviderRow{ID: p.ID, Name: p.Name, LocalFolders: p.LocalFolders}
 		if c.operator {
 			row.Endpoint, row.TokenConfigured, row.RootPath = p.Endpoint, p.Endpoint != "", p.RootPath
 		}

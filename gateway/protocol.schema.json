@@ -3319,6 +3319,9 @@
     "SandboxProviderRow": {
       "type": "object",
       "properties": {
+        "localFolders": {
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
         },
@@ -5199,9 +5202,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "githubUrl"
-      ],
       "additionalProperties": false
     },
     "WorkspaceArchiveParams": {

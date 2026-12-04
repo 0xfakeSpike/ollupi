@@ -158,6 +158,22 @@ func kinds(v conversation.View) string {
 	return strings.Join(out, ",")
 }
 
+func TestAnAnsweredTurnFinishesWithoutAModelOrTools(t *testing.T) {
+	f := setup(t, nil)
+	f.ask("th", "hi")
+	f.update(func(tx store.Tx) error {
+		_, err := tx.Append("th",
+			conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "r"}},
+			conversation.Entry{Turn: "t1", Item: "answer", Body: conversation.AgentMessage{Response: "r", Text: "hello"}})
+		return err
+	})
+	f.r.models, f.r.tools = nil, nil
+	f.run("th")
+	if v := f.view("th"); v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
+		t.Fatalf("answered turn was not completed: %+v", v.Turns[0])
+	}
+}
+
 func TestATurnReadsAFileAndAnswers(t *testing.T) {
 	f := setup(t, func(c tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"hello"`)} })
 	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
@@ -258,6 +274,11 @@ func TestACommandWaitsForApprovalAndRunsOnceAccepted(t *testing.T) {
 	if v.Status() != conversation.ThreadWaitingOnApproval || ran != 0 {
 		t.Fatalf("status %s, ran %d", v.Status(), ran)
 	}
+	// A wake while the approval is still pending needs neither a model nor tools.
+	models, tools := f.r.models, f.r.tools
+	f.r.models, f.r.tools = nil, nil
+	f.run("th")
+	f.r.models, f.r.tools = models, tools
 	call := v.Items[1]
 	if call.Approval == nil || call.Approval.Content != "rm -rf build" {
 		t.Fatalf("the approval %+v", call.Approval)

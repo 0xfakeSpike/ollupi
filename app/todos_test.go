@@ -2,12 +2,8 @@ package app
 
 import (
 	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -117,91 +113,14 @@ func TestATodoGoesThroughItsStatuses(t *testing.T) {
 	}
 }
 
-func TestTheOldTodosAreImportedOnce(t *testing.T) {
+func TestListingHubTodosOnlyNeedsTheStore(t *testing.T) {
 	f := setup(t)
-	hub := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u"))
-	root := hub.Root
-	write := func(name, text string) {
-		t.Helper()
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("TODO.md", strings.Join([]string{
-		"| 编号 | 事情 | 项目 | 对话 | 状态 | 备忘 |",
-		"| --- | --- | --- | --- | --- | --- |",
-		"| T1 | fix the build | docs | — | 未开始 | waiting on CI |",
-		"| T2 | ship it | — | — | 已派 | — |",
-		"",
-		"- [ ] old line · ollupi · waiting",
-	}, "\n"))
-	write("done/2026-01.md", "- [x] T0 earlier · result: landed\n- [x] ~~T9 dropped~~ · 原因：not needed\n")
+	must[account.Workspace](t)(f.a.StartHub(f.ctx, "u"))
+	added := must[account.Todo](t)(f.a.AddTodo(f.ctx, "u", "ship", "", 0))
+	reader := App{st: f.st}
 
-	todos, _, _, err := f.a.Todos(f.ctx, "u", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(todos) != 5 {
-		t.Fatalf("imported %+v", todos)
-	}
-	find := func(title string) account.Todo {
-		t.Helper()
-		for _, td := range todos {
-			if strings.HasPrefix(td.Title, title) {
-				return td
-			}
-		}
-		t.Fatalf("no todo %q in %+v", title, todos)
-		return account.Todo{}
-	}
-	if td := find("T1"); td.Status != account.TodoOpen || !strings.Contains(td.Notes, "waiting on CI") || !strings.Contains(td.Notes, "项目：docs") {
-		t.Errorf("a table row %+v", td)
-	}
-	if td := find("T2"); td.Status != account.TodoOpen {
-		t.Errorf("a handed todo with no conversation stays open: %+v", td)
-	}
-	if td := find("old line"); !strings.Contains(td.Notes, "项目：ollupi") {
-		t.Errorf("a checklist line %+v", td)
-	}
-	if td := find("T0 earlier"); td.Status != account.TodoDone || td.Result != "landed" || td.Ended == nil || td.Ended.Month() != time.January {
-		t.Errorf("a done todo %+v", td)
-	}
-	if td := find("T9 dropped"); td.Status != account.TodoDropped || !strings.Contains(td.Notes, "not needed") {
-		t.Errorf("a dropped todo %+v", td)
-	}
-	if _, err := os.Stat(filepath.Join(root, "TODO.md")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("TODO.md is still there: %v", err)
-	}
-	if archived, _ := filepath.Glob(filepath.Join(root, "TODO.md.imported-*")); len(archived) != 1 {
-		t.Errorf("the archived file %v", archived)
-	}
-	again, _, _, err := f.a.Todos(f.ctx, "u", nil, 0)
-	if err != nil || len(again) != 5 {
-		t.Errorf("read again: %d, %v", len(again), err)
-	}
-}
-
-func TestAnOldFileDoesNotOverwriteTodaysTodos(t *testing.T) {
-	f := setup(t)
-	if err := f.a.EnsureUser(f.ctx, "v"); err != nil {
-		t.Fatal(err)
-	}
-	importedTodos.Delete("v")
-	hub := must[account.Workspace](t)(f.a.StartHub(f.ctx, "v"))
-	root := hub.Root
-	if err := os.WriteFile(filepath.Join(root, "TODO.md"), []byte("- [ ] old line\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	must[account.Todo](t)(f.a.AddTodo(f.ctx, "v", "a todo of today", "", 0))
-	todos, _, _, err := f.a.Todos(f.ctx, "v", nil, 0)
-	if err != nil || len(todos) != 1 || todos[0].Title != "a todo of today" {
-		t.Fatalf("read %+v, %v", todos, err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "TODO.md")); err != nil {
-		t.Errorf("the old file of a user with todos of their own: %v", err)
+	list, more, _, err := reader.Todos(f.ctx, "u", nil, 0)
+	if err != nil || more || len(list) != 1 || list[0].ID != added.ID {
+		t.Fatalf("stored todos = %+v, more = %t, error = %v", list, more, err)
 	}
 }

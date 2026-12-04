@@ -3,10 +3,14 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
@@ -76,6 +80,42 @@ func TestABuildWithAProfileLeavesIt(t *testing.T) {
 	defer h.Close()
 	if got := h.Profiles(ctx); len(got) != 2 {
 		t.Fatalf("the store holds %v", got)
+	}
+}
+
+func TestServingAnIdleProfileWithMCPLeavesItsSandboxClosed(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	s, err := New(ctx, Config{Home: t.TempDir(), Token: "secret", OperatorToken: "boss", First: Profile{ID: "u"},
+		Sandboxes: map[string]sandbox.Provider{"fixture": harnessbox.Provider{Dir: dir}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.App.SetMCPServer(ctx, "u", account.MCPServer{Name: "idle", Command: "unused-mcp-fixture"}); err != nil {
+		s.Close()
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		s.Close()
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- s.Serve(ctx, ln) }()
+	res, err := (&http.Client{Timeout: 5 * time.Second}).Get("http://" + ln.Addr().String() + auth.HealthPath)
+	if err == nil {
+		res.Body.Close()
+	}
+	cancel()
+	if serveErr := <-stopped; serveErr != nil {
+		t.Fatal(serveErr)
+	}
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("gateway unavailable: %v, %v", res, err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("idle startup opened a sandbox: %v, %v", files, err)
 	}
 }
 
