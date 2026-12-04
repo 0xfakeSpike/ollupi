@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 	// The association table can be populated while the installed server is
 	// still on v29. Migration 30 must keep those associations on first open.
 	for _, sql := range []string{
+		"ALTER TABLE workspaces ADD COLUMN moving_to TEXT NOT NULL DEFAULT ''",
 		"DROP INDEX threads_environment",
 		"ALTER TABLE threads DROP COLUMN environment_id",
 		"PRAGMA user_version = 29",
@@ -85,6 +87,47 @@ func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 
 // A store written before roots were kept relative carries over too: opening
 // it here rewrites each row once.
+// On an interrupted rename only the original sandbox can locate the files.
+// A failed upgrade must leave the complete v32 record available for recovery.
+func TestInterruptedWorkspaceMoveSurvivesUpgradeAttempt(t *testing.T) {
+	home := t.TempDir()
+	s := open(t, home)
+	putRoot(t, s, "w1", "/srv/original")
+	if err := s.g.Exec(`
+ ALTER TABLE workspaces ADD COLUMN moving_to TEXT NOT NULL DEFAULT '';
+ CREATE INDEX workspaces_moving ON workspaces(id) WHERE moving_to <> '';
+ UPDATE workspaces SET moving_to = '/srv/destination' WHERE id = 'w1';
+ PRAGMA user_version = 32;`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateStore(s.g); err == nil || !strings.Contains(err.Error(), "restart the previous Ollupi engine") {
+		t.Fatalf("upgrade with unfinished move: %v", err)
+	}
+	var row struct{ Root, MovingTo string }
+	if err := s.g.Raw("SELECT root, moving_to FROM workspaces WHERE id = 'w1'").Scan(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Root != "/srv/original" || row.MovingTo != "/srv/destination" {
+		t.Fatalf("lost pending paths: %+v", row)
+	}
+	var version int
+	if err := s.g.Raw("PRAGMA user_version").Scan(&version).Error; err != nil || version != 32 {
+		t.Fatalf("schema version %d: %v", version, err)
+	}
+	// Simulate the old engine recording the path where it found the workspace.
+	if err := s.g.Exec("UPDATE workspaces SET root = moving_to, moving_to = '' WHERE id = 'w1'").Error; err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	upgraded := open(t, home)
+	if got := rootOf(t, upgraded, "w1"); got != "/srv/destination" {
+		t.Fatalf("root after upgrade: %q", got)
+	}
+	if upgraded.g.Migrator().HasColumn("workspaces", "moving_to") {
+		t.Fatal("obsolete move column still exists")
+	}
+}
+
 func TestAbsoluteRootsBecomeRelative(t *testing.T) {
 	home := t.TempDir()
 	legacy := openFor(t, home, "")

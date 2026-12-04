@@ -145,11 +145,6 @@ func (c *conn) workspaceRename(ctx context.Context, p WorkspaceRenameParams) (Wo
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
-func (c *conn) workspaceMove(ctx context.Context, p WorkspaceMoveParams) (WorkspaceResult, error) {
-	w, err := c.s.app.MoveWorkspace(ctx, c.user, p.WorkspaceID, p.Path)
-	return WorkspaceResult{Workspace: workspaceRow(w)}, err
-}
-
 func (c *conn) workspaceArchive(ctx context.Context, p WorkspaceArchiveParams) (WorkspaceResult, error) {
 	if p.Archived == nil {
 		return WorkspaceResult{}, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "archived is required")

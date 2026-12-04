@@ -5392,22 +5392,6 @@
       ],
       "additionalProperties": false
     },
-    "WorkspaceMoveParams": {
-      "type": "object",
-      "properties": {
-        "workspaceId": {
-          "type": "string"
-        },
-        "path": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "workspaceId",
-        "path"
-      ],
-      "additionalProperties": false
-    },
     "WorkspacePathParams": {
       "type": "object",
       "properties": {
@@ -5565,9 +5549,6 @@
           "type": "string"
         },
         "githubUrl": {
-          "type": "string"
-        },
-        "movingTo": {
           "type": "string"
         },
         "kind": {
@@ -6188,14 +6169,6 @@
       },
       "result": {
         "$ref": "#/$defs/WorkspaceFilesResult"
-      }
-    },
-    "workspace/move": {
-      "params": {
-        "$ref": "#/$defs/WorkspaceMoveParams"
-      },
-      "result": {
-        "$ref": "#/$defs/WorkspaceResult"
       }
     },
     "workspace/readFile": {

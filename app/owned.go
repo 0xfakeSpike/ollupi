@@ -3,9 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,7 +12,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/environment"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
@@ -323,132 +320,6 @@ func (a *App) changeWorkspace(ctx context.Context, user, id string, change func(
 			return change(tx, w)
 		},
 		func(tx store.Tx, w account.Workspace) error { return tx.PutWorkspace(user, w) })
-}
-
-func (a *App) MoveWorkspace(ctx context.Context, user, id, path string) (account.Workspace, error) {
-	move := context.WithoutCancel(ctx)
-	ctx, cancel := context.WithTimeout(ctx, workspaceTimeout)
-	defer cancel()
-	var at account.Workspace
-	if err := a.st.Read(ctx, func(r store.Reader) (err error) { at, err = r.Workspace(user, id); return err }); err != nil {
-		return account.Workspace{}, err
-	}
-	if at.Kept() || at.Root == "" {
-		return account.Workspace{}, fmt.Errorf("workspace %s: %w", at.Name, ErrKeptFolder)
-	}
-	box, err := a.envs.In(ctx, user, at.Environment)
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	target, err := box.Directory(ctx, path)
-	if err != nil {
-		return account.Workspace{}, fmt.Errorf("%w: %v", ErrInvalidPath, err)
-	}
-	w, all, err := a.claimMove(ctx, user, id, target)
-	if err != nil {
-		return account.Workspace{}, err
-	}
-	from := w.Root
-	stay := func(err error) (account.Workspace, error) {
-		w, settled := a.settleMove(move, user, id, from)
-		return w, errors.Join(err, settled)
-	}
-	if box.Same(ctx, from, target) {
-		return stay(nil)
-	}
-	if err := checkTarget(ctx, box, w, all, target); err != nil {
-		return stay(err)
-	}
-	if err := box.Move(move, from, target); err != nil {
-		return stay(err)
-	}
-	moved, err := a.settleMove(move, user, id, target)
-	if err == nil {
-		return moved, nil
-	}
-	if back := box.Move(move, target, from); back != nil {
-		return account.Workspace{}, fmt.Errorf("the folder is now at %s but the workspace still names %s: %w; moving it back failed too: %v", target, from, err, back)
-	}
-	return stay(err)
-}
-
-func (a *App) claimMove(ctx context.Context, user, id, target string) (w account.Workspace, all []account.Workspace, err error) {
-	err = a.st.Update(ctx, func(tx store.Tx) error {
-		if w, err = tx.Workspace(user, id); err != nil {
-			return err
-		}
-		if all, err = tx.Workspaces(user); err != nil {
-			return err
-		}
-		busy, err := tx.WorkspaceBusy(user, id)
-		if err != nil {
-			return err
-		}
-		if busy || w.MovingTo != "" {
-			return fmt.Errorf("workspace %s: %w", w.Name, ErrWorkspaceBusy)
-		}
-		w.MovingTo, w.Updated = target, time.Now().UTC()
-		return tx.PutWorkspace(user, w)
-	})
-	return w, all, err
-}
-
-func (a *App) settleMove(ctx context.Context, user, id, root string) (account.Workspace, error) {
-	return a.changeWorkspace(ctx, user, id, func(_ store.Tx, w *account.Workspace) error {
-		w.Root, w.MovingTo = root, ""
-		return nil
-	})
-}
-
-func (a *App) SettleMoves(ctx context.Context) error {
-	var moves []store.Move
-	if err := a.st.Read(ctx, func(r store.Reader) (err error) { moves, err = r.Moves(); return err }); err != nil {
-		return fmt.Errorf("the workspaces left moving: %w", err)
-	}
-	for _, m := range moves {
-		w := m.Workspace
-		root, err := a.landed(ctx, m.User, w)
-		if err == nil {
-			_, err = a.settleMove(ctx, m.User, w.ID, root)
-		}
-		if err != nil {
-			slog.Warn("app: a workspace left moving is not settled; it stays busy", "user", m.User, "workspace", w.ID, "error", err)
-		}
-	}
-	return nil
-}
-
-func (a *App) landed(ctx context.Context, user string, w account.Workspace) (string, error) {
-	box, err := a.envs.In(ctx, user, w.Environment)
-	if err != nil {
-		return "", err
-	}
-	if _, err := box.Stat(ctx, w.Root); err == nil {
-		return w.Root, nil
-	}
-	if _, err := box.Stat(ctx, w.MovingTo); err == nil {
-		return w.MovingTo, nil
-	}
-	return w.Root, nil
-}
-
-func checkTarget(ctx context.Context, box sandbox.Box, w account.Workspace, all []account.Workspace, target string) error {
-	if sandbox.Within(w.Root, target) {
-		return fmt.Errorf("%w: %q is inside the workspace", ErrInvalidPath, target)
-	}
-	entries, err := box.ReadDir(ctx, target)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidPath, err)
-	}
-	if len(entries) > 0 {
-		return fmt.Errorf("%w: %q is not empty", ErrInvalidPath, target)
-	}
-	for _, other := range all {
-		if other.ID != w.ID && other.Environment == w.Environment && box.Same(ctx, other.Root, target) {
-			return fmt.Errorf("%w: %q is the folder of the workspace %s", ErrInvalidPath, target, other.Name)
-		}
-	}
-	return nil
 }
 
 func (a *App) Environments(ctx context.Context, user string) (envs []account.Environment, seq int64, err error) {

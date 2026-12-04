@@ -124,7 +124,6 @@ var protocol = struct {
 		"workspace/add":                handle((*conn).workspaceAdd),
 		"workspace/linkRepository":     handle((*conn).workspaceLinkRepository),
 		"workspace/rename":             handle((*conn).workspaceRename),
-		"workspace/move":               handle((*conn).workspaceMove),
 		"workspace/archive":            handle((*conn).workspaceArchive),
 		"workspace/startHub":           handle((*conn).workspaceStartHub),
 		"workspace/updatePermissions":  handle((*conn).workspacePermissions),
@@ -711,11 +710,6 @@ type WorkspaceRenameParams struct {
 	Name        string `json:"name"`
 }
 
-type WorkspaceMoveParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Path        string `json:"path"`
-}
-
 type WorkspaceArchiveParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	Archived    *bool  `json:"archived"`
@@ -1033,15 +1027,14 @@ var errorCodes = []struct {
 	{app.ErrNoSuchRequest, errNoSuchRequest},
 	{account.ErrWorkspaceArchived, errWorkspaceArchived},
 	{app.ErrThreadBusy, errThreadBusy},
+	{app.ErrCheckoutChanged, errThreadBusy},
 	{app.ErrNoHub, errNoHub},
 	{app.ErrThreadArchived, errThreadArchived},
-	{app.ErrWorkspaceBusy, errThreadBusy},
 	{app.ErrQueueFull, errThreadBusy},
 	{conversation.ErrRefused, errRefused},
 	{app.ErrEnvironmentInUse, jsonrpc.CodeInvalidParams},
 	{app.ErrFirstEnvironment, jsonrpc.CodeInvalidParams},
 	{app.ErrScratchWorkspace, jsonrpc.CodeInvalidParams},
-	{app.ErrKeptFolder, jsonrpc.CodeInvalidParams},
 	{app.ErrNotARepository, jsonrpc.CodeInvalidParams},
 	{app.ErrNoTerminal, errNotFound},
 	{app.ErrInvalidEnvironment, jsonrpc.CodeInvalidParams},
