@@ -19,7 +19,6 @@ import (
 
 var (
 	ErrNoHub              = errors.New("this deployment offers no hub")
-	ErrWorkspaceBusy      = errors.New("a conversation in the workspace has a turn in progress or queued; interrupt it first")
 	ErrThreadBusy         = errors.New("the conversation has a turn in progress or queued; interrupt it first")
 	ErrThreadArchived     = errors.New("the conversation is archived; restore it before sending to it")
 	ErrQueueFull          = fmt.Errorf("the conversation has %d messages waiting already; send this one once they start", maxQueued)
@@ -30,10 +29,10 @@ var (
 	ErrInvalidAnswer      = errors.New("invalid answer")
 	ErrInvalidDecision    = errors.New("invalid decision")
 	ErrInvalidPath        = errors.New("invalid path")
+	ErrCheckoutChanged    = errors.New("workspace checkout changed during preparation")
 	ErrEnvironmentInUse   = errors.New("a conversation or a workspace is in the environment")
 	ErrFirstEnvironment   = errors.New("it is the first environment of the user, made with them, and stays")
 	ErrScratchWorkspace   = errors.New("it is the scratch workspace of its environment, its own folder, which stays with it")
-	ErrKeptFolder         = errors.New("its folder is one its environment keeps, and does not move")
 	ErrInvalidEnvironment = errors.New("invalid environment")
 	ErrInvalidQuery       = errors.New("invalid query")
 	ErrInvalidTodo        = errors.New("invalid todo")

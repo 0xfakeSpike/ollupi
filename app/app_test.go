@@ -408,26 +408,17 @@ func TestAttachmentsAreCopiedAndGoWithTheirConversation(t *testing.T) {
 	}
 }
 
-func TestAWorkspaceMovesOnlyWhenItsConversationsAreIdle(t *testing.T) {
+func TestImportingTheSameWorkspaceAndArchivingIt(t *testing.T) {
 	f := setup(t)
-	dir := t.TempDir()
-	root, to := filepath.Join(dir, "project"), filepath.Join(dir, "moved")
-	os.Mkdir(root, 0o755)
-	os.Mkdir(to, 0o755)
+	root := filepath.Join(t.TempDir(), "project")
+	if err := os.Mkdir(root, 0755); err != nil {
+		t.Fatal(err)
+	}
 	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, "", "https://github.com/example/project"))
 	if again := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root+"/", "other", "https://github.com/example/project")); again.ID != w.ID || w.Name != "project" {
 		t.Errorf("the same folder twice: %+v %+v", w, again)
 	}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
-	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "work"}))
-	if _, err := f.a.MoveWorkspace(f.ctx, "u", w.ID, to); !errors.Is(err, ErrWorkspaceBusy) {
-		t.Errorf("moving a busy workspace: %v", err)
-	}
-	f.a.Interrupt(f.ctx, "u", th.ID, turn.ID)
-	moved := must[account.Workspace](t)(f.a.MoveWorkspace(f.ctx, "u", w.ID, to))
-	if _, err := os.Stat(root); !os.IsNotExist(err) || !strings.HasSuffix(moved.Root, "moved") {
-		t.Errorf("after the move: %+v, %v", moved, err)
-	}
 	must[account.Workspace](t)(f.a.ArchiveWorkspace(f.ctx, "u", w.ID, true))
 	if _, _, err := f.a.Send(f.ctx, "u", th.ID, Input{Text: "more"}); !errors.Is(err, account.ErrWorkspaceArchived) {
 		t.Errorf("a message in an archived workspace: %v", err)
@@ -476,9 +467,6 @@ func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 	}
 	if again := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u")); again.ID != hub.ID {
 		t.Errorf("a second start made another hub: %s, %s", hub.ID, again.ID)
-	}
-	if _, err := f.a.MoveWorkspace(f.ctx, "u", hub.ID, t.TempDir()); !errors.Is(err, ErrKeptFolder) {
-		t.Errorf("moving the hub: %v", err)
 	}
 	must[account.Workspace](t)(f.a.ArchiveWorkspace(f.ctx, "u", hub.ID, true))
 	if back := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u")); back.ID != hub.ID || back.Archived != nil {
@@ -579,76 +567,6 @@ func TestAMessageKeepsTheHubConversationThatSentIt(t *testing.T) {
 	}
 }
 
-func TestAMoveWaitsForATurnBeingQueued(t *testing.T) {
-	f := setup(t)
-	dir := t.TempDir()
-	root, to := filepath.Join(dir, "project"), filepath.Join(dir, "moved")
-	os.Mkdir(root, 0o755)
-	os.Mkdir(to, 0o755)
-	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", root, "", "https://github.com/example/project"))
-	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
-	checked, release := make(chan struct{}), make(chan struct{})
-	queued := make(chan error, 1)
-	go func() {
-		queued <- f.st.Update(f.ctx, func(tx store.Tx) error {
-			if _, _, err := f.a.queue(tx, th, conversation.UserMessage{Text: "work"}, "", "", ""); err != nil {
-				return err
-			}
-			close(checked)
-			<-release
-			return nil
-		})
-	}()
-	<-checked
-	moved := make(chan error, 1)
-	go func() {
-		_, err := f.a.MoveWorkspace(f.ctx, "u", w.ID, to)
-		moved <- err
-	}()
-	time.Sleep(100 * time.Millisecond)
-	close(release)
-	if err := <-queued; err != nil {
-		t.Fatal(err)
-	}
-	if err := <-moved; !errors.Is(err, ErrWorkspaceBusy) {
-		t.Errorf("a move while a turn was being queued: %v", err)
-	}
-	if _, err := os.Stat(root); err != nil {
-		t.Errorf("the folder moved from under a queued turn: %v", err)
-	}
-}
-
-func TestAMoveLeftByACrashIsSettledOnStart(t *testing.T) {
-	f := setup(t)
-	dir := t.TempDir()
-	os.Mkdir(filepath.Join(dir, "stayed"), 0o755)
-	os.Mkdir(filepath.Join(dir, "went"), 0o755)
-	stayed := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "stayed"), "", "https://github.com/example/project"))
-	went := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", filepath.Join(dir, "went"), "", "https://github.com/example/project"))
-	landed := filepath.Join(filepath.Dir(went.Root), "landed")
-	if err := os.Rename(went.Root, landed); err != nil {
-		t.Fatal(err)
-	}
-	stayed.MovingTo, went.MovingTo = filepath.Join(filepath.Dir(stayed.Root), "nowhere"), landed
-	if err := f.st.Update(f.ctx, func(tx store.Tx) error {
-		return errors.Join(tx.PutWorkspace("u", stayed), tx.PutWorkspace("u", went))
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := f.a.Send(f.ctx, "u", must[store.Thread](t)(f.a.StartThread(f.ctx, "u", stayed.ID, "", "")).ID, Input{Text: "x"}); !errors.Is(err, ErrWorkspaceBusy) {
-		t.Errorf("a message to a workspace left moving: %v", err)
-	}
-	if err := f.a.SettleMoves(f.ctx); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{stayed.ID: stayed.Root, went.ID: landed}
-	for _, got := range read[[]account.Workspace](t)(f.a.Workspaces(f.ctx, "u")) {
-		if got.Root != want[got.ID] || got.MovingTo != "" {
-			t.Errorf("settled %s at %q moving to %q, want %q", got.Name, got.Root, got.MovingTo, want[got.ID])
-		}
-	}
-}
-
 func TestRepositoryWorkspaceRunsConversationsInDifferentEnvironments(t *testing.T) {
 	f := setup(t)
 	envs, _, err := f.a.Environments(f.ctx, "u")
@@ -693,9 +611,6 @@ func TestRepositoryWorkspaceRunsConversationsInDifferentEnvironments(t *testing.
 	}
 	if _, err := f.a.ArchiveWorkspace(f.ctx, "u", firstScratch.ID, true); !errors.Is(err, ErrScratchWorkspace) {
 		t.Errorf("archiving a scratch workspace: %v", err)
-	}
-	if _, err := f.a.MoveWorkspace(f.ctx, "u", firstScratch.ID, t.TempDir()); !errors.Is(err, ErrKeptFolder) {
-		t.Errorf("moving a scratch workspace: %v", err)
 	}
 
 	if err := f.a.DeleteEnvironment(f.ctx, "u", first.ID); !errors.Is(err, ErrFirstEnvironment) {

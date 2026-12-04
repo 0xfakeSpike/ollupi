@@ -41,8 +41,8 @@ func (a *App) checkout(ctx context.Context, box sandbox.Box, w account.Workspace
 					return "", err
 				}
 				_, err = a.changeWorkspace(ctx, user, current.ID, func(_ store.Tx, latest *account.Workspace) error {
-					if latest.Root != current.Root || latest.Environment != environment || latest.MovingTo != "" {
-						return fmt.Errorf("workspace %s: %w", latest.Name, ErrWorkspaceBusy)
+					if latest.Root != current.Root || latest.Environment != environment {
+						return fmt.Errorf("workspace %s: %w", latest.Name, ErrCheckoutChanged)
 					}
 					latest.Root = ""
 					return nil
@@ -132,9 +132,6 @@ func migrateRepository(ctx context.Context, box sandbox.Box, w account.Workspace
 	base, dir, err := repositoryDestination(ctx, box, root, slug)
 	if err != nil {
 		return "", err
-	}
-	if w.MovingTo != "" {
-		return "", fmt.Errorf("workspace %s: %w", w.Name, ErrWorkspaceBusy)
 	}
 	const marker = "ollupi-imported-workspace"
 	source, sourceErr := box.Directory(ctx, w.Root)

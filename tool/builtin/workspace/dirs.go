@@ -14,7 +14,7 @@ type dirs struct {
 	roots []string
 	// inWorkspace is whether roots is the conversation's workspace. A path
 	// in it is shown relative to it, so a client finds the file under the
-	// workspace's root as it is now, after a move too. Without a workspace
+	// current checkout. Without a workspace
 	// a path is shown whole: the client has no root to join it to.
 	inWorkspace bool
 }

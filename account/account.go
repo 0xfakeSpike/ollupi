@@ -73,7 +73,6 @@ type Workspace struct {
 	// environment's own, as its sandbox names it.
 	Root         string
 	GitHubURL    string
-	MovingTo     string
 	Kind         WorkspaceKind
 	Instructions string
 	Providers    Providers
@@ -148,8 +147,7 @@ func Instructions(text string) (string, error) {
 func (w Workspace) Scratch() bool { return w.Kind == ScratchWorkspace }
 
 // Kept is whether the workspace's folder is one its environment keeps, its
-// own (scratch) or the hub's, rather than one a person chose: it does not
-// move.
+// own (scratch) or the hub's.
 func (w Workspace) Kept() bool { return w.Kind == ScratchWorkspace || w.Kind == HubWorkspace }
 
 // NewScratch is the scratch workspace of environment e, made with it.

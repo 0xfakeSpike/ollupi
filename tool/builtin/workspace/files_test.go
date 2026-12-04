@@ -199,8 +199,7 @@ func TestAChangeIsShownRelativeToItsWorkspaceAndWholeWithoutOne(t *testing.T) {
 		}
 		return p.Files[0].Path
 	}
-	// A workspace can move: its files are named from its root, which the
-	// client knows as it is now.
+	// File changes name paths relative to the project checkout.
 	if got := write(tool.Caller{Root: project}); got != "notes/report.md" {
 		t.Errorf("in a workspace the change names %q", got)
 	}
