@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
@@ -46,13 +48,19 @@ func configureSandboxes(home, cloudflareRoot string, opts *options) error {
 		switch e.Driver {
 		case endpoints.MacWorkspace:
 			p, err := macrunner.NewWorkspace(e.URL, e.Token)
-			if err == nil {
-				opts.sandboxes[endpoints.Mac] = p
-				if root := os.Getenv("OLLUPI_MAC_SANDBOX_ROOT_PATH"); mac.URL != "" && root != "" {
-					opts.sandboxes[endpoints.Mac] = describedMacWorkspace{Workspace: p, rootPath: root}
+			if err != nil {
+				return err
+			}
+			opts.sandboxes[endpoints.Mac] = p
+			if root := os.Getenv("OLLUPI_MAC_SANDBOX_ROOT_PATH"); mac.URL != "" && root != "" {
+				address, _ := url.Parse(p.Endpoint()) // NewWorkspace validated the endpoint.
+				loopback := address.Hostname() == "127.0.0.1" || address.Hostname() == "::1"
+				opts.sandboxes[endpoints.Mac] = describedMacWorkspace{
+					Workspace: p, rootPath: root,
+					localFolders: loopback && os.Getenv("OLLUPI_MAC_SANDBOX_LOCAL_FOLDERS") == "1",
 				}
 			}
-			return err
+			return nil
 		case endpoints.MacJobs:
 			p, err := macrunner.New(e.URL, e.Token)
 			if err == nil {
@@ -72,10 +80,25 @@ func configureSandboxes(home, cloudflareRoot string, opts *options) error {
 // runners know their own root and need no directory configuration on Ollupi.
 type describedMacWorkspace struct {
 	*macrunner.Workspace
-	rootPath string
+	rootPath     string
+	localFolders bool
 }
 
+func (p describedMacWorkspace) LocalFolders() bool { return p.localFolders }
+
 func (p describedMacWorkspace) RootPath() string { return p.rootPath }
+
+func (p describedMacWorkspace) EnvironmentRoot(env sandbox.Env) string {
+	if !filepath.IsAbs(p.rootPath) {
+		return p.Workspace.EnvironmentRoot(env)
+	}
+	for _, part := range []string{env.User, env.ID} {
+		if !filepath.IsLocal(part) || filepath.Base(part) != part || part == "." {
+			return ""
+		}
+	}
+	return filepath.Join(p.rootPath, env.User, env.ID)
+}
 
 // Startup without an explicit endpoint uses the saved connection. Persistent
 // overrides replace the saved connection; ephemeral overrides last one run.

@@ -42,9 +42,6 @@ func (a *App) Todos(ctx context.Context, user string, statuses []account.TodoSta
 			return nil, false, 0, err
 		}
 	}
-	if err := a.importTodos(ctx, user); err != nil {
-		return nil, false, 0, err
-	}
 	err = a.st.Read(ctx, func(r store.Reader) error {
 		if todos, more, err = r.Todos(user, store.TodoFilter{Statuses: statuses, Limit: limit}); err != nil {
 			return err

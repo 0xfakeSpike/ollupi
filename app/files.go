@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -73,7 +74,7 @@ var previewImages = map[string]string{
 // ListFiles is a folder of a workspace, folders first, then by name. A
 // symlink is what it points to; one that points nowhere is left out.
 func (a *App) ListFiles(ctx context.Context, user, workspace, rel string) ([]FileEntry, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return nil, err
 	}
@@ -119,9 +120,17 @@ func (a *App) ListFiles(ctx context.Context, user, workspace, rel string) ([]Fil
 // StatFile is whether a path of a workspace is a file or a folder; empty
 // when it is neither, is missing, or leads out of the workspace.
 func (a *App) StatFile(ctx context.Context, user, workspace, rel string) (FileKind, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, locateCheckout)
 	if err != nil {
 		return "", err
+	}
+	if p.workspace.RepositoryProject() {
+		if _, err := checkRepository(ctx, p.box, p.workspace.GitHubURL, p.root); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return "", nil
+			}
+			return "", err
+		}
 	}
 	path, err := p.path(ctx, rel)
 	if err != nil {
@@ -141,7 +150,7 @@ func (a *App) StatFile(ctx context.Context, user, workspace, rel string) (FileKi
 
 // PreviewFile is a file of a workspace as a preview shows it.
 func (a *App) PreviewFile(ctx context.Context, user, workspace, rel string) (Preview, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -194,7 +203,7 @@ func (a *App) PreviewFile(ctx context.Context, user, workspace, rel string) (Pre
 // OpenFile reads a whole file of a workspace, up to FileBytes, with the
 // type its name gives it.
 func (a *App) OpenFile(ctx context.Context, user, workspace, rel string) (data []byte, mime string, err error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return nil, "", err
 	}

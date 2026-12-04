@@ -30,12 +30,14 @@ func (a *App) Workspaces(ctx context.Context, user string) (ws []account.Workspa
 	return ws, seq, err
 }
 
-// AddWorkspace registers a GitHub repository. An optional folder imports
-// an existing checkout from the selected environment.
+// AddWorkspace registers a repository, imports a checkout, or binds a local folder.
 func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, githubURL string) (account.Workspace, error) {
-	githubURL, err := account.GitHubRepositoryURL(githubURL)
-	if err != nil {
-		return account.Workspace{}, err
+	var err error
+	if githubURL != "" || path == "" {
+		githubURL, err = account.GitHubRepositoryURL(githubURL)
+		if err != nil {
+			return account.Workspace{}, err
+		}
 	}
 	if path == "" {
 		if name == "" {
@@ -68,7 +70,15 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 	}
 	ctx, cancel := context.WithTimeout(ctx, workspaceTimeout)
 	defer cancel()
-	env, err := a.environment(ctx, user, environment)
+	var env account.Environment
+	if githubURL == "" {
+		if !filepath.IsAbs(path) {
+			return account.Workspace{}, fmt.Errorf("%w: choose an absolute local folder", ErrInvalidPath)
+		}
+		env, err = a.localFolderEnvironment(ctx, user, environment)
+	} else {
+		env, err = a.environment(ctx, user, environment)
+	}
 	if err != nil {
 		return account.Workspace{}, err
 	}
@@ -90,7 +100,13 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 	if err != nil {
 		return account.Workspace{}, err
 	}
-	i := slices.IndexFunc(existing, func(w account.Workspace) bool { return w.Environment == env.ID && box.Same(ctx, w.Root, root) })
+	matchingRoot := root
+	for _, saved := range existing {
+		if saved.Environment == env.ID && saved.Root != "" && box.Same(ctx, saved.Root, root) {
+			matchingRoot = saved.Root
+			break
+		}
+	}
 	now := time.Now().UTC()
 	w := account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Root: root, GitHubURL: githubURL, Kind: account.ProjectWorkspace, Created: now, Updated: now}
 	err = a.st.Update(ctx, func(tx store.Tx) error {
@@ -108,10 +124,9 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 				return tx.PutWorkspace(user, w)
 			}
 		}
-		if i >= 0 {
-			stored, err := tx.Workspace(user, existing[i].ID)
-			if err != nil {
-				return err
+		for _, stored := range all {
+			if stored.Environment != env.ID || (stored.Root != root && stored.Root != matchingRoot) {
+				continue
 			}
 			if stored.Kept() {
 				return fmt.Errorf("%w: %s is a built-in workspace", ErrInvalidPath, stored.Name)
@@ -120,17 +135,37 @@ func (a *App) AddWorkspace(ctx context.Context, user, environment, path, name, g
 				return fmt.Errorf("%w: this folder is already linked to %s", account.ErrInvalidGitHubURL, stored.GitHubURL)
 			}
 			w = stored
-			if w.Archived == nil && w.GitHubURL != "" {
+			if w.Archived == nil && (w.GitHubURL != "" || githubURL == "") {
 				return nil
 			}
 			if w.GitHubURL == "" {
 				w.GitHubURL = githubURL
 			}
 			w.Archived, w.Updated = nil, now
+			break
 		}
 		return tx.PutWorkspace(user, w)
 	})
 	return w, err
+}
+
+// The oldest environment of the Desktop-managed local runner is This Computer,
+// even if it was renamed or another environment uses the same provider.
+func (a *App) localFolderEnvironment(ctx context.Context, user, requested string) (account.Environment, error) {
+	envs, _, err := a.Environments(ctx, user)
+	if err != nil {
+		return account.Environment{}, err
+	}
+	for _, env := range envs {
+		if !a.envs.LocalFolders(env.Provider) {
+			continue
+		}
+		if requested == "" || requested == env.ID {
+			return env, nil
+		}
+		break
+	}
+	return account.Environment{}, fmt.Errorf("%w: local folders can only run in This Computer", ErrInvalidEnvironment)
 }
 
 // LinkWorkspaceRepository gives an existing project a repository while

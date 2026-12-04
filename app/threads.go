@@ -45,13 +45,7 @@ func newThread(tx store.Tx, user, workspace, environment, title string) (store.T
 	if err := w.Usable(); err != nil {
 		return store.Thread{}, err
 	}
-	if !w.RepositoryProject() && environment != "" && environment != w.Environment {
-		return store.Thread{}, fmt.Errorf("%w: workspace %s is a folder of another environment", ErrInvalidEnvironment, w.Name)
-	}
-	if environment == "" {
-		environment = w.Environment
-	}
-	env, err := environmentOf(tx, user, environment)
+	env, err := workspaceEnvironment(tx, user, w, environment)
 	if err != nil {
 		return store.Thread{}, err
 	}

@@ -22,8 +22,8 @@ type repositoryCloner interface {
 func (a *App) checkout(ctx context.Context, box sandbox.Box, w account.Workspace, user, environment string) (string, error) {
 	slug := account.GitHubRepositoryKey(w.GitHubURL)
 	roots := box.Roots()
-	if slug == "" || len(roots) == 0 {
-		return "", fmt.Errorf("%w: the repository or environment checkout folder is missing", ErrInvalidPath)
+	if len(roots) == 0 {
+		return "", fmt.Errorf("%w: the environment checkout folder is missing", ErrInvalidPath)
 	}
 	result := a.checkouts.DoChan(environment+"/"+slug, func() (any, error) {
 		if w.Root != "" && environment == w.Environment {
@@ -63,12 +63,22 @@ func (a *App) checkout(ctx context.Context, box sandbox.Box, w account.Workspace
 	}
 }
 
+func repositoryPath(root, slug string) (string, error) {
+	if slug == "" {
+		return "", fmt.Errorf("%w: the repository checkout key is missing", ErrInvalidPath)
+	}
+	return filepath.Join(root, "repositories", filepath.FromSlash(slug)), nil
+}
+
 func repositoryDestination(ctx context.Context, box sandbox.Box, root, slug string) (string, string, error) {
 	base, err := box.Directory(ctx, root)
 	if err != nil {
 		return "", "", err
 	}
-	dir := filepath.Join(base, "repositories", filepath.FromSlash(slug))
+	dir, err := repositoryPath(base, slug)
+	if err != nil {
+		return "", "", err
+	}
 	canonical, err := box.Canonical(ctx, dir)
 	if err != nil || canonical != dir {
 		return "", "", fmt.Errorf("%w: the checkout path is not a directory under the environment root", ErrInvalidPath)

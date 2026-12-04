@@ -101,7 +101,7 @@ type repo struct {
 }
 
 func (a *App) repo(ctx context.Context, user, workspace string) (repo, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return repo{}, err
 	}

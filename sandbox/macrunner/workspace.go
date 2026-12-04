@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"path"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
@@ -33,6 +35,19 @@ func NewWorkspace(address, token string) (*Workspace, error) {
 	return &Workspace{Provider: p}, nil
 }
 
+type workspaceLocation struct {
+	Endpoint string `json:"endpoint"`
+	Root     string `json:"root"`
+}
+
+func (p *Workspace) EnvironmentRoot(env sandbox.Env) string {
+	var loc workspaceLocation
+	if json.Unmarshal(env.State, &loc) == nil && loc.Endpoint == p.Endpoint() && path.IsAbs(loc.Root) {
+		return loc.Root
+	}
+	return ""
+}
+
 func (p *Workspace) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, error) {
 	key := workspaceEnvironment{User: env.User, ID: env.ID}
 	b := &workspaceBox{runner: p, key: key, net: http.DefaultTransport.(*http.Transport).Clone()}
@@ -45,8 +60,18 @@ func (p *Workspace) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, err
 	if err := b.call(ctx, "open", workspaceRequest{}, &description); err != nil {
 		return nil, err
 	}
-	if len(description.Roots) == 0 {
-		return nil, errors.New("the Mac runner returned no environment root")
+	if len(description.Roots) == 0 || !path.IsAbs(description.Roots[0]) {
+		_ = b.Close()
+		return nil, errors.New("the Mac runner returned no absolute environment root")
+	}
+	if root := description.Roots[0]; env.Keep != nil && p.EnvironmentRoot(env) != root {
+		raw, err := json.Marshal(workspaceLocation{Endpoint: p.Endpoint(), Root: root})
+		if err == nil {
+			err = env.Keep(raw)
+		}
+		if err != nil {
+			slog.Warn("could not remember the Mac runner root for display", "environment", env.ID, "error", err)
+		}
 	}
 	b.roots, b.summary, b.terminal = description.Roots, description.Summary, description.Terminal
 	b.canEscalate = description.CanEscalate

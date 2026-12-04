@@ -105,7 +105,7 @@ func (a *App) keepAttachment(ctx context.Context, user, thread string, in Attach
 // workspaceAttachment is a file of one of the user's workspaces, read in
 // its environment.
 func (a *App) workspaceAttachment(ctx context.Context, user, workspace, rel string) (conversation.Attachment, []byte, error) {
-	p, err := a.place(ctx, user, workspace)
+	p, err := a.place(ctx, user, workspace, prepareCheckout)
 	if err != nil {
 		return conversation.Attachment{}, nil, err
 	}

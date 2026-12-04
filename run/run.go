@@ -9,7 +9,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/pkg/redact"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -72,6 +71,17 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 		if err != nil || s == nil {
 			return err
 		}
+		switch a := s.action.(type) {
+		case agent.Wait:
+			return nil
+		case agent.Finish:
+			return r.finish(ctx, s)
+		case agent.SkipTools:
+			if err := r.skip(ctx, s, a); err != nil {
+				return err
+			}
+			continue
+		}
 		if r.prepareWorkspace != nil && s.workspace.RepositoryProject() {
 			if checkout == nil {
 				prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
@@ -87,18 +97,12 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 				return fmt.Errorf("run: the tools of the user: %w", err)
 			}
 		}
-		if err := s.permit(r, set); err != nil {
+		if err := s.prepare(r, set); err != nil {
 			return err
 		}
-		switch a := agent.Next(s.v, s.role).(type) {
-		case agent.Wait:
-			return nil
-		case agent.Finish:
-			return r.finish(ctx, s)
+		switch a := s.action.(type) {
 		case agent.RunTools:
 			err = r.runTools(ctx, s, a.Calls)
-		case agent.SkipTools:
-			err = r.skip(ctx, s, a)
 		case agent.CallModel:
 			err = r.callModel(ctx, s, a)
 		}
@@ -140,6 +144,7 @@ func (r *Runner) closeStranded(ctx context.Context, thread string) error {
 }
 
 type step struct {
+	action    agent.Action
 	th        store.Thread
 	workspace account.Workspace
 	settings  account.Settings
@@ -148,7 +153,6 @@ type step struct {
 	turn      conversation.Turn
 	role      agent.Role
 	window    prompt.Window
-	redactor  *redact.Redactor
 
 	set      tool.Set
 	checker  *policy.Checker
@@ -170,7 +174,16 @@ func (r *Runner) load(ctx context.Context, thread string) (*step, error) {
 		if s.turn, active = s.v.Active(); !active {
 			return nil
 		}
-		s.items = prompt.Transcript(s.v)
+		role, ok := agent.RoleOf(agent.Name(s.turn.Role))
+		if !ok {
+			return fmt.Errorf("run: turn %s names role %q, which is none of %q", s.turn.ID, s.turn.Role, agent.Names)
+		}
+		s.role = role
+		s.action = agent.Next(s.v, role)
+		switch s.action.(type) {
+		case agent.Wait, agent.Finish, agent.SkipTools:
+			return nil
+		}
 		if s.settings, err = rd.Settings(s.th.User); err != nil {
 			return err
 		}
@@ -180,19 +193,16 @@ func (r *Runner) load(ctx context.Context, thread string) (*step, error) {
 	if err != nil || !active {
 		return nil, err
 	}
-	role, ok := agent.RoleOf(agent.Name(s.turn.Role))
-	if !ok {
-		return nil, fmt.Errorf("run: turn %s names role %q, which is none of %q", s.turn.ID, s.turn.Role, agent.Names)
-	}
-	limits, err := r.models.Limits(s.th.User, s.turn.Model)
-	if err != nil {
-		return nil, fmt.Errorf("run: model %s: %w", s.turn.Model.Name, err)
-	}
-	s.role, s.window, s.redactor = role, prompt.NewWindow(s.turn.Model.Name, limits), redact.New(s.settings.RedactionKey)
 	return s, nil
 }
 
-func (s *step) permit(r *Runner, set tool.Set) error {
+func (s *step) prepare(r *Runner, set tool.Set) error {
+	limits, err := r.models.Limits(s.th.User, s.turn.Model)
+	if err != nil {
+		return fmt.Errorf("run: model %s: %w", s.turn.Model.Name, err)
+	}
+	s.window = prompt.NewWindow(s.turn.Model.Name, limits)
+	s.items = prompt.Transcript(s.v)
 	layers := slices.Concat(s.role.Own, account.Layers(account.Deployment(r.deployment), r.optIn,
 		s.settings, s.workspace, s.th.Layer()))
 	box := tool.Toolbox(set)

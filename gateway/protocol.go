@@ -690,11 +690,11 @@ type WorkspaceListResult struct {
 }
 
 type WorkspaceAddParams struct {
-	// Path is an optional checkout to import. A repository can be added
-	// before any of its environments have cloned it.
+	// Path alone registers a local folder in the This Computer environment.
+	// With a repository URL it imports an existing checkout.
 	Path      string `json:"path,omitempty"`
 	Name      string `json:"name,omitempty"`
-	GitHubURL string `json:"githubUrl"`
+	GitHubURL string `json:"githubUrl,omitempty"`
 	// EnvironmentID is the environment whose folder path is; omitted, the
 	// user's first.
 	EnvironmentID string `json:"environmentId,omitempty"`
@@ -748,8 +748,10 @@ type EnvironmentListResult struct {
 }
 
 type SandboxProviderRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	// The first environment of this provider accepts local folder workspaces.
+	LocalFolders bool   `json:"localFolders,omitempty"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
 	// Endpoint, TokenConfigured and RootPath are connection metadata for operators.
 	Endpoint        string `json:"endpoint,omitempty"`
 	TokenConfigured bool   `json:"tokenConfigured,omitempty"`

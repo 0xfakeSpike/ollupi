@@ -64,7 +64,11 @@ func tools(context.Context, string) (tool.Set, error) { return set{}, nil }
 // environments folders of a temporary one.
 func here(t testing.TB, st store.Store) *environment.Boxes {
 	t.Helper()
-	envs, err := environment.New(st, map[string]sandbox.Provider{"local": harnessbox.Provider{Dir: t.TempDir()}}, "local")
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs, err := environment.New(st, map[string]sandbox.Provider{"local": harnessbox.Provider{Dir: dir}}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +462,7 @@ func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 		t.Errorf("a hub where the deployment offers none: %v", err)
 	}
 	hub := must[account.Workspace](t)(f.a.StartHub(f.ctx, "u"))
-	scratch := must[place](t)(f.a.place(f.ctx, "u", firstScratchOf(t, f).ID))
+	scratch := must[place](t)(f.a.place(f.ctx, "u", firstScratchOf(t, f).ID, prepareCheckout))
 	if hub.Kind != account.HubWorkspace || hub.Root != filepath.Join(filepath.Dir(scratch.root), HubFolder) {
 		t.Errorf("the hub %+v is not beside the environment's folder %s", hub, scratch.root)
 	}

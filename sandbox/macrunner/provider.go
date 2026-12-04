@@ -42,8 +42,10 @@ func New(address, token string) (*Provider, error) {
 	}}, nil
 }
 
-func (*Provider) Name() string       { return "Mac Sandbox" }
-func (p *Provider) Endpoint() string { return p.base }
+func (*Provider) Name() string                       { return "Mac Sandbox" }
+func (p *Provider) Endpoint() string                 { return p.base }
+func (*Provider) EnvironmentRoot(sandbox.Env) string { return root }
+
 func (*Provider) Check(config json.RawMessage) error {
 	switch strings.TrimSpace(string(config)) {
 	case "", "null", "{}":

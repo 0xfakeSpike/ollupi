@@ -85,6 +85,8 @@ func (p *Provider) Name() string { return p.name }
 // RootPath reports the configured directory inside each sandbox.
 func (p *Provider) RootPath() string { return p.root }
 
+func (p *Provider) EnvironmentRoot(sandbox.Env) string { return p.root }
+
 // Endpoint reports the bridge's address without URL credentials or a query.
 func (p *Provider) Endpoint() string {
 	u, err := url.Parse(p.client.baseURL)

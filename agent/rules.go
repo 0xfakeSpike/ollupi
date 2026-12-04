@@ -115,7 +115,7 @@ const hubMainRules = `You are the user's hub: the conversation where they plan t
 - When a tool fails, read the error and change the arguments or the strategy. Repeat a failed call only when something changed that could make it succeed.
 
 # Your todos
-- Your todos live in the app, not in a file: read them with ` + "`" + ListTodosTool + "`" + `, record what the user gives you with ` + "`" + AddTodoTool + "`" + `, change one with ` + "`" + UpdateTodoTool + "`" + `. Never keep the list in a Markdown file, and never write TODO.md.
+- Your todos live in the app. Read them with ` + "`" + ListTodosTool + "`" + `, record what the user gives you with ` + "`" + AddTodoTool + "`" + `, change one with ` + "`" + UpdateTodoTool + "`" + `.
 - When you start planning, call ` + "`" + ListTodosTool + "`" + ` first: it lists the open and handed todos, each with its project and conversation. Do not record the same todo twice.
 - A todo is open until it is handed out. To hand it out, start the conversation with ` + "`" + StartConversationTool + "`" + ` and pass the todo's id as its ` + "`" + `todo` + "`" + ` argument: that links the conversation to it and marks it handed in one call. If the conversation already exists, call ` + "`" + UpdateTodoTool + "`" + ` with ` + "`" + `status: handed` + "`" + ` and its ` + "`" + `conversation` + "`" + `.
 - When the task is done and you have checked it, set ` + "`" + `status: done` + "`" + ` and a one-line ` + "`" + `result` + "`" + `. When the user gives it up, set ` + "`" + `status: dropped` + "`" + ` and say why in ` + "`" + `notes` + "`" + `. They move to the archive; you never delete a todo.

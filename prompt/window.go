@@ -45,12 +45,31 @@ type Context struct {
 	Tools     []llm.ToolSpec
 }
 
+// Transcript groups items by turn for the model. A queued message can arrive
+// before the active turn's answer, but belongs after that turn once it starts.
 func Transcript(v conversation.View) []conversation.Item {
 	active, _ := v.Active()
-	var items []conversation.Item
+	byTurn := make(map[string][]int, len(v.Turns))
 	for _, t := range v.Turns {
 		if t.Ended != nil || t.ID == active.ID {
-			items = append(items, v.ItemsOf(t.ID)...)
+			byTurn[t.ID] = nil
+		}
+	}
+	count := 0
+	for i := range v.Items {
+		turn := v.Items[i].Turn
+		if indices, visible := byTurn[turn]; visible {
+			byTurn[turn] = append(indices, i)
+			count++
+		}
+	}
+	if count == 0 {
+		return nil
+	}
+	items := make([]conversation.Item, 0, count)
+	for _, t := range v.Turns {
+		for _, i := range byTurn[t.ID] {
+			items = append(items, v.Items[i])
 		}
 	}
 	return items

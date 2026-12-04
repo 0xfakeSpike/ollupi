@@ -34,11 +34,17 @@ func (Provider) Check(data json.RawMessage) error {
 		return errors.New("harness workspace takes no configuration")
 	}
 }
-func (p Provider) Open(_ context.Context, e sandbox.Env) (sandbox.Box, error) {
+func (p Provider) EnvironmentRoot(e sandbox.Env) string {
 	if !filepath.IsLocal(e.User) || !filepath.IsLocal(e.ID) || filepath.Base(e.User) != e.User || filepath.Base(e.ID) != e.ID {
+		return ""
+	}
+	return filepath.Join(p.Dir, e.User, e.ID)
+}
+func (p Provider) Open(_ context.Context, e sandbox.Env) (sandbox.Box, error) {
+	root := p.EnvironmentRoot(e)
+	if root == "" {
 		return nil, errors.New("invalid harness workspace identity")
 	}
-	root := filepath.Join(p.Dir, e.User, e.ID)
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
