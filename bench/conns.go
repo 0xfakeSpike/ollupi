@@ -342,12 +342,16 @@ func answerStats() {
 			continue
 		}
 		rss, heap := memory()
-		fds, err := os.ReadDir("/dev/fd")
-		if err != nil {
-			log.Fatal(err)
+		// /dev/fd is only a diagnostic. On hosted macOS runners an entry may
+		// disappear while ReadDir asks for its metadata, which makes the whole
+		// read fail with EBADF. Keep the benchmark running and report that the
+		// count was unavailable.
+		fds := -1
+		if entries, err := os.ReadDir("/dev/fd"); err == nil {
+			fds = len(entries)
 		}
 		fmt.Printf("stats rss_mb=%.1f heap_mb=%.1f goroutines=%d fds=%d cpu_ms=%d\n", rss, heap, runtime.NumGoroutine(),
-			len(fds), cpu().Milliseconds())
+			fds, cpu().Milliseconds())
 	}
 }
 
