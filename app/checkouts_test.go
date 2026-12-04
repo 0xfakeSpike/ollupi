@@ -21,6 +21,29 @@ type checkoutTestBox struct {
 	clones int
 }
 
+type deniedImportBox struct {
+	*checkoutTestBox
+	source string
+}
+
+func (b deniedImportBox) Directory(ctx context.Context, path string) (string, error) {
+	if path == b.source {
+		return "", &fs.PathError{Op: "stat", Path: path, Err: fs.ErrPermission}
+	}
+	return b.Box.Directory(ctx, path)
+}
+
+func TestInaccessibleImportDoesNotTriggerClone(t *testing.T) {
+	local := must[sandbox.Box](t)(harnessbox.New(t.TempDir()))
+	t.Cleanup(func() { local.Close() })
+	b := deniedImportBox{checkoutTestBox: &checkoutTestBox{Box: local}, source: t.TempDir()}
+	w := account.Workspace{Root: b.source, GitHubURL: "https://github.com/owner/project"}
+	_, err := migrateRepository(context.Background(), b, w, b.Roots()[0], "owner/project")
+	if !errors.Is(err, fs.ErrPermission) || b.clones != 0 {
+		t.Fatalf("inaccessible import: error %v, clone attempts %d", err, b.clones)
+	}
+}
+
 func (b *checkoutTestBox) CloneRepository(ctx context.Context, url, root, destination string) error {
 	b.clones++
 	if err := os.MkdirAll(destination, 0700); err != nil {
@@ -187,6 +210,46 @@ func TestPrepareWorkspaceMigratesImportedCheckoutBeforeExecuting(t *testing.T) {
 	}
 }
 
+func TestMissingImportFallsBackToManagedRepository(t *testing.T) {
+	f := setup(t)
+	source := t.TempDir()
+	const url = "https://github.com/owner/project"
+	initCheckout(t, source, url)
+	writeCheckoutFile(t, source, "tracked.txt", "from repository\n")
+	checkoutGit(t, source, "add", ".")
+	checkoutGit(t, source, "commit", "-qm", "initial")
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", source, "project", url))
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
+	box := must[sandbox.Box](t)(f.a.envs.In(f.ctx, "u", th.Environment))
+	target := filepath.Join(box.Roots()[0], "repositories", "owner", "project")
+	remote := filepath.Join(t.TempDir(), "upstream")
+	if err := os.Rename(source, remote); err != nil {
+		t.Fatal(err)
+	}
+	if got := must[FileKind](t)(f.a.StatFile(f.ctx, "u", w.ID, "tracked.txt")); got != "" {
+		t.Fatalf("missing checkout returned file kind %q", got)
+	}
+	if _, err := os.Stat(target); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("lookup prepared checkout: %v", err)
+	}
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	if _, err := f.a.PrepareWorkspace(f.ctx, th, w); err == nil {
+		t.Fatal("expected clone to fail while HTTPS is disabled")
+	}
+	if got := must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID)); got.Root != w.Root {
+		t.Fatalf("failed clone changed old binding to %q", got.Root)
+	}
+	checkoutGit(t, remote, "config", "--global", "url."+remote+".insteadOf", url)
+	got := must[account.Workspace](t)(f.a.PrepareWorkspace(f.ctx, th, w))
+	if got.Root != target || string(must[[]byte](t)(os.ReadFile(filepath.Join(target, "tracked.txt")))) != "from repository\n" {
+		t.Fatalf("expected repository contents in managed checkout %q, got %q", target, got.Root)
+	}
+	if stored := must[account.Workspace](t)(f.a.ResolveWorkspace(f.ctx, "u", w.ID)); stored.Root != target {
+		t.Fatalf("successful clone left workspace bound to %q", stored.Root)
+	}
+}
+
 func TestPrepareWorkspaceDoesNotOverwriteExistingCheckoutDuringMigration(t *testing.T) {
 	f := setup(t)
 	source := t.TempDir()
@@ -218,6 +281,38 @@ func TestPrepareWorkspaceDoesNotOverwriteExistingCheckoutDuringMigration(t *test
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMissingImportReusesOnlyMatchingManagedCheckout(t *testing.T) {
+	f := setup(t)
+	source := t.TempDir()
+	const url = "https://github.com/owner/project"
+	initCheckout(t, source, url)
+	w := must[account.Workspace](t)(f.a.AddWorkspace(f.ctx, "u", "", source, "project", url))
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", w.ID, "", ""))
+	box := must[sandbox.Box](t)(f.a.envs.In(f.ctx, "u", th.Environment))
+	target := filepath.Join(box.Roots()[0], "repositories", "owner", "project")
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	initCheckout(t, target, "https://github.com/owner/other")
+	writeCheckoutFile(t, target, "local.txt", "keep")
+	if err := os.Rename(source, filepath.Join(t.TempDir(), "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.PrepareWorkspace(f.ctx, th, w); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("accepted a different repository: %v", err)
+	}
+	checkoutGit(t, target, "remote", "set-url", "origin", url)
+	if kind := must[FileKind](t)(f.a.StatFile(f.ctx, "u", w.ID, "local.txt")); kind != FileKindFile {
+		t.Fatalf("managed file not found: %q", kind)
+	}
+	if got := must[account.Workspace](t)(f.a.PrepareWorkspace(f.ctx, th, w)); got.Root != target {
+		t.Fatalf("prepared %q, want %q", got.Root, target)
+	}
+	if got := must[[]byte](t)(os.ReadFile(filepath.Join(target, "local.txt"))); string(got) != "keep" {
+		t.Fatalf("managed file changed to %q", got)
 	}
 }
 

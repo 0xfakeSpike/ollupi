@@ -63,6 +63,22 @@ func (a *App) checkout(ctx context.Context, box sandbox.Box, w account.Workspace
 	}
 }
 
+// locateRepository resolves the active path without preparing a checkout.
+func locateRepository(ctx context.Context, box sandbox.Box, w account.Workspace, environment string) (string, error) {
+	if w.Root != "" && environment == w.Environment {
+		dir, err := box.Directory(ctx, w.Root)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return dir, err
+		}
+	}
+	roots := box.Roots()
+	if len(roots) == 0 {
+		return "", fmt.Errorf("%w: the environment has no checkout folder", ErrInvalidPath)
+	}
+	_, dir, err := repositoryDestination(ctx, box, roots[0], account.GitHubRepositoryKey(w.GitHubURL))
+	return dir, err
+}
+
 func repositoryPath(root, slug string) (string, error) {
 	if slug == "" {
 		return "", fmt.Errorf("%w: the repository checkout key is missing", ErrInvalidPath)
@@ -139,12 +155,15 @@ func checkoutRepository(ctx context.Context, box sandbox.Box, url, root, slug st
 func migrateRepository(ctx context.Context, box sandbox.Box, w account.Workspace, root, slug string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	source, sourceErr := box.Directory(ctx, w.Root)
+	if errors.Is(sourceErr, fs.ErrNotExist) {
+		return checkoutRepository(ctx, box, w.GitHubURL, root, slug)
+	}
 	base, dir, err := repositoryDestination(ctx, box, root, slug)
 	if err != nil {
 		return "", err
 	}
 	const marker = "ollupi-imported-workspace"
-	source, sourceErr := box.Directory(ctx, w.Root)
 	if sourceErr == nil && box.Same(ctx, source, dir) {
 		return checkRepository(ctx, box, w.GitHubURL, dir)
 	}

@@ -78,13 +78,8 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 		if err == nil {
 			root, err = box.Directory(ctx, root)
 		}
-	case w.RepositoryProject() && (root == "" || env.ID != w.Environment):
-		// The location is known even before the checkout is created.
-		roots := box.Roots()
-		if len(roots) == 0 {
-			return place{}, fmt.Errorf("%w: the environment has no checkout folder", ErrInvalidPath)
-		}
-		_, root, err = repositoryDestination(ctx, box, roots[0], account.GitHubRepositoryKey(w.GitHubURL))
+	case w.RepositoryProject():
+		root, err = locateRepository(ctx, box, w, env.ID)
 	default:
 		if w.Scratch() {
 			roots := box.Roots()
