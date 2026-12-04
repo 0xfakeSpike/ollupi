@@ -52,18 +52,16 @@ The same engine runs a desktop-scale deployment and a sharded server. [ollupi-de
 
 ## Evidence
 
-The benchmark suite exercises the real host, SQLite store, scheduler, and gateway with simulated models and tools. It measures scheduling and durability, not model quality. The figures below are from v0.18.0; method, caveats, raw output, and reproduction commands are in [bench](bench/README.md).
+Ollupi v0.35.19 ran 24 native benchmarks on 5 December 2026 on an 8-core M1 with 16 GiB RAM, once per workload, with simulated models and tools.
 
-| Workload | Result |
+| Workload | Measured result |
 |---|---|
-| 3,000 turns submitted at once with a provider quota of 256 | 3,000 completed, no 429 responses |
-| 50,000 sessions parked on users | 34 MB resident memory overall, about 7 KB of disk per session |
-| Repeated `kill -9` during active turns and tools | Every accepted turn completes; no tool call runs twice |
-| `kill -9` while asynchronous background commands run | 200 of 200 calls report back, each marked cut off where appropriate |
+| 4,096 sessions running three turns each | p50 40.7 s, p99 48.0 s, 94.0 turns/s |
+| 3,000 turns submitted at once, provider quota 256 | 182.3 s, 0 HTTP 429s, 0 failed turns including probes |
+| 50,000 sessions waiting for user input | 68.3 MiB RSS, 393.8 MiB on disk |
+| 30 kills while 500 sessions ran | 600 completed turns, 0 duplicate tool executions, 29 ms median restart |
 
-Caveat: in the measured v0.18.0 build, turn latency rose above 1,536 sessions while reads and writes waited on one SQLite connection; at 4,096 sessions it was 2.8 times the solo latency. The current four-reader, serialized-writer store has not yet been measured with the same suite, so capacity must be revalidated rather than inferred from that historical bottleneck.
-
-![Comparison with pi and DeepSeek Harness](docs/images/bench-compare.svg)
+[Raw data and full report](bench/results/v0.35.19/README.md) · [Reproduction and historical v0.18.0 cross-harness comparison](bench/README.md)
 
 ## Execution model
 
@@ -97,8 +95,8 @@ A connection's token is the gateway's secret, a dot and a profile (`<secret>.<pr
 - Full access is available only when the provider supports it. Treat permission to run commands on the Desktop Mac runner as access to that machine.
 - Under the `never` approval policy, an escalated command runs without asking. Do not offer that policy to untrusted users.
 - A repository's `.git` is writable inside the sandbox. Hooks written by a command may later run outside those limits when the user invokes Git.
-- SQLite is the measured bottleneck for very large single-shard histories and concurrency. Choose shard count from your own workload and keep in mind that each shard writes through one connection (reads use a small read-only pool).
-- The benchmark numbers date from v0.18.0 and were measured on one Apple M1. Re-run [bench](bench/README.md) for deployment-specific capacity.
+- Each shard has four SQLite read connections and a serialized write queue. See the [measurements](bench/results/v0.35.19/README.md) for high concurrency and long histories.
+- Capacity figures come from one M1. Run the same workload on the deployment hardware to size a shard.
 
 ## Documentation
 
