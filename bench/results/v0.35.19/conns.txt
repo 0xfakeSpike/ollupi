@@ -1,0 +1,7 @@
+# bench conns -n 1000,2000,4000,8000 -storm
+# 13630c1, 2026-12-05 11:31:44, Apple M1, 8 cores, 16 GB
+step n=1000 via=shard connected=1000 connect_s=5.3 refused=552 failed=210 shard_rss_mb=103.1 shard_heap_mb=34.8 shard_kb_per_conn=67.0 shard_heap_kb_per_conn=31.5 shard_goroutines=4014 shard_goroutines_per_conn=4.00 shard_fds=1025 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=7.9
+step n=2000 via=shard connected=2000 connect_s=5.3 refused=560 failed=162 shard_rss_mb=176.9 shard_heap_mb=64.7 shard_kb_per_conn=71.3 shard_heap_kb_per_conn=31.1 shard_goroutines=8014 shard_goroutines_per_conn=4.00 shard_fds=2025 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=14.5
+step n=4000 via=shard connected=4000 connect_s=10.6 refused=2242 failed=1096 shard_rss_mb=305.9 shard_heap_mb=131.4 shard_kb_per_conn=68.7 shard_heap_kb_per_conn=32.6 shard_goroutines=16014 shard_goroutines_per_conn=4.00 shard_fds=4025 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=32.0
+step n=8000 via=shard connected=8000 connect_s=21.2 refused=10278 failed=246 shard_rss_mb=534.1 shard_heap_mb=261.8 shard_kb_per_conn=63.5 shard_heap_kb_per_conn=33.0 shard_goroutines=32014 shard_goroutines_per_conn=4.00 shard_fds=8025 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=69.3
+storm n=8000 via=shard restart_ms=226 back=8000 all_back=true all_back_s=78.2 p50_s=38.0 p99_s=73.2 refused=43482 failed=25468

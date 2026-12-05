@@ -1,6 +1,6 @@
 # Ollupi v0.35.19 native benchmarks
 
-On 5 December 2026, 24 of the 27 supported experiments in the [Go runner](../../run.sh) ran serially against [`13630c1`](https://github.com/0xfakeSpike/ollupi/commit/13630c137a601cb8788a3ad81bf0b3e46a0c8509). Each text file gives the command, start time (Asia/Shanghai), revision and machine. The CSV files contain the burst timeline and the 30-second samples from both eight-minute runs.
+On 5 December 2026, all 27 supported experiments in the [Go runner](../../run.sh) ran serially against [`13630c1`](https://github.com/0xfakeSpike/ollupi/commit/13630c137a601cb8788a3ad81bf0b3e46a0c8509). Each text file gives the command, start time (Asia/Shanghai), revision and machine. The CSV files contain the burst timeline and the 30-second samples from both eight-minute runs.
 
 The host was an 8-core Apple M1 with 16 GiB RAM, macOS 27.2.1 and Go 1.27.0. The [v0.18.0 baseline](../) ran on an 8-core M1 with 8 GiB RAM. Each column represents one run per load on its respective machine. The former workspace-write command benchmark has no equivalent in this build. The [four-harness comparison](../../../bench/compare/README.md) was measured separately on v0.18.0.
 
@@ -44,7 +44,14 @@ A heavy user runs 1,024 sessions alongside 32 users with eight sessions each. Th
 
 ## Shards
 
-The 4,096-session shard sweep is pending.
+All shard processes, the provider, router and driver share the test machine. Each step runs 4,096 sessions. [Shards](shards.txt)
+
+| Shards | Route | Turns/s | p50 (s) | p99 (s) | CPU cores, all processes | Failed turns |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | shard | 95.1 | 35.5 | 51.0 | 4.50 | 0 |
+| 1 | router | 93.5 | 35.8 | 50.2 | 4.47 | 0 |
+| 2 | router | 108.6 | 31.5 | 44.3 | 5.50 | 0 |
+| 4 | router | 120.1 | 27.7 | 37.6 | 5.71 | 0 |
 
 ## Provider faults, tools and scheduled work
 
@@ -63,7 +70,20 @@ The 4,096-session shard sweep is pending.
 
 ## Connections
 
-The direct and router reconnect experiments are pending.
+One user per idle WebSocket. The final step restarts the shard. The driver counts reconnect events until it reaches the target or times out. One client can contribute more than one event. The raw output records initial and retry failures for each step, memory usage, file descriptors and CPU. [Direct](conns.txt) · [Router](conns-router.txt)
+
+| Route | Target | Connected | Connect time (s) | Shard RSS (MiB) | Router RSS (MiB) | Final outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| [conns](conns.txt) | 1000 | 1000 | 5.3 | 103.1 | — | — |
+| [conns](conns.txt) | 2000 | 2000 | 5.3 | 176.9 | — | — |
+| [conns](conns.txt) | 4000 | 4000 | 10.6 | 305.9 | — | — |
+| [conns](conns.txt) | 8000 | 8000 | 21.2 | 534.1 | — | 8000 reconnect events in 78.2 s (all_back=true) |
+| [conns-router](conns-router.txt) | 1000 | 1000 | 5.6 | 101.2 | 115.4 | — |
+| [conns-router](conns-router.txt) | 2000 | 2000 | 5.3 | 167.1 | 164.4 | — |
+| [conns-router](conns-router.txt) | 4000 | 4000 | 10.7 | 295.0 | 326.3 | 4000 reconnect events in 41.6 s (all_back=true) |
+
+
+During the routed restart, Go logged attempts to write an HTTP response on an already hijacked connection. The driver reached its target of 4,000 reconnect events. It also recorded 9,626 refused attempts and 7,513 other failed attempts during the storm.
 
 ## Reproduce this snapshot
 
@@ -71,5 +91,6 @@ Run the following commands one after the other. For this snapshot, each command 
 
 ```sh
 bench/run.sh steady-512 steady-1024 steady-1536 steady-2048 steady-3072 steady-4096 soak-history
-bench/run.sh burst crash crash-lease parked isolated resume steady-faults steady-lognormal steady-full-access background background-foreground mix fanout soak users users-slots users-limit shards conns conns-router
+bench/run.sh burst crash crash-lease parked isolated resume steady-faults steady-lognormal steady-full-access background background-foreground mix fanout soak users users-slots users-limit
+bench/run.sh shards conns conns-router
 ```
