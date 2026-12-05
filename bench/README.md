@@ -4,7 +4,7 @@ Measures Ollupi's scheduling and persistence, not model quality. The engine is r
 
 ## v0.35.19 native suite
 
-On 5 December 2026, 24 native Ollupi workloads ran serially on an 8-core Apple M1 with 16 GiB RAM and Go 1.27.0, once per workload. In the capacity sweep, each session ran three consecutive turns. Three simulated model calls and two tools give a nominal 17 s per turn. Across six concurrency levels, 36,864 turns ended with 0 failures.
+On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M1 with 16 GiB RAM and Go 1.27.0, once per workload. In the capacity sweep, each session ran three consecutive turns. Three simulated model calls and two tools give a nominal 17 s per turn. Across six concurrency levels, 36,864 turns ended with 0 failures.
 
 ![Median turn duration and peak RSS at six concurrency levels](../docs/images/bench-capacity-v0.35.19.svg)
 
@@ -26,11 +26,12 @@ On 5 December 2026, 24 native Ollupi workloads ran serially on an 8-core Apple M
 | Parked sessions | 50,000 waiting sessions used 68.3 MiB RSS and 393.8 MiB on disk |
 | Long commands | Median wait for a new session’s first model call was 16 ms in background mode and 144.5 s in foreground mode |
 | User fairness | With one user running 1,024 sessions, other users waited 254.3 s at p50. A 64-slot limit per user brought that to 8 ms |
-| Shards and reconnection | Three measurements pending |
+| Same-machine shards | 4,096 sessions routed to one, two and four shards ran 93.5, 108.6, 120.1 turns/s respectively |
 | Mixed load and subagents | 1,000 scheduled jobs drained in 57.3 s. With eight subagents per parent, 576 turns ended with 0 failures |
 | Bounded history | Replacing sessions every ten turns gave 35,001 turns ended during the eight-minute sampling period, with 150–174 MiB RSS |
+| Reconnection after restart | The driver recorded 8,000 reconnect events in 78.2 s on the direct path and 4,000 in 41.6 s through the router |
 
-[Results, user fairness, raw logs and timelines](results/v0.35.19/README.md)
+[All results, including shards, user fairness, raw logs and timelines](results/v0.35.19/README.md)
 
 ## v0.18.0 baseline and harness comparison
 

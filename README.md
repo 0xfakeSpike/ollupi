@@ -52,7 +52,7 @@ The same engine runs a desktop-scale deployment and a sharded server. [ollupi-de
 
 ## Evidence
 
-Ollupi v0.35.19 ran 24 native benchmarks on 5 December 2026 on an 8-core M1 with 16 GiB RAM, once per workload, with simulated models and tools.
+Ollupi v0.35.19 ran 27 native benchmarks on 5 December 2026 on an 8-core M1 with 16 GiB RAM, once per workload, with simulated models and tools.
 
 | Workload | Measured result |
 |---|---|
