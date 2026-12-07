@@ -151,7 +151,7 @@ func TestTheHubHandsOutWorkAndFollowsIt(t *testing.T) {
 	if first.From == nil || first.From.Thread != hub.ID || first.From.Title != "plan" {
 		t.Errorf("the first message came from %+v", first.From)
 	}
-	r, err := prompt.NewWindow("big", llm.Limits{Context: 200_000, Output: 8_000}).Build(prompt.Context{Items: prompt.Transcript(v), System: "sys"})
+	r, err := prompt.NewWindow("big", llm.Limits{Context: 200_000, Output: 8_000}).Build(prompt.Context{Items: prompt.Transcript(v), Parts: []string{"sys"}})
 	if err != nil || !strings.Contains(r.Messages[0].Content, `by the hub conversation "plan" on the user's behalf]`+"\nwrite the release notes") {
 		t.Errorf("the model reads %q, %v", r.Messages[0].Content, err)
 	}

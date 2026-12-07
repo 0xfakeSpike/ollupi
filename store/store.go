@@ -88,6 +88,11 @@ type Reader interface {
 	SkillFile(user, name, path string) ([]byte, error)
 	SkillFiles(user, name string) ([]skill.File, error)
 
+	// Prompt is what one model call of a thread was sent, and Prompts every
+	// call of the thread, oldest first.
+	Prompt(thread, call string) (Prompt, error)
+	Prompts(thread string) ([]Prompt, error)
+
 	// MissingUsage returns the modelResponded entries that have no usage row
 	// yet, in (thread, seq) order after the given key. A thread of "" reads
 	// every thread. The body is raw so the caller can skip an entry it cannot
@@ -121,6 +126,7 @@ type Tx interface {
 	SetCatalog(providers []account.ModelProvider) error
 	PutSkill(user string, p skill.Package) error
 	DeleteSkill(user, name string) error
+	PutPrompt(thread string, p Prompt) error
 	PutUsage(u Usage) error
 	PutPresence(p Presence) error
 	DeleteThread(id string) error
@@ -131,6 +137,20 @@ type Tx interface {
 	CreateTask(t Task) error
 	StartTask(id string, at time.Time) error
 	DeleteTask(id string) error
+}
+
+// Prompt is one model call as it was sent: the parts of its system prompt,
+// its messages and its tool specs, as text. The text of a part is stored once
+// per thread, so a call that carries it again costs only its id.
+type Prompt struct {
+	Call     string
+	Turn     string
+	Model    string
+	At       time.Time
+	Tokens   int
+	System   []string
+	Messages []string
+	Tools    string
 }
 
 type Thread struct {

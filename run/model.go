@@ -3,6 +3,7 @@ package run
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -50,7 +51,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		choice = llm.ToolChoiceNone
 	}
 	ans := modelAnswer{response: uuid.NewString(), message: uuid.NewString(), reasoning: uuid.NewString(), sent: time.Now().UTC()}
-	resp, err := r.send(ctx, s, req, in.Tools, choice, func(d llm.Delta) {
+	resp, err := r.send(ctx, s, ans.response, req, in.Tools, choice, func(d llm.Delta) {
 		var events []store.Event
 		for _, delta := range ans.hear(s.turn.ID, d) {
 			events = append(events, store.Event{User: s.th.User, Thread: s.th.ID, Delta: &delta})
@@ -225,7 +226,7 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	if inProject {
 		system.Project = s.workspace.Root
 	}
-	return prompt.Context{Items: s.items, Responses: s.v.Responses, System: s.window.System(system, s.deferred), Tools: prompt.Specs(s.sent)}, nil
+	return prompt.Context{Items: s.items, Responses: s.v.Responses, Parts: s.window.SystemParts(system, s.deferred), Tools: prompt.Specs(s.sent)}, nil
 }
 
 func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error {
@@ -234,7 +235,8 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 		return fmt.Errorf("run: %w", err)
 	}
 	req.Stats.Connection = s.turn.Model.Connection
-	resp, err := r.send(ctx, s, req, in.Tools, llm.ToolChoiceNone, nil)
+	response := uuid.NewString()
+	resp, err := r.send(ctx, s, response, req, in.Tools, llm.ToolChoiceNone, nil)
 	if err == nil {
 		err = checkResponse(resp, llm.ToolChoiceNone)
 	}
@@ -245,13 +247,12 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 	for _, it := range in.Items {
 		through = max(through, it.Updated)
 	}
-	response := uuid.NewString()
 	return r.append(ctx, s.th.ID,
 		conversation.Entry{Turn: s.turn.ID, Body: conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true}},
 		conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: through, Response: response, Stats: req.Stats}})
 }
 
-func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
+func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
 	client, err := r.models.Client(s.th.User, s.turn.Model)
 	if err != nil {
 		return llm.ChatResponse{}, fmt.Errorf("the model client of the user: %w", err)
@@ -261,8 +262,21 @@ func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []
 	if s.settings.Redaction {
 		mask = redactor.Mask
 	}
+	// The model is sent the system prompt as one text; the parts are kept for
+	// the record only while masking them one by one gives that same text.
+	system, parts := mask(req.System), req.SystemParts
+	if parts != nil {
+		masked := make([]string, len(parts))
+		for i, part := range parts {
+			masked[i] = mask(part)
+		}
+		if system == "" || strings.Join(masked, "\n\n") != system {
+			masked = []string{system}
+		}
+		parts = masked
+	}
 	messages := make([]llm.ChatMessage, 0, len(req.Messages)+1)
-	messages = append(messages, llm.ChatMessage{Role: llm.RoleSystem, Content: mask(req.System)})
+	messages = append(messages, llm.ChatMessage{Role: llm.RoleSystem, Content: system})
 	for _, m := range req.Messages {
 		m.Content, m.ReasoningContent = mask(m.Content), mask(m.ReasoningContent)
 		if m.Parts, err = r.parts(ctx, m.Parts, mask); err != nil {
@@ -273,6 +287,9 @@ func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []
 			m.ToolCalls[i].Arguments = mask(m.ToolCalls[i].Arguments)
 		}
 		messages = append(messages, m)
+	}
+	if err := r.recordPrompt(ctx, s, call, req, parts, messages[1:], tools); err != nil {
+		return llm.ChatResponse{}, err
 	}
 	content, reasoning := redactor.Stream(), redactor.Stream()
 	resp, err := client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
@@ -286,6 +303,43 @@ func (r *Runner) send(ctx context.Context, s *step, req prompt.Request, tools []
 		resp.Message.ToolCalls[i].Arguments = redactor.RestoreJSON(resp.Message.ToolCalls[i].Arguments)
 	}
 	return resp, err
+}
+
+// sentMessage is a message as it was sent, the provider's own bytes for an
+// assistant message included: those are what it is given back next time.
+type sentMessage struct {
+	llm.ChatMessage
+	Native []byte `json:"native,omitempty"`
+}
+
+// recordPrompt keeps what a call was sent, a segment at a time. The text of a
+// segment is stored once for the thread, so the steps of a turn that carry the
+// same message again cost only its place.
+func (r *Runner) recordPrompt(ctx context.Context, s *step, call string, req prompt.Request, system []string, sent []llm.ChatMessage, tools []llm.ToolSpec) error {
+	messages := make([]string, len(sent))
+	for i, m := range sent {
+		// An image is its attachment's bytes; the record names the attachment
+		// rather than keeping it a second time.
+		m.Parts = slices.Clone(m.Parts)
+		for j := range m.Parts {
+			m.Parts[j].Data = nil
+		}
+		raw, err := json.Marshal(sentMessage{ChatMessage: m, Native: m.Native})
+		if err != nil {
+			return fmt.Errorf("run: message %d of the call: %w", i, err)
+		}
+		messages[i] = string(raw)
+	}
+	p := store.Prompt{Call: call, Turn: s.turn.ID, Model: s.turn.Model.Name, At: time.Now().UTC(),
+		Tokens: req.Stats.CalibratedTokens, System: system, Messages: messages}
+	if len(tools) > 0 {
+		raw, err := json.Marshal(tools)
+		if err != nil {
+			return fmt.Errorf("run: the tools of the call: %w", err)
+		}
+		p.Tools = string(raw)
+	}
+	return r.st.Update(ctx, func(tx store.Tx) error { return tx.PutPrompt(s.th.ID, p) })
 }
 
 func (r *Runner) parts(ctx context.Context, parts []llm.ContentPart, mask func(string) string) ([]llm.ContentPart, error) {

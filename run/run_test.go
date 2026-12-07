@@ -252,6 +252,54 @@ func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
 	}
 }
 
+// What a call was sent is kept, a segment at a time, and reads back as the
+// model got it.
+func TestARecordOfWhatTheModelWasSent(t *testing.T) {
+	f := setup(t, func(c tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"hello"`)} })
+	var sent []llm.ChatRequest
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		sent = append(sent, req)
+		if last := req.Messages[len(req.Messages)-1]; last.Role == llm.RoleTool {
+			return answer("it says hello")
+		}
+		return reply("", llm.ToolCall{ID: "call_1", Name: agent.ReadFileTool, Arguments: `{"path":"a.txt"}`})
+	}
+	f.ask("th", "what does a.txt say?")
+	f.run("th")
+	var prompts []store.Prompt
+	err := f.st.Read(context.Background(), func(r store.Reader) (err error) { prompts, err = r.Prompts("th"); return err })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prompts) != 2 {
+		t.Fatalf("the turn kept %d requests, want 2", len(prompts))
+	}
+	for i, p := range prompts {
+		if got, want := strings.Join(p.System, "\n\n"), sent[i].Messages[0].Content; got != want {
+			t.Errorf("call %d was sent the system prompt %q, kept %q", i+1, want, got)
+		}
+		if len(p.Messages) != len(sent[i].Messages)-1 {
+			t.Fatalf("call %d kept %d messages, the model got %d", i+1, len(p.Messages), len(sent[i].Messages)-1)
+		}
+		for j, text := range p.Messages {
+			var kept llm.ChatMessage
+			if err := json.Unmarshal([]byte(text), &kept); err != nil {
+				t.Fatalf("call %d message %d: %v", i+1, j, err)
+			}
+			if want := sent[i].Messages[j+1]; kept.Role != want.Role || kept.Content != want.Content {
+				t.Errorf("call %d message %d kept as %+v, sent as %+v", i+1, j, kept, want)
+			}
+		}
+		if p.Tools == "" {
+			t.Errorf("call %d kept no tools", i+1)
+		}
+	}
+	// The second step carries the first one's messages again, kept once.
+	if !strings.Contains(prompts[1].Messages[0], "what does a.txt say?") {
+		t.Errorf("the second step starts with %q", prompts[1].Messages[0])
+	}
+}
+
 func TestAnAnswerToAMessageThatWasOvertakenIsDropped(t *testing.T) {
 	f := setup(t, nil)
 	var asked [][]llm.ChatMessage

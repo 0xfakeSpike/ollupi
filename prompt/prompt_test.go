@@ -30,7 +30,7 @@ var wide = NewWindow("m", llm.Limits{Context: 200_000, Output: 8_000})
 
 func build(t *testing.T, w Window, v conversation.View) Request {
 	t.Helper()
-	r, err := w.Build(Context{Items: Transcript(v), Responses: v.Responses, System: "sys"})
+	r, err := w.Build(Context{Items: Transcript(v), Responses: v.Responses, Parts: []string{"sys"}})
 	if err != nil {
 		t.Fatal(err)
 	}
