@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Show what ollupi did in one trial, and what the tests said of it; see eval/README.md.
 
-    python3 eval/trace.py <trial folder> [--full]
+    python3 eval/trace.py <trial folder> [--full] [--prompt N]
+
+--prompt N prints the request of the trial's Nth model call, as the model was
+sent it, so that two versions' requests can be read side by side.
 """
 
 import argparse
@@ -197,10 +200,40 @@ def show_waste(items, clip):
         print(f"  {kind:20} {detail}")
 
 
+def show_prompt(trial, n, clip):
+    """The request of one model call: its system prompt by part, its messages, its tools."""
+    path = trial / "agent" / "ollupi-prompts.jsonl"
+    if not path.is_file():
+        print(f"\nno {path.name}: this trial kept no record of what the model was sent")
+        return
+    calls = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    if not 1 <= n <= len(calls):
+        print(f"\ncall {n} of {len(calls)}: this trial has no such call")
+        return
+    p = calls[n - 1]
+    print(f"\ncall {n} of {len(calls)} · turn {p.get('turn', '?')} · {p.get('tokens', 0)} tokens")
+    print("system:")
+    for i, part in enumerate(p.get("system") or [], 1):
+        print(f"  [{i}] {clip(part, 400)}")
+    print("messages:")
+    for i, raw in enumerate(p.get("messages") or [], 1):
+        try:
+            m = json.loads(raw)
+        except json.JSONDecodeError:
+            print(f"  [{i}] {clip(raw, 400)}")
+            continue
+        print(f"  [{i}] {m.get('role', '?')}: {clip(m.get('content') or '', 400)}")
+        for call in m.get("toolCalls") or []:
+            print(f"        → {call.get('name', '?')} {clip(call.get('arguments') or '', 200)}")
+    tools = p.get("tools") or ""
+    print("tools: " + (clip(tools, 400) if tools else "none"))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("trial", type=Path, help="eval/jobs/<job>/<task>__<id>")
     p.add_argument("--full", action="store_true", help="print texts and arguments whole")
+    p.add_argument("--prompt", type=int, metavar="N", help="print the request of the Nth model call")
     a = p.parse_args()
     clip = clipper(a.full)
 
@@ -222,6 +255,8 @@ def main():
     data = json.loads(items.read_text())
     show_turn(data["turn"], data["items"], clip)
     show_waste(data["items"], clip)
+    if a.prompt:
+        show_prompt(a.trial, a.prompt, clip)
 
 
 if __name__ == "__main__":

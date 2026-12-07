@@ -40,7 +40,11 @@ type System struct {
 	Project     string
 }
 
-func (w Window) System(s System, deferred []Tool) string {
+// SystemParts is the system prompt, part by part: the agent's own prompt, its
+// role's rules, the workspace's instructions, the skills it may load, the
+// tools it must ask for, where it works and which project. A part is kept and
+// attributed on its own, so a change to one of them costs the others nothing.
+func (w Window) SystemParts(s System, deferred []Tool) []string {
 	var parts []string
 	if s.Role.AnswersUser() {
 		own := strings.TrimSpace(s.Prompt)
@@ -65,7 +69,11 @@ func (w Window) System(s System, deferred []Tool) string {
 	if s.Project != "" {
 		parts = append(parts, fmt.Sprintf(projectSection, s.Project))
 	}
-	return strings.Join(parts, "\n\n")
+	return parts
+}
+
+func (w Window) System(s System, deferred []Tool) string {
+	return strings.Join(w.SystemParts(s, deferred), "\n\n")
 }
 
 func (w Window) listSkills(catalog []Skill) string {

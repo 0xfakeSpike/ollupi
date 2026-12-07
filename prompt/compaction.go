@@ -42,8 +42,8 @@ func (w Window) Compaction(in Context) (Request, error) {
 			if err != nil {
 				return Request{}, err
 			}
-			r := Request{System: in.System, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
-			r.Stats = w.stats(in.System, r.Messages, in.Tools)
+			r := Request{System: in.System(), SystemParts: in.Parts, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
+			r.Stats = w.stats(in.System(), r.Messages, in.Tools)
 			w.calibrate(&r.Stats, in.Items, in.Responses)
 			return r, nil
 		})

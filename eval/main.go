@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -126,6 +127,9 @@ func main() {
 	startedAt := time.Now()
 	var turns []string
 	var saving sync.Mutex
+	// written are the calls whose request already went to the prompts file.
+	written := map[string]bool{}
+	answered := -1
 	save := func() conversation.View {
 		saving.Lock()
 		defer saving.Unlock()
@@ -136,6 +140,14 @@ func main() {
 		if *out != "" && len(turns) > 0 {
 			if err := writeRun(*out, v, turns); err != nil {
 				log.Printf("eval: %v", err)
+			}
+			// A request is written once the model has answered it, which is
+			// what tells a new call from the last one.
+			if len(v.Responses) != answered {
+				answered = len(v.Responses)
+				if err := savePrompts(*out, h.Store, th.ID, written); err != nil {
+					log.Printf("eval: %v", err)
+				}
 			}
 		}
 		return v
@@ -284,6 +296,56 @@ func writeRun(path string, v conversation.View, turnIDs []string) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// savedPrompt is one model call as the model was sent it: the parts of its
+// system prompt, the messages and the tools, as text. It is written beside the
+// turn so that a later reading can tell what the model saw, not only what it
+// did with it.
+type savedPrompt struct {
+	Call     string   `json:"call"`
+	Turn     string   `json:"turn"`
+	Tokens   int      `json:"tokens"`
+	System   []string `json:"system"`
+	Messages []string `json:"messages"`
+	Tools    string   `json:"tools,omitempty"`
+}
+
+// savePrompts appends the requests of the calls that are not in the prompts
+// file yet, ollupi-prompts.jsonl beside the turn.
+func savePrompts(out string, st store.Store, thread string, written map[string]bool) error {
+	var calls []store.Prompt
+	err := st.Read(context.Background(), func(r store.Reader) (err error) {
+		calls, err = r.Prompts(thread)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	for _, c := range calls {
+		if written[c.Call] {
+			continue
+		}
+		written[c.Call] = true
+		raw, err := json.Marshal(savedPrompt{Call: c.Call, Turn: c.Turn, Tokens: c.Tokens,
+			System: c.System, Messages: c.Messages, Tools: c.Tools})
+		if err != nil {
+			return err
+		}
+		buf.Write(raw)
+		buf.WriteByte('\n')
+	}
+	if buf.Len() == 0 {
+		return nil
+	}
+	f, err := os.OpenFile(filepath.Join(filepath.Dir(out), "ollupi-prompts.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.Write(buf.Bytes())
+	return err
 }
 
 func logItem(it conversation.Item) {

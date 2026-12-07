@@ -3,6 +3,7 @@ package prompt
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
@@ -41,9 +42,14 @@ func (w Window) artifactBudget() int { return percentOf(w.inputTokens, artifactP
 type Context struct {
 	Items     []conversation.Item
 	Responses []conversation.Response
-	System    string
-	Tools     []llm.ToolSpec
+	// Parts is the system prompt, as Window.SystemParts gives it: kept apart
+	// so that the parts of a request can be stored and told apart by part.
+	Parts []string
+	Tools []llm.ToolSpec
 }
+
+// System is the system prompt as the model sees it.
+func (c Context) System() string { return strings.Join(c.Parts, "\n\n") }
 
 // Transcript groups items by turn for the model. A queued message can arrive
 // before the active turn's answer, but belongs after that turn once it starts.
@@ -77,6 +83,7 @@ func Transcript(v conversation.View) []conversation.Item {
 
 type Request struct {
 	System          string
+	SystemParts     []string
 	Messages        []llm.ChatMessage
 	NeedsCompaction bool
 	Stats           conversation.ContextStats
@@ -95,8 +102,8 @@ func (w Window) Build(in Context) (Request, error) {
 		if err != nil {
 			return Request{}, err
 		}
-		r := Request{System: in.System, Messages: messages}
-		r.Stats = w.stats(in.System, messages, in.Tools)
+		r := Request{System: in.System(), SystemParts: in.Parts, Messages: messages}
+		r.Stats = w.stats(in.System(), messages, in.Tools)
 		if s := latestRecall(in.Items); s != nil {
 			r.Stats.MemoryTokens = llm.EstimateTokens(s.Text)
 			r.Stats.GlobalMemory, r.Stats.LocalMemory = memory.Section(s.Memories, true), memory.Section(s.Memories, false)
@@ -127,7 +134,7 @@ func (w Window) clipsEnded(obs *observations, natives map[string][]byte, in Cont
 	if err != nil {
 		return false, err
 	}
-	saved := w.stats(in.System, full, in.Tools).MessagesTokens - w.stats(in.System, clipped, in.Tools).MessagesTokens
+	saved := w.stats(in.System(), full, in.Tools).MessagesTokens - w.stats(in.System(), clipped, in.Tools).MessagesTokens
 	return saved >= percentOf(w.inputTokens, compactMinPercent), nil
 }
 
