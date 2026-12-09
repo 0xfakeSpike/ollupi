@@ -13,10 +13,20 @@ import (
 const stoppedWithParent = "stopped with the turn that launched it"
 
 func (r *Runner) finish(ctx context.Context, s *step) error {
-	return r.st.Update(ctx, func(tx store.Tx) error { return End(tx, s.th.ID, conversation.Completed, "") })
+	r.turnEnded(ctx, s, conversation.Completed)
+	return r.st.Update(ctx, func(tx store.Tx) error {
+		return EndTurn(tx, s.th.ID, s.turn.ID, conversation.Completed, "")
+	})
 }
 
+// End ends the thread's active turn. EndTurn ends only the turn named, so a
+// failure recorded for one turn cannot land on the next queued one; an empty
+// turn means the active one.
 func End(tx store.Tx, thread string, status conversation.End, reason string) error {
+	return EndTurn(tx, thread, "", status, reason)
+}
+
+func EndTurn(tx store.Tx, thread, expected string, status conversation.End, reason string) error {
 	th, err := tx.Thread(thread)
 	if err != nil {
 		return err
@@ -27,6 +37,11 @@ func End(tx store.Tx, thread string, status conversation.End, reason string) err
 	}
 	turn, ok := v.Active()
 	if !ok {
+		return nil
+	}
+	if expected != "" && turn.ID != expected {
+		// The turn the caller ran has ended (an interrupt, a report); the
+		// active one is a different, queued turn that was never run.
 		return nil
 	}
 	items := v.ItemsOf(turn.ID)

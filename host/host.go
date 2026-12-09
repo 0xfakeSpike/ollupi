@@ -41,6 +41,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/0xfakeSpike/ollupi/tool/mcp"
 	"github.com/0xfakeSpike/ollupi/usage"
+	"github.com/0xfakeSpike/ollupi/workspace/history"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -150,11 +151,17 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	}
 	h.usage = usage.New(st)
 	hubTools.App = h.App
+	hist := history.New(st, envs.In)
+	lifecycle := turnLifecycle{rec: hist}
+	ending := &turnEnd{st: st, lifecycle: lifecycle, prepare: h.App.PrepareWorkspace}
+	h.App.SetBeforeEnd(ending.BeforeEnd)
 	runner := run.New(st, modelSet, h.Users.Tools, files,
 		run.Deployment{Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
-			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Devices: h.Devices})
+			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Lifecycle: lifecycle, Devices: h.Devices})
+	threads := schedule.Threads(runner.Run)
+	threads.BeforeEnd = ending.BeforeEnd
 	slots := cmp.Or(cfg.Slots, defaultSlots)
-	h.scheduler = schedule.New(st, schedule.Threads(runner.Run), slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
+	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
 		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
 	h.extractor = extract.New(st, modelSet.memory,

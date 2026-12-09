@@ -18,8 +18,14 @@ type Work struct {
 	Noun  string
 	Queue func(r store.Reader, limit int, full []string) ([]store.Runnable, error)
 	Run   func(ctx context.Context, id string) error
-	Fail  func(tx store.Tx, id, reason string) error
-	Heard func(e store.Event) (wake bool, stop func(store.Runnable) bool)
+	// Fail ends the job a worker ran; turn names the exact turn, so a turn
+	// that became active meanwhile is left alone.
+	Fail func(tx store.Tx, id, turn, reason string) error
+	// BeforeEnd is told about a job the scheduler is about to fail outside
+	// the runner, such as a turn that reached its time limit. It is an
+	// observation: it must not fail the end.
+	BeforeEnd func(ctx context.Context, id, expected string, status conversation.End)
+	Heard     func(e store.Event) (wake bool, stop func(store.Runnable) bool)
 }
 
 func Threads(runThread func(ctx context.Context, thread string) error) Work {
@@ -32,8 +38,8 @@ func Threads(runThread func(ctx context.Context, thread string) error) Work {
 	}
 }
 
-func failTurn(tx store.Tx, thread, reason string) error {
-	return run.End(tx, thread, conversation.Failed, reason)
+func failTurn(tx store.Tx, thread, turn, reason string) error {
+	return run.EndTurn(tx, thread, turn, conversation.Failed, reason)
 }
 
 func threadHeard(e store.Event) (bool, func(store.Runnable) bool) {
@@ -63,7 +69,7 @@ func Tasks(runTask func(ctx context.Context, task string) error) Work {
 	}
 }
 
-func failTask(tx store.Tx, task, reason string) error {
+func failTask(tx store.Tx, task, _, reason string) error {
 	return run.ReportTask(tx, task, tool.Result{Error: reason})
 }
 
@@ -222,7 +228,12 @@ func (s *Scheduler) start(ctx context.Context, job store.Runnable) {
 			if timedOut {
 				reason = fmt.Sprintf("the %s reached its time limit of %s", s.work.Noun, s.limit)
 			}
-			if err := s.st.Update(ctx, func(tx store.Tx) error { return s.work.Fail(tx, job.ID, reason) }); err != nil {
+			if s.work.BeforeEnd != nil {
+				s.work.BeforeEnd(ctx, job.ID, job.Turn, conversation.Failed)
+			}
+			if err := s.st.Update(ctx, func(tx store.Tx) error {
+				return s.work.Fail(tx, job.ID, job.Turn, reason)
+			}); err != nil {
 				s.fail(fmt.Errorf("schedule: end the failed %s %s: %w", s.work.Noun, job.ID, err))
 			}
 		}

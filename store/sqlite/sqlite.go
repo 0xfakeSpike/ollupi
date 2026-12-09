@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,26 @@ var _ store.Store = (*Store)(nil)
 // Open opens the store in home. Workspace roots are kept relative to the
 // user's home, so the file carries them to another machine.
 func Open(home string) (*Store, error) { return openAt(home, userHome()) }
+
+// OpenReadOnly opens an existing store for reading only. It creates nothing
+// and migrates nothing: the caller uses this for a store another process
+// already made, such as the RSI labeler reading a deployment.
+func OpenReadOnly(home string) (*Store, error) {
+	base := userHome()
+	path := filepath.Join(home, "data", "store.sqlite")
+	deployment := filepath.Join(home, "data", "deployment.sqlite")
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	if _, err := os.Stat(deployment); err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	r, err := sqlitedb.OpenAttachedReader(path, deploymentSchema, deployment, readers)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{r: r, base: base}, nil
+}
 
 // openAt opens the store in home relative to base, the home its workspace
 // roots are read and written against.
@@ -93,6 +114,9 @@ const readers = 4
 var errClosed = errors.New("store: closed")
 
 func (s *Store) Close() error {
+	if s.g == nil {
+		return sqlitedb.Close(s.r)
+	}
 	s.closing.Do(func() { close(s.quit) })
 	<-s.wrote
 	s.feed.Close()
@@ -104,6 +128,9 @@ func (s *Store) Gorm() *gorm.DB { return s.g }
 func (s *Store) Feed() *store.Feed { return s.feed }
 
 func (s *Store) Fence(epoch int64) error {
+	if s.g == nil {
+		return errors.New("store: opened read-only")
+	}
 	res := s.g.Exec(`INSERT INTO shard_epoch(id, epoch) VALUES (1, ?)
 		ON CONFLICT(id) DO UPDATE SET epoch = excluded.epoch WHERE shard_epoch.epoch <= excluded.epoch`, epoch)
 	if res.Error != nil {
@@ -132,6 +159,9 @@ type outcome struct {
 }
 
 func (s *Store) Update(ctx context.Context, fn func(store.Tx) error) error {
+	if s.g == nil {
+		return errors.New("store: opened read-only")
+	}
 	w := write{ctx: ctx, fn: fn, done: make(chan outcome, 1)}
 	select {
 	case s.writes <- w:

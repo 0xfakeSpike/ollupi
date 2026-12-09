@@ -27,6 +27,7 @@ import (
 	"syscall"
 
 	"github.com/0xfakeSpike/ollupi/agent"
+	homepkg "github.com/0xfakeSpike/ollupi/internal/home"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/server"
 	"github.com/0xfakeSpike/ollupi/skill"
@@ -59,7 +60,7 @@ func serve(args []string) int {
 	fs := flag.NewFlagSet("ollupi serve", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	var (
-		home           = fs.String("home", defaultHome(), "the server's folder: its database, attachments and workspaces")
+		home           = fs.String("home", homepkg.Default(), "the server's folder: its database, attachments and workspaces")
 		listen         = fs.String("listen", "127.0.0.1:7777", "the address the gateway listens on")
 		origins        = fs.String("allow-origin", "", "comma-separated WebSocket origin patterns to allow beyond loopback, e.g. ollupi for the desktop app")
 		hosts          = fs.String("allow-host", "", "comma-separated Host names the gateway serves beyond localhost, e.g. ollupi.example.com")
@@ -194,17 +195,6 @@ func newServer(ctx context.Context, home, secret, operator string, o options) (*
 		First:          server.Profile{ID: AdminProfile, Name: AdminName},
 		StarterSkills:  o.starter,
 	})
-}
-
-func defaultHome() string {
-	if v := os.Getenv("OLLUPI_HOME"); v != "" {
-		return v
-	}
-	dir, err := os.UserHomeDir()
-	if err != nil {
-		return ".ollupi"
-	}
-	return filepath.Join(dir, ".ollupi")
 }
 
 // firstOf is the first value that is not blank.

@@ -69,7 +69,17 @@ type App struct {
 	deployment  policy.Settings
 	hubEnabled  bool
 	checkouts   singleflight.Group
+	beforeEnd   BeforeEnd
 }
+
+// BeforeEnd is told that a turn is about to end outside the runner, as an
+// interrupt or a time limit does. It must not fail the end: it is an
+// observation, like run.Lifecycle.
+type BeforeEnd func(ctx context.Context, thread, expected string, status conversation.End)
+
+// SetBeforeEnd sets the observation made when a turn is interrupted or timed
+// out, where the runner may not be the one ending it.
+func (a *App) SetBeforeEnd(fn BeforeEnd) { a.beforeEnd = fn }
 
 // New makes the app of a deployment whose conversations run in the
 // environments of envs.
