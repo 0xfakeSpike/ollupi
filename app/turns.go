@@ -179,6 +179,21 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 }
 
 func (a *App) Interrupt(ctx context.Context, user, id, expected string) error {
+	if a.beforeEnd != nil {
+		// Validate before observing: a request for another user's conversation
+		// must not take a snapshot of it.
+		if err := a.st.Read(ctx, func(r store.Reader) error {
+			v, err := view(r, user, id)
+			if err != nil {
+				return err
+			}
+			_, err = activeTurn(v, expected)
+			return err
+		}); err != nil {
+			return err
+		}
+		a.beforeEnd(ctx, id, expected, conversation.Interrupted)
+	}
 	return a.st.Update(ctx, func(tx store.Tx) error {
 		v, err := view(tx, user, id)
 		if err != nil {
@@ -187,7 +202,7 @@ func (a *App) Interrupt(ctx context.Context, user, id, expected string) error {
 		if _, err := activeTurn(v, expected); err != nil {
 			return err
 		}
-		return run.End(tx, id, conversation.Interrupted, "interrupted by the user")
+		return run.EndTurn(tx, id, expected, conversation.Interrupted, "interrupted by the user")
 	})
 }
 

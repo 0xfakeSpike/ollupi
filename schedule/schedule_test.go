@@ -175,6 +175,36 @@ func TestARunThatFailsOrOverrunsEndsItsTurn(t *testing.T) {
 	}
 }
 
+func TestAFailedRunTellsBeforeEnd(t *testing.T) {
+	st := open(t)
+	before := make(chan string, 1)
+	work := Threads(func(context.Context, string) error { return errors.New("the model is gone") })
+	work.BeforeEnd = func(_ context.Context, id, _ string, status conversation.End) {
+		if status == conversation.Failed {
+			before <- id
+		}
+	}
+	s := New(st, work, 4, 4, time.Minute)
+	stop := start(t, s)
+	defer stop()
+	ask(t, st, "broken")
+	select {
+	case id := <-before:
+		if id != "broken" {
+			t.Errorf("before end heard %q", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("before end was not told")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for ended(t, st, "broken") == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the turn did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func launch(t *testing.T, st store.Store, thread, task string) {
 	t.Helper()
 	err := st.Update(context.Background(), func(tx store.Tx) error {

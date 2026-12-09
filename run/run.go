@@ -3,7 +3,9 @@ package run
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
@@ -24,6 +26,15 @@ type Attachments interface {
 	Get(ctx context.Context, key string) ([]byte, error)
 }
 
+// Lifecycle is told when a turn starts and ends. It is the one point where
+// the runtime touches something outside the conversation, and it does not
+// know what that something is: a workspace history, an audit log, or nothing.
+// A lifecycle failure is logged, never returned: it must not fail the turn.
+type Lifecycle interface {
+	TurnStarted(ctx context.Context, th store.Thread, ws account.Workspace, turn string) error
+	TurnEnded(ctx context.Context, th store.Thread, ws account.Workspace, turn string, status conversation.End) error
+}
+
 type Runner struct {
 	st               store.Store
 	models           Models
@@ -36,6 +47,7 @@ type Runner struct {
 	allowlist        []string
 	environment      func(ctx context.Context, user, environment string) (string, error)
 	prepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
+	lifecycle        Lifecycle
 	devices          Devices
 }
 
@@ -49,6 +61,8 @@ type Deployment struct {
 	// the system prompt: the environment it runs in.
 	Environment      func(ctx context.Context, user, environment string) (string, error)
 	PrepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
+	// Lifecycle is told when a turn starts and ends; nil turns it off.
+	Lifecycle Lifecycle
 	// Devices are the user's connected devices, which run the tools they
 	// declare; nil when none can connect.
 	Devices Devices
@@ -57,7 +71,7 @@ type Deployment struct {
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
 	return &Runner{st: st, models: models, tools: tools, attachments: attachments,
 		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
-		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace}
+		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace, lifecycle: d.Lifecycle}
 }
 
 func (r *Runner) Run(ctx context.Context, thread string) error {
@@ -66,15 +80,42 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 	}
 	var set tool.Set
 	var checkout *account.Workspace
+	var last account.Workspace
+	var current *step
+	started := map[string]bool{}
+	ended := false
+	defer func() {
+		// A turn that stopped in an error or a cancellation still has an end
+		// state worth keeping; a turn waiting for the user has not ended.
+		if current == nil || ended {
+			return
+		}
+		if last.Kind != "" {
+			current.workspace = last
+		}
+		endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		status := conversation.Failed
+		if ctx.Err() != nil {
+			status = conversation.Interrupted
+		}
+		r.turnEnded(endCtx, current, status)
+	}()
 	for {
 		s, err := r.load(ctx, thread)
 		if err != nil || s == nil {
 			return err
 		}
+		current = s
 		switch a := s.action.(type) {
 		case agent.Wait:
+			ended = true
 			return nil
 		case agent.Finish:
+			// load() stops before it reads the workspace of a finishing turn;
+			// keep the one the turn worked in for the end snapshot.
+			s.workspace = last
+			ended = true
 			return r.finish(ctx, s)
 		case agent.SkipTools:
 			if err := r.skip(ctx, s, a); err != nil {
@@ -91,6 +132,11 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 				checkout = &prepared
 			}
 			s.workspace.Root, s.workspace.Environment = checkout.Root, checkout.Environment
+		}
+		last = s.workspace
+		if !started[s.turn.ID] {
+			r.turnStarted(ctx, s)
+			started[s.turn.ID] = true
 		}
 		if set == nil {
 			if set, err = r.tools(ctx, s.th.User); err != nil {
@@ -238,6 +284,24 @@ func (s *step) caller(item string) tool.Caller {
 		c.Deferred = append(c.Deferred, t.Name)
 	}
 	return c
+}
+
+func (r *Runner) turnStarted(ctx context.Context, s *step) {
+	if r.lifecycle == nil || s == nil {
+		return
+	}
+	if err := r.lifecycle.TurnStarted(ctx, s.th, s.workspace, s.turn.ID); err != nil {
+		slog.Warn("run: the turn start", "thread", s.th.ID, "turn", s.turn.ID, "error", err)
+	}
+}
+
+func (r *Runner) turnEnded(ctx context.Context, s *step, status conversation.End) {
+	if r.lifecycle == nil || s == nil {
+		return
+	}
+	if err := r.lifecycle.TurnEnded(ctx, s.th, s.workspace, s.turn.ID, status); err != nil {
+		slog.Warn("run: the turn end", "thread", s.th.ID, "turn", s.turn.ID, "status", status, "error", err)
+	}
 }
 
 func (r *Runner) append(ctx context.Context, thread string, entries ...conversation.Entry) error {

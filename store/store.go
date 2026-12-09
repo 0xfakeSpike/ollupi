@@ -32,78 +32,19 @@ type Store interface {
 	Close() error
 }
 
-type Reader interface {
+// UserReader reads the deployment's users and the settings of one of them.
+// Reader and Tx are the whole view of the store; this is one part of it.
+type UserReader interface {
 	Users() ([]string, error)
 	// UserList is every user with their name, by id.
 	UserList() ([]account.User, error)
 	User(id string) (account.User, error)
 	Settings(user string) (account.Settings, error)
-	Workspaces(user string) ([]account.Workspace, error)
-	Workspace(user, id string) (account.Workspace, error)
-	// Scratch is the scratch workspace of one of the user's environments.
-	Scratch(user, environment string) (account.Workspace, error)
-	Environments(user string) ([]account.Environment, error)
-	Environment(user, id string) (account.Environment, error)
-	EnvironmentInUse(user, id string) (bool, error)
-	MCPServers(user string) ([]account.MCPServer, error)
-	CronJobs(user, thread string) ([]CronJobView, error)
-	CronJob(id string) (account.CronJob, error)
-	Due(now time.Time) ([]account.CronJob, error)
-	NextRun() (time.Time, bool, error)
-	Threads(user string, f ThreadFilter) (threads []Thread, more bool, err error)
-	Waiting(user string) ([]string, error)
-	// WaitingOnClient are the threads with a call that waits for one of the
-	// user's devices; every user's when user is empty.
-	WaitingOnClient(user string) ([]string, error)
-	Children(thread string) ([]Thread, error)
-	Calls(user, workspace, tool string) ([]conversation.Item, error)
-	Todos(user string, f TodoFilter) (todos []account.Todo, more bool, err error)
-	Todo(user string, id int64) (account.Todo, error)
-	Search(user string, terms []string, workspace string, limit int) (Found, error)
-	Busy() (int64, error)
-	Active(since time.Time) (int64, error)
-
-	Thread(id string) (Thread, error)
-	View(thread string) (conversation.View, error)
-	Page(thread string, before int64, limit int) (page Page, more bool, err error)
-	Runnable(limit int, except []string) ([]Runnable, error)
-	Tasks(limit int, except []string) ([]Runnable, error)
-	Task(id string) (Task, error)
-	Seq() (int64, error)
-
-	Memories(user string, places ...memory.Place) ([]memory.Memory, error)
-	Memory(user, id string) (memory.Memory, error)
-	MemoryState(user string) (memory.State, error)
-	EndedTurns(user string, after memory.Cursor, limit int) ([]memory.Cursor, error)
-	Unread(user string, after memory.Cursor) (int64, error)
-
-	// Catalog is the deployment's providers and their models, keys
-	// included, in order.
-	Catalog() ([]account.ModelProvider, error)
-	// CatalogSeq is the commit of the catalog in this read's snapshot.
-	CatalogSeq() (int64, error)
-
-	Skills(user string) ([]skill.Skill, error)
-	Skill(user, name string) (skill.Skill, error)
-	SkillFile(user, name, path string) ([]byte, error)
-	SkillFiles(user, name string) ([]skill.File, error)
-
-	// Prompt is what one model call of a thread was sent, and Prompts every
-	// call of the thread, oldest first.
-	Prompt(thread, call string) (Prompt, error)
-	Prompts(thread string) ([]Prompt, error)
-
-	// MissingUsage returns the modelResponded entries that have no usage row
-	// yet, in (thread, seq) order after the given key. A thread of "" reads
-	// every thread. The body is raw so the caller can skip an entry it cannot
-	// read instead of failing the whole batch.
-	MissingUsage(thread string, after UsageKey, limit int) (entries []UsageEntry, more bool, err error)
-	UsageBuckets(user string, q UsageQuery) ([]UsageBucket, error)
-	PresenceBuckets(user string, q PresenceQuery) ([]PresenceBucket, error)
 }
 
-type Tx interface {
-	Reader
+// UserWriter writes users and their settings. Reader and Tx are the whole view
+// of the store; this is one part of the writes Tx adds.
+type UserWriter interface {
 	// EnsureUser and CreateUser make a user with first, their first
 	// environment, which is never removed.
 	EnsureUser(id string, first account.Environment) error
@@ -111,32 +52,284 @@ type Tx interface {
 	CreateUser(u account.User, first account.Environment) error
 	SetUserName(id, name string) error
 	SetSettings(user string, s account.Settings) error
-	PutWorkspace(user string, w account.Workspace) error
-	AddTodo(user string, t account.Todo) (account.Todo, error)
-	PutTodo(user string, t account.Todo) error
+	DeleteUser(id string) ([]string, error)
+}
+
+// EnvironmentReader reads a user's environments and their MCP servers. Reader
+// and Tx are the whole view of the store; this is one part of it.
+type EnvironmentReader interface {
+	Environments(user string) ([]account.Environment, error)
+	Environment(user, id string) (account.Environment, error)
+	EnvironmentInUse(user, id string) (bool, error)
+	MCPServers(user string) ([]account.MCPServer, error)
+}
+
+// EnvironmentWriter writes a user's environments and their MCP servers. Reader
+// and Tx are the whole view of the store; this is one part of the writes Tx
+// adds.
+type EnvironmentWriter interface {
 	PutEnvironment(user string, e account.Environment) error
 	KeepEnvironmentState(user, id string, state json.RawMessage) error
 	DeleteEnvironment(user, id string) error
 	PutMCPServer(user string, s account.MCPServer) error
 	DeleteMCPServer(user, name string) error
+}
+
+// WorkspaceReader reads a user's workspaces, the scratch one included. Reader
+// and Tx are the whole view of the store; this is one part of it.
+type WorkspaceReader interface {
+	Workspaces(user string) ([]account.Workspace, error)
+	Workspace(user, id string) (account.Workspace, error)
+	// Scratch is the scratch workspace of one of the user's environments.
+	Scratch(user, environment string) (account.Workspace, error)
+}
+
+// WorkspaceWriter writes workspaces. Reader and Tx are the whole view of the
+// store; this is one part of the writes Tx adds.
+type WorkspaceWriter interface {
+	PutWorkspace(user string, w account.Workspace) error
+}
+
+// CronReader reads a user's cron jobs, the ones that are due and the next run
+// of any job. Reader and Tx are the whole view of the store; this is one part
+// of it.
+type CronReader interface {
+	CronJobs(user, thread string) ([]CronJobView, error)
+	CronJob(id string) (account.CronJob, error)
+	Due(now time.Time) ([]account.CronJob, error)
+	NextRun() (time.Time, bool, error)
+}
+
+// CronWriter writes cron jobs. Reader and Tx are the whole view of the store;
+// this is one part of the writes Tx adds.
+type CronWriter interface {
 	PutCronJob(j account.CronJob) error
 	DeleteCronJob(id string) error
-	PutMemory(m memory.Memory) error
-	SetMemoryState(user string, s memory.State) error
-	SetCatalog(providers []account.ModelProvider) error
-	PutSkill(user string, p skill.Package) error
-	DeleteSkill(user, name string) error
-	PutPrompt(thread string, p Prompt) error
-	PutUsage(u Usage) error
-	PutPresence(p Presence) error
-	DeleteThread(id string) error
-	DeleteUser(id string) ([]string, error)
+}
+
+// ConversationReader reads threads, turns and items: the conversations
+// themselves. Reader and Tx are the whole view of the store; this is one part
+// of it.
+type ConversationReader interface {
+	Threads(user string, f ThreadFilter) (threads []Thread, more bool, err error)
+	Waiting(user string) ([]string, error)
+	// WaitingOnClient are the threads with a call that waits for one of the
+	// user's devices; every user's when user is empty.
+	WaitingOnClient(user string) ([]string, error)
+	Children(thread string) ([]Thread, error)
+	Calls(user, workspace, tool string) ([]conversation.Item, error)
+	Search(user string, terms []string, workspace string, limit int) (Found, error)
+	Thread(id string) (Thread, error)
+	View(thread string) (conversation.View, error)
+	Page(thread string, before int64, limit int) (page Page, more bool, err error)
+}
+
+// ConversationWriter writes threads and the entries appended to their
+// conversations. Reader and Tx are the whole view of the store; this is one
+// part of the writes Tx adds.
+type ConversationWriter interface {
 	CreateThread(t Thread) error
 	UpdateThread(t Thread) error
 	Append(thread string, entries ...conversation.Entry) (conversation.View, error)
+	DeleteThread(id string) error
+}
+
+// SchedulerReader reads the queue the scheduler works through: runnable
+// threads and the tasks of deferred calls. Reader and Tx are the whole view of
+// the store; this is one part of it.
+type SchedulerReader interface {
+	Runnable(limit int, except []string) ([]Runnable, error)
+	Tasks(limit int, except []string) ([]Runnable, error)
+	Task(id string) (Task, error)
+}
+
+// SchedulerWriter writes the tasks the scheduler runs. Reader and Tx are the
+// whole view of the store; this is one part of the writes Tx adds.
+type SchedulerWriter interface {
 	CreateTask(t Task) error
 	StartTask(id string, at time.Time) error
 	DeleteTask(id string) error
+}
+
+// TodoReader reads a user's todos. Reader and Tx are the whole view of the
+// store; this is one part of it.
+type TodoReader interface {
+	Todos(user string, f TodoFilter) (todos []account.Todo, more bool, err error)
+	Todo(user string, id int64) (account.Todo, error)
+}
+
+// TodoWriter writes todos. Reader and Tx are the whole view of the store; this
+// is one part of the writes Tx adds.
+type TodoWriter interface {
+	AddTodo(user string, t account.Todo) (account.Todo, error)
+	PutTodo(user string, t account.Todo) error
+}
+
+// MemoryReader reads memories and how far they have been extracted. Reader and
+// Tx are the whole view of the store; this is one part of it.
+type MemoryReader interface {
+	Memories(user string, places ...memory.Place) ([]memory.Memory, error)
+	Memory(user, id string) (memory.Memory, error)
+	MemoryState(user string) (memory.State, error)
+	EndedTurns(user string, after memory.Cursor, limit int) ([]memory.Cursor, error)
+	Unread(user string, after memory.Cursor) (int64, error)
+}
+
+// MemoryWriter writes memories and their extraction state. Reader and Tx are
+// the whole view of the store; this is one part of the writes Tx adds.
+type MemoryWriter interface {
+	PutMemory(m memory.Memory) error
+	SetMemoryState(user string, s memory.State) error
+}
+
+// CatalogReader reads the deployment's model catalog. Reader and Tx are the
+// whole view of the store; this is one part of it.
+type CatalogReader interface {
+	// Catalog is the deployment's providers and their models, keys
+	// included, in order.
+	Catalog() ([]account.ModelProvider, error)
+	// CatalogSeq is the commit of the catalog in this read's snapshot.
+	CatalogSeq() (int64, error)
+}
+
+// CatalogWriter writes the model catalog. Reader and Tx are the whole view of
+// the store; this is one part of the writes Tx adds.
+type CatalogWriter interface {
+	SetCatalog(providers []account.ModelProvider) error
+}
+
+// SkillReader reads a user's skills and their files. Reader and Tx are the
+// whole view of the store; this is one part of it.
+type SkillReader interface {
+	Skills(user string) ([]skill.Skill, error)
+	Skill(user, name string) (skill.Skill, error)
+	SkillFile(user, name, path string) ([]byte, error)
+	SkillFiles(user, name string) ([]skill.File, error)
+}
+
+// SkillWriter writes skills. Reader and Tx are the whole view of the store;
+// this is one part of the writes Tx adds.
+type SkillWriter interface {
+	PutSkill(user string, p skill.Package) error
+	DeleteSkill(user, name string) error
+}
+
+// PromptReader reads what the model calls of a thread were sent. Reader and Tx
+// are the whole view of the store; this is one part of it.
+type PromptReader interface {
+	// Prompt is what one model call of a thread was sent, and Prompts every
+	// call of the thread, oldest first.
+	Prompt(thread, call string) (Prompt, error)
+	Prompts(thread string) ([]Prompt, error)
+}
+
+// PromptWriter writes the prompts of model calls. Reader and Tx are the whole
+// view of the store; this is one part of the writes Tx adds.
+type PromptWriter interface {
+	PutPrompt(thread string, p Prompt) error
+}
+
+// SnapshotReader reads a turn's workspace snapshots. Reader and Tx are the
+// whole view of the store; this is one part of it.
+type SnapshotReader interface {
+	// Snapshot is a turn's workspace state at one phase, and Snapshots both
+	// of them, start first.
+	Snapshot(thread, turn string, phase SnapshotPhase) (Snapshot, error)
+	Snapshots(thread, turn string) ([]Snapshot, error)
+}
+
+// SnapshotWriter writes a turn's workspace snapshots. Reader and Tx are the
+// whole view of the store; this is one part of the writes Tx adds.
+type SnapshotWriter interface {
+	PutSnapshot(s Snapshot) error
+	// ReplaceSnapshot stores an end snapshot again: an end taken before the
+	// turn was marked ended can be stale, and the real end must correct it.
+	ReplaceSnapshot(s Snapshot) error
+}
+
+// UsageReader reads model usage: the entries not counted yet and the buckets
+// of the ones that are. Reader and Tx are the whole view of the store; this is
+// one part of it.
+type UsageReader interface {
+	// MissingUsage returns the modelResponded entries that have no usage row
+	// yet, in (thread, seq) order after the given key. A thread of "" reads
+	// every thread. The body is raw so the caller can skip an entry it cannot
+	// read instead of failing the whole batch.
+	MissingUsage(thread string, after UsageKey, limit int) (entries []UsageEntry, more bool, err error)
+	UsageBuckets(user string, q UsageQuery) ([]UsageBucket, error)
+}
+
+// UsageWriter writes the usage of model responses. Reader and Tx are the whole
+// view of the store; this is one part of the writes Tx adds.
+type UsageWriter interface {
+	PutUsage(u Usage) error
+}
+
+// PresenceReader reads the time users spent in the app. Reader and Tx are the
+// whole view of the store; this is one part of it.
+type PresenceReader interface {
+	PresenceBuckets(user string, q PresenceQuery) ([]PresenceBucket, error)
+}
+
+// PresenceWriter writes the time users spent in the app. Reader and Tx are the
+// whole view of the store; this is one part of the writes Tx adds.
+type PresenceWriter interface {
+	PutPresence(p Presence) error
+}
+
+// FeedReader reads where the change feed of the deployment stands. Reader and
+// Tx are the whole view of the store; this is one part of it.
+type FeedReader interface {
+	Seq() (int64, error)
+}
+
+// DeploymentReader reads the deployment as a whole: the turns in progress or
+// queued and the users active since a time. Reader and Tx are the whole view
+// of the store; this is one part of it.
+type DeploymentReader interface {
+	Busy() (int64, error)
+	Active(since time.Time) (int64, error)
+}
+
+// Reader is everything a read sees: the whole view of the store, made of the
+// domain readers above.
+type Reader interface {
+	UserReader
+	EnvironmentReader
+	WorkspaceReader
+	CronReader
+	ConversationReader
+	SchedulerReader
+	TodoReader
+	MemoryReader
+	CatalogReader
+	SkillReader
+	PromptReader
+	SnapshotReader
+	UsageReader
+	PresenceReader
+	FeedReader
+	DeploymentReader
+}
+
+// Tx is a write transaction: the whole view Reader gives, plus one writer per
+// domain that has writes.
+type Tx interface {
+	Reader
+	UserWriter
+	EnvironmentWriter
+	WorkspaceWriter
+	CronWriter
+	ConversationWriter
+	SchedulerWriter
+	TodoWriter
+	MemoryWriter
+	CatalogWriter
+	SkillWriter
+	PromptWriter
+	SnapshotWriter
+	UsageWriter
+	PresenceWriter
 }
 
 // Prompt is one model call as it was sent: the parts of its system prompt,
@@ -170,6 +363,8 @@ type Runnable struct {
 	ID     string
 	User   string
 	Thread string
+	// Turn is the turn a queued thread will run; empty for a task.
+	Turn string
 }
 
 type Task struct {

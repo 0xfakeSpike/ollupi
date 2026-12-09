@@ -141,7 +141,12 @@ func (r reader) Page(thread string, before int64, limit int) (store.Page, bool, 
 }
 
 func (r reader) Runnable(limit int, except []string) ([]store.Runnable, error) {
-	return r.queue("SELECT id, user_id AS user, id AS thread FROM threads", []string{"runnable_since IS NOT NULL"},
+	// The turn is the one a worker will run: the oldest turn that has not
+	// ended. Carrying it lets a failure end that turn even if an interrupt
+	// lets the next queued turn become active first.
+	return r.queue(`SELECT id, user_id AS user, id AS thread,
+		coalesce((SELECT t.id FROM turns t WHERE t.thread_id = threads.id AND t.ended_seq IS NULL ORDER BY t.ord LIMIT 1), '') AS turn
+		FROM threads`, []string{"runnable_since IS NOT NULL"},
 		"parent_id IS NOT NULL, runnable_since, id", limit, except)
 }
 
