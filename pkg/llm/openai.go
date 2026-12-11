@@ -20,7 +20,7 @@ type OpenAI struct {
 
 func NewOpenAI(baseURL, apiKey string, calls int, limits map[string]Limits) *OpenAI {
 	opts := []option.RequestOption{option.WithEnvironmentProduction(), option.WithAPIKey(apiKey), option.WithMaxRetries(retries),
-		option.WithHTTPClient(httpClient), option.WithHeaderDel("OpenAI-Organization"), option.WithHeaderDel("OpenAI-Project")}
+		option.WithHTTPClient(openAIHTTP), option.WithHeaderDel("OpenAI-Organization"), option.WithHeaderDel("OpenAI-Project")}
 	if apiKey == "" {
 		opts = append(opts, option.WithHeaderDel("Authorization"))
 	}

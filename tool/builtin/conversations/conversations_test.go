@@ -138,6 +138,38 @@ func TestTheTraceKeepsTheTailOfALongTurn(t *testing.T) {
 	}
 }
 
+func TestTheTraceSpendsItsItemsOnTheNewestTurns(t *testing.T) {
+	f := setup(t)
+	err := f.st.Update(f.ctx, func(tx store.Tx) error {
+		_, err := tx.Append("t-swift",
+			conversation.Entry{Turn: "turn1", Body: conversation.TurnEnded{Status: conversation.Completed}},
+			conversation.Entry{Turn: "turn2", Body: conversation.TurnQueued{Model: llm.Model{Name: "local"}, Role: string(agent.FullMain)}},
+			conversation.Entry{Turn: "turn2", Item: "m2", Body: conversation.UserMessage{Text: "next: write the transport"}},
+			conversation.Entry{Turn: "turn2", Item: "e2", Body: conversation.ModelFailed{Error: "model request failed (HTTP 500)"}},
+			conversation.Entry{Turn: "turn2", Item: "a2", Body: conversation.AgentMessage{Text: "done"}},
+		)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.call("t-swift", agent.ReadTraceTool, map[string]any{"conversation": "t-swift", "turns": 2, "items": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Trace
+	json.Unmarshal(out, &got)
+	if len(got.Turns) != 2 || got.Turns[0].ID != "turn1" || got.Turns[1].ID != "turn2" {
+		t.Fatalf("the turns %+v", got.Turns)
+	}
+	if newest := got.Turns[1]; len(newest.Items) != 2 || newest.Skipped != 1 || newest.Items[1].Text != "done" {
+		t.Errorf("the newest turn %+v", newest)
+	}
+	if older := got.Turns[0]; len(older.Items) != 0 || older.Skipped != 4 {
+		t.Errorf("the older turn %+v", older)
+	}
+}
+
 func TestFindListsAWorkspaceByNameOrFolder(t *testing.T) {
 	f := setup(t)
 	for _, ref := range []string{"swift client", "ollupi-ios", "w-swift"} {

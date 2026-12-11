@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -82,7 +83,7 @@ func askFailedServer(t *testing.T, status int, body string) error {
 	}))
 	defer srv.Close()
 	client := openai.NewClient(option.WithBaseURL(srv.URL), option.WithAPIKey("key"),
-		option.WithMaxRetries(0), option.WithHTTPClient(srv.Client()))
+		option.WithMaxRetries(0), option.WithHTTPClient(openAIHTTP))
 	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
 		Model:    "local",
 		Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hi")},
@@ -114,11 +115,42 @@ func TestRequestFailureNamesTheServersReason(t *testing.T) {
 	}
 }
 
-func TestRequestFailureWithoutABodyKeepsTheOldWording(t *testing.T) {
+func TestRequestFailureWithoutABodyKeepsItsStatus(t *testing.T) {
 	got := safeRequestError(askFailedServer(t, http.StatusInternalServerError, "")).Error()
 	t.Log(got)
-	if !strings.Contains(got, "check the selected connection") {
+	if !strings.Contains(got, "HTTP 500") || !strings.Contains(got, "Internal Server Error") {
 		t.Errorf("bodyless failure %q", got)
+	}
+}
+
+func TestRequestFailureWithoutAStatusKeepsTheOldWording(t *testing.T) {
+	// A transport that broke before a status came back is all the engine knows.
+	got := safeRequestError(errors.New("unexpected end of JSON input")).Error()
+	if want := "model request failed; check the selected connection and try again"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestRequestFailureKeepsAStatusTheSdkCannotRead(t *testing.T) {
+	// llama.cpp answers some refusals with a status and nothing else, or with
+	// words that are not JSON; read plainly, the SDK turns either into a decode
+	// error and the user is left with no status and no reason.
+	cases := map[string]struct {
+		body string
+		want []string
+	}{
+		"nothing":      {"", []string{"HTTP 500", "Internal Server Error"}},
+		"plain words":  {"prompt is too long", []string{"HTTP 500", "prompt is too long"}},
+		"own envelope": {`{"message":"no slot available","code":500}`, []string{"HTTP 500", "no slot available"}},
+	}
+	for name, c := range cases {
+		got := safeRequestError(askFailedServer(t, http.StatusInternalServerError, c.body)).Error()
+		t.Logf("%s: %s", name, got)
+		for _, want := range c.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %q does not carry %q", name, got, want)
+			}
+		}
 	}
 }
 
