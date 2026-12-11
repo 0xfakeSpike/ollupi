@@ -32,9 +32,9 @@ const (
 	maxFound     = 50
 
 	defaultTraceTurns = 1
-	maxTraceTurns     = 10
+	maxTraceTurns     = 50
 	defaultTraceItems = 20
-	maxTraceItems     = 120
+	maxTraceItems     = 200
 )
 
 type Provider struct{ St store.Store }
@@ -58,7 +58,7 @@ func (FindArgs) Constrain(s *jsonschema.Schema) {
 type TraceArgs struct {
 	Conversation string `json:"conversation" jsonschema:"Id of the conversation, as find_conversations gives it."`
 	Turns        int    `json:"turns,omitempty" jsonschema:"How many of the latest turns to show."`
-	Items        int    `json:"items,omitempty" jsonschema:"How many of the latest items of each turn to show."`
+	Items        int    `json:"items,omitempty" jsonschema:"How many of the latest items to show across those turns."`
 }
 
 func (TraceArgs) Constrain(s *jsonschema.Schema) {
@@ -66,7 +66,7 @@ func (TraceArgs) Constrain(s *jsonschema.Schema) {
 	s.Properties["turns"].Minimum, s.Properties["turns"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(float64(maxTraceTurns))
 	s.Properties["turns"].Description = fmt.Sprintf("How many of the latest turns to show; default %d.", defaultTraceTurns)
 	s.Properties["items"].Minimum, s.Properties["items"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(float64(maxTraceItems))
-	s.Properties["items"].Description = fmt.Sprintf("How many of the latest items of each turn to show; default %d.", defaultTraceItems)
+	s.Properties["items"].Description = fmt.Sprintf("How many of the latest items to show across the turns asked for; default %d.", defaultTraceItems)
 }
 
 type Found struct {
@@ -201,24 +201,33 @@ func (p Provider) trace(ctx context.Context, c tool.Call) (kit.Result, error) {
 	}
 	out := Trace{Conversation: th.ID, Title: th.Title, Status: th.Status, Waiting: string(v.Waiting()), Turns: []TracedTurn{}}
 	n := min(cmp.Or(args.Turns, defaultTraceTurns), maxTraceTurns)
-	items := min(cmp.Or(args.Items, defaultTraceItems), maxTraceItems)
-	for _, t := range v.Turns[max(0, len(v.Turns)-n):] {
-		traced := TracedTurn{ID: t.ID, Queued: t.QueuedAt.Format(minute), Ended: ended(t.Ended), Items: []TracedItem{}}
-		all := v.ItemsOf(t.ID)
-		kept := make([]conversation.Item, 0, items)
-		shows := 0
-		for i := len(all) - 1; i >= 0; i-- {
-			if !shown(all[i]) {
-				continue
-			}
-			shows++
-			if len(kept) < items {
-				kept = append(kept, all[i])
+	budget := min(cmp.Or(args.Items, defaultTraceItems), maxTraceItems)
+	from := max(0, len(v.Turns)-n)
+	picked := make([][]conversation.Item, len(v.Turns)-from)
+	// The items are taken from the newest turn backwards, so a long history of
+	// short turns and one long turn cost the same to read.
+	for i := len(v.Turns) - 1; i >= from && budget > 0; i-- {
+		all := v.ItemsOf(v.Turns[i].ID)
+		kept := []conversation.Item{}
+		for j := len(all) - 1; j >= 0 && len(kept) < budget; j-- {
+			if shown(all[j]) {
+				kept = append(kept, all[j])
 			}
 		}
-		traced.Skipped = shows - len(kept)
-		for i := len(kept) - 1; i >= 0; i-- {
-			traced.Items = append(traced.Items, trace(kept[i]))
+		budget -= len(kept)
+		picked[i-from] = kept
+	}
+	for i, t := range v.Turns[from:] {
+		traced := TracedTurn{ID: t.ID, Queued: t.QueuedAt.Format(minute), Ended: ended(t.Ended), Items: []TracedItem{}}
+		shows := 0
+		for _, it := range v.ItemsOf(t.ID) {
+			if shown(it) {
+				shows++
+			}
+		}
+		traced.Skipped = shows - len(picked[i])
+		for j := len(picked[i]) - 1; j >= 0; j-- {
+			traced.Items = append(traced.Items, trace(picked[i][j]))
 		}
 		out.Turns = append(out.Turns, traced)
 	}
