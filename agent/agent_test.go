@@ -265,6 +265,7 @@ func TestHavingNamesTheRolesThatKeepATool(t *testing.T) {
 		want     []Name
 	}{
 		{HubProvider, []Name{HubMain}},
+		{ConversationsProvider, []Name{FullMain, CompactMain, HubMain}},
 		{SubagentsProvider, []Name{FullMain, CompactMain}},
 		{"github", []Name{FullMain, CompactMain, GeneralSub, HubMain}},
 		{WebProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, HubMain}},

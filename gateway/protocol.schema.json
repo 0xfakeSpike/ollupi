@@ -1002,6 +1002,25 @@
         "interrupted"
       ]
     },
+    "Ended": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/End"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "EnvironmentAddParams": {
       "type": "object",
       "properties": {
@@ -1396,6 +1415,47 @@
       "required": [
         "kind",
         "size"
+      ],
+      "additionalProperties": false
+    },
+    "FindArgs": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "string",
+          "description": "Id, name or folder of the workspace whose conversations to list; left out, the workspace this conversation is in."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "How many conversations to list, newest first; default 20.",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "Found": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "string"
+        },
+        "conversations": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/Summary"
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workspace",
+        "conversations"
       ],
       "additionalProperties": false
     },
@@ -3940,6 +4000,49 @@
       ],
       "additionalProperties": false
     },
+    "Summary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "queued": {
+          "type": "integer"
+        },
+        "updated": {
+          "type": "string"
+        },
+        "lastTurn": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Ended"
+            }
+          ]
+        },
+        "lastAnswer": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status",
+        "updated"
+      ],
+      "additionalProperties": false
+    },
     "TerminalOpenParams": {
       "type": "object",
       "properties": {
@@ -4595,6 +4698,139 @@
       },
       "required": [
         "data"
+      ],
+      "additionalProperties": false
+    },
+    "Trace": {
+      "type": "object",
+      "properties": {
+        "conversation": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "waiting": {
+          "type": "string",
+          "description": "What the active turn waits for: approval, input, client or reports."
+        },
+        "turns": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/TracedTurn"
+          }
+        }
+      },
+      "required": [
+        "conversation",
+        "status",
+        "turns"
+      ],
+      "additionalProperties": false
+    },
+    "TraceArgs": {
+      "type": "object",
+      "properties": {
+        "conversation": {
+          "type": "string",
+          "description": "Id of the conversation, as find_conversations gives it.",
+          "minLength": 1
+        },
+        "turns": {
+          "type": "integer",
+          "description": "How many of the latest turns to show; default 1.",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "items": {
+          "type": "integer",
+          "description": "How many of the latest items of each turn to show; default 20.",
+          "minimum": 1,
+          "maximum": 120
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "additionalProperties": false
+    },
+    "TracedItem": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "status": {
+          "$ref": "#/$defs/ItemStatus"
+        },
+        "at": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "status",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "TracedTurn": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "queued": {
+          "type": "string"
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Ended"
+            }
+          ]
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "items": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/TracedItem"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "queued",
+        "items"
       ],
       "additionalProperties": false
     },
@@ -6418,6 +6654,14 @@
         "$ref": "#/$defs/SubagentLaunched"
       }
     },
+    "find_conversations": {
+      "arguments": {
+        "$ref": "#/$defs/FindArgs"
+      },
+      "output": {
+        "$ref": "#/$defs/Found"
+      }
+    },
     "general-sub-agent": {
       "arguments": {
         "$ref": "#/$defs/SubagentCall"
@@ -6461,6 +6705,14 @@
       },
       "output": {
         "$ref": "#/$defs/HubTurns"
+      }
+    },
+    "read_conversation_trace": {
+      "arguments": {
+        "$ref": "#/$defs/TraceArgs"
+      },
+      "output": {
+        "$ref": "#/$defs/Trace"
       }
     },
     "read_file": {
@@ -6522,6 +6774,7 @@
   "providers": [
     "cron",
     "skills",
+    "conversations",
     "memory"
   ]
 }

@@ -45,6 +45,8 @@ const (
 	SendMessageTool       = "send_message"
 	ListConversationsTool = "list_conversations"
 	ReadConversationTool  = "read_conversation"
+	FindConversationsTool = "find_conversations"
+	ReadTraceTool         = "read_conversation_trace"
 	AddTodoTool           = "add_todo"
 	UpdateTodoTool        = "update_todo"
 	ListTodosTool         = "list_todos"
@@ -56,6 +58,7 @@ const (
 	SubagentsProvider     = "subagents"
 	CronProvider          = "cron"
 	WorkspaceProvider     = "workspace"
+	ConversationsProvider = "conversations"
 	HubProvider           = "hub"
 	compactBelowTokens    = 16_384
 )
@@ -97,7 +100,7 @@ var roles = map[Name]Role{
 		Own: []policy.Layer{{Of: "the hub's role", Without: []string{SubagentsProvider, BrowserProvider},
 			Settings: policy.Settings{Rules: policy.Rules{Allow: []string{StartConversationTool, SendMessageTool}}}}}, Limits: standard},
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true,
-		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, HubProvider}}}, Limits: deep},
+		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider, HubProvider}}}, Limits: deep},
 	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true,
 		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider},
 			Settings: readOnly}}, Limits: deep},
