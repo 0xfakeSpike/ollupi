@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -213,6 +214,51 @@ func TestCheckoutReusesAnExistingRepositoryAndCleansUpFailure(t *testing.T) {
 	}
 	if _, err := checkoutRepository(ctx, b, "https://github.com/owner/another", root, slug); !errors.Is(err, ErrInvalidPath) {
 		t.Fatalf("reused a different repository: %v", err)
+	}
+}
+
+type originCommandBox struct {
+	sandbox.Box
+	result sandbox.Result
+	err    error
+}
+
+func (b originCommandBox) Run(context.Context, sandbox.Command) (sandbox.Result, error) {
+	return b.result, b.err
+}
+
+func TestCheckoutReportsWhyItCouldNotReadOrigin(t *testing.T) {
+	const url = "https://github.com/owner/project"
+	const license = "You have not agreed to the Xcode and Apple SDKs license."
+	dir := t.TempDir()
+	checkoutGit(t, dir, "init", "-q")
+	local := must[sandbox.Box](t)(harnessbox.New(dir))
+	t.Cleanup(func() { local.Close() })
+
+	for _, tc := range []struct {
+		name string
+		box  sandbox.Box
+		want string
+	}{
+		{"missing origin", local, "no remote.origin.url"},
+		{"empty origin", originCommandBox{Box: local, result: sandbox.Result{Stdout: "\n"}}, "no remote.origin.url"},
+		{"runner error", originCommandBox{Box: local, err: context.DeadlineExceeded}, "context deadline exceeded"},
+		{"runner timeout with output", originCommandBox{Box: local, err: errors.New("git timed out; stdout: https://user:secret@example.com/repo")}, "git timed out; stdout: [URL]"},
+		{"license on stderr", originCommandBox{Box: local, result: sandbox.Result{ExitCode: 69, Stderr: license, Stdout: "Press enter to continue"}}, "status 69: " + license},
+		{"license on stdout", originCommandBox{Box: local, result: sandbox.Result{ExitCode: 1, Stdout: "\n" + license + "\nPress enter to display the license"}}, "status 1: " + license},
+		{"silent failure", originCommandBox{Box: local, result: sandbox.Result{ExitCode: 128}}, "status 128"},
+		{"URL in diagnostic", originCommandBox{Box: local, result: sandbox.Result{ExitCode: 1, Stderr: "fatal: invalid URL https://user:secret@example.com/repo"}}, "status 1: fatal: invalid URL [URL]"},
+		{"mismatched origin", originCommandBox{Box: local, result: sandbox.Result{Stdout: "https://user:secret@example.com/other/repo"}}, "does not match"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := checkRepository(t.Context(), tc.box, url, dir)
+			if !errors.Is(err, ErrInvalidPath) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error includes origin credentials: %v", err)
+			}
+		})
 	}
 }
 
