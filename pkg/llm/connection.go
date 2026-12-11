@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 
@@ -64,6 +65,9 @@ func (c connection) acquire(ctx context.Context) (func(), error) {
 }
 
 func safeRequestError(err error) error {
+	// The message returned below is the same for every transport failure, so the
+	// error as it arrived is kept here: it is the only record of what broke.
+	slog.Warn("llm: the model request failed", "err", err)
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
