@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
@@ -80,6 +81,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	completions.Options = append([]option.RequestOption(nil), completions.Options...)
 	sent := &capture{limit: errorBodyLimit}
 	ctx = withCapture(ctx, sent)
+	started := time.Now()
 	stream := completions.NewStreaming(ctx, params, requestOptions...)
 	defer stream.Close()
 	var acc streamAccumulator
@@ -91,7 +93,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		Emit(onDelta, delta)
 	}
 	if err := stream.Err(); err != nil {
-		return ChatResponse{}, requestError(err, sent.note())
+		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
 	}
 	return acc.response()
 }

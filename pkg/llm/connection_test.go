@@ -211,7 +211,7 @@ func TestRequestFailureSaysWhatTheServerSent(t *testing.T) {
 		}
 		got := err.Error()
 		t.Logf("%s: %s", name, got)
-		if !strings.Contains(got, "the server sent: data:") {
+		if !strings.Contains(got, "the server sent: data:") || !strings.Contains(got, "byte") {
 			t.Errorf("%s: %q does not carry what the server sent", name, got)
 		}
 	}
