@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go"
@@ -85,6 +86,25 @@ func (c *capture) note() string {
 		return "the server sent no body"
 	}
 	return "the server sent: " + oneLine(string(c.body))
+}
+
+// report is the note with the two facts that say whether a cutoff was a clock:
+// how many bytes came, and how long the call had been waiting when it ended.
+func (c *capture) report(elapsed time.Duration) string {
+	c.mu.Lock()
+	sent, arrived := len(c.body), c.arrived
+	c.mu.Unlock()
+	noun := "bytes"
+	if sent == 1 {
+		noun = "byte"
+	}
+	switch {
+	case !arrived:
+		return ""
+	case sent == 0:
+		return fmt.Sprintf("the server sent no body (after %s)", elapsed.Round(time.Second))
+	}
+	return fmt.Sprintf("the server sent: %s (%d %s, after %s)", oneLine(string(c.body)), sent, noun, elapsed.Round(time.Second))
 }
 
 type recorded struct {
