@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -332,6 +334,14 @@ func migrateRepository(parentCtx context.Context, box sandbox.Box, w account.Wor
 	return dir, nil
 }
 
+// Git and runner diagnostics can contain remote URLs with embedded credentials.
+var checkoutDiagnosticURL = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
+
+func checkoutDiagnostic(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return clipRunes(checkoutDiagnosticURL.ReplaceAllString(line, "[URL]"), 512)
+}
+
 func checkRepository(ctx context.Context, box sandbox.Box, url, dir string) (string, error) {
 	if _, err := box.Directory(ctx, dir); err != nil {
 		return "", err
@@ -340,7 +350,23 @@ func checkRepository(ctx context.Context, box sandbox.Box, url, dir string) (str
 		return "", fmt.Errorf("%w: the existing checkout is missing Git metadata", ErrInvalidPath)
 	}
 	out, err := box.Run(ctx, sandbox.Command{Program: "git", Args: []string{"config", "--local", "--get", "remote.origin.url"}, Cwd: dir, Timeout: 15 * time.Second})
-	if err != nil || out.ExitCode != 0 || !account.SameGitHubRepository(url, strings.TrimSpace(out.Stdout)) {
+	if err != nil {
+		return "", fmt.Errorf("%w: could not read remote.origin.url with git config: %s", ErrInvalidPath, checkoutDiagnostic(err.Error()))
+	}
+	origin := strings.TrimSpace(out.Stdout)
+	stderr := strings.TrimSpace(out.Stderr)
+	// A missing key makes git config --get exit 1 without any output.
+	if origin == "" && (out.ExitCode == 0 || (out.ExitCode == 1 && stderr == "")) {
+		return "", fmt.Errorf("%w: the existing checkout has no remote.origin.url configured", ErrInvalidPath)
+	}
+	if out.ExitCode != 0 {
+		msg := fmt.Sprintf("git config --local --get remote.origin.url exited with status %d", out.ExitCode)
+		if detail := checkoutDiagnostic(cmp.Or(stderr, origin)); detail != "" {
+			msg += ": " + detail
+		}
+		return "", fmt.Errorf("%w: %s", ErrInvalidPath, msg)
+	}
+	if !account.SameGitHubRepository(url, origin) {
 		return "", fmt.Errorf("%w: the existing checkout does not match this GitHub repository", ErrInvalidPath)
 	}
 	return dir, nil
