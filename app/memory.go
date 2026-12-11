@@ -26,10 +26,13 @@ func (a *App) Memories(ctx context.Context, user string, place memory.Place) (ms
 	return ms, seq, err
 }
 
+// MemoryStatus is a user's memory state with how much extraction is left to
+// do: PendingTurns counts the ended turns the extractor has not yet taken from
+// the queue, archived conversations included, because it is that queue's length.
 type MemoryStatus struct {
 	memory.State
-	Unread int64
-	Active int
+	PendingTurns int64
+	Active       int
 }
 
 func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, error) {
@@ -38,7 +41,7 @@ func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, erro
 		if s.State, err = r.MemoryState(user); err != nil {
 			return err
 		}
-		if s.Unread, err = r.Unread(user, s.State.Cursor); err != nil {
+		if s.PendingTurns, err = r.PendingTurns(user, s.State.Cursor); err != nil {
 			return err
 		}
 		ms, err := r.Memories(user)

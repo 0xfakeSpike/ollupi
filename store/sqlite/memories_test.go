@@ -91,3 +91,34 @@ func TestEndedTurnsAreReadInTheOrderTheyEnded(t *testing.T) {
 		t.Errorf("a user never read: %+v", none)
 	}
 }
+
+func TestPendingTurnsCountArchivedConversations(t *testing.T) {
+	s := open(t, t.TempDir())
+	start(t, s, "u", "live")
+	start(t, s, "u", "old")
+	for _, thread := range []string{"live", "old"} {
+		update(t, s, func(tx store.Tx) error {
+			_, err := tx.Append(thread, conversation.Entry{Turn: "t1", Body: conversation.TurnEnded{Status: conversation.Completed}})
+			return err
+		})
+	}
+	update(t, s, func(tx store.Tx) error {
+		th, err := tx.Thread("old")
+		if err != nil {
+			return err
+		}
+		at := time.Now().UTC()
+		th.Archived = &at
+		return tx.UpdateThread(th)
+	})
+	if n := read(t, s, func(r store.Reader) (int64, error) { return r.PendingTurns("u", memory.Cursor{}) }); n != 2 {
+		t.Fatalf("pending turns %d, want both conversations", n)
+	}
+	ended := read(t, s, func(r store.Reader) ([]memory.Cursor, error) { return r.EndedTurns("u", memory.Cursor{}, 10) })
+	if len(ended) != 2 {
+		t.Fatalf("ended %+v", ended)
+	}
+	if n := read(t, s, func(r store.Reader) (int64, error) { return r.PendingTurns("u", ended[0]) }); n != 1 {
+		t.Errorf("pending turns %d after the live one, want the archived conversation's turn still counted", n)
+	}
+}

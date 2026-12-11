@@ -172,7 +172,7 @@ type MemoryReader interface {
 	Memory(user, id string) (memory.Memory, error)
 	MemoryState(user string) (memory.State, error)
 	EndedTurns(user string, after memory.Cursor, limit int) ([]memory.Cursor, error)
-	Unread(user string, after memory.Cursor) (int64, error)
+	PendingTurns(user string, after memory.Cursor) (int64, error)
 }
 
 // MemoryWriter writes memories and their extraction state. Reader and Tx are

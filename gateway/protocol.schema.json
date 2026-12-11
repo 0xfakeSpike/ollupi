@@ -2662,7 +2662,7 @@
         "enabled": {
           "type": "boolean"
         },
-        "unread": {
+        "pendingTurns": {
           "type": "integer"
         },
         "active": {
@@ -2711,7 +2711,7 @@
       },
       "required": [
         "enabled",
-        "unread",
+        "pendingTurns",
         "active",
         "skipped"
       ],

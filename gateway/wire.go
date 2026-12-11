@@ -282,16 +282,19 @@ func memoryRow(m memory.Memory) MemoryRow {
 		Text: m.Text, Status: m.Status, UserEdited: m.UserEdited, Sources: nonNil(m.Sources), CreatedAt: m.Created, UpdatedAt: m.Updated}
 }
 
+// MemoryStatus is what the memory panel reports. PendingTurns is the length of
+// the extraction queue: ended turns the extractor has not reached yet, those of
+// archived conversations included, since those are learned from too.
 type MemoryStatus struct {
-	Enabled     bool            `json:"enabled"`
-	Unread      int64           `json:"unread"`
-	Active      int             `json:"active"`
-	Attempts    int             `json:"attempts,omitempty"`
-	NextAttempt *time.Time      `json:"nextAttempt,omitempty"`
-	Skipped     int64           `json:"skipped"`
-	LastSuccess *time.Time      `json:"lastSuccess,omitempty"`
-	LastFailure *memory.Failure `json:"lastFailure,omitempty"`
-	LastSkip    *memory.Skip    `json:"lastSkip,omitempty"`
+	Enabled      bool            `json:"enabled"`
+	PendingTurns int64           `json:"pendingTurns"`
+	Active       int             `json:"active"`
+	Attempts     int             `json:"attempts,omitempty"`
+	NextAttempt  *time.Time      `json:"nextAttempt,omitempty"`
+	Skipped      int64           `json:"skipped"`
+	LastSuccess  *time.Time      `json:"lastSuccess,omitempty"`
+	LastFailure  *memory.Failure `json:"lastFailure,omitempty"`
+	LastSkip     *memory.Skip    `json:"lastSkip,omitempty"`
 }
 
 type SettingsRow struct {

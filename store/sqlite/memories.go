@@ -99,13 +99,13 @@ func (r reader) EndedTurns(owner string, after memory.Cursor, limit int) ([]memo
 	return out, nil
 }
 
-func (r reader) Unread(owner string, after memory.Cursor) (int64, error) {
+func (r reader) PendingTurns(owner string, after memory.Cursor) (int64, error) {
 	var n int64
 	err := r.g.Raw(`SELECT count(*) FROM turns t JOIN threads th ON th.id = t.thread_id
 		WHERE t.ended_seq IS NOT NULL AND (t.ended_seq, t.thread_id, t.id) > (?, ?, ?) AND th.user_id = ?`,
 		after.Seq, after.Thread, after.Turn, owner).Scan(&n).Error
 	if err != nil {
-		return 0, fmt.Errorf("store: the unread turns of user %s: %w", owner, err)
+		return 0, fmt.Errorf("store: the pending turns of user %s: %w", owner, err)
 	}
 	return n, nil
 }
