@@ -78,6 +78,8 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 
 	completions := c.client.Chat.Completions
 	completions.Options = append([]option.RequestOption(nil), completions.Options...)
+	sent := &capture{limit: errorBodyLimit}
+	ctx = withCapture(ctx, sent)
 	stream := completions.NewStreaming(ctx, params, requestOptions...)
 	defer stream.Close()
 	var acc streamAccumulator
@@ -89,7 +91,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		Emit(onDelta, delta)
 	}
 	if err := stream.Err(); err != nil {
-		return ChatResponse{}, safeRequestError(err)
+		return ChatResponse{}, requestError(err, sent.note())
 	}
 	return acc.response()
 }

@@ -168,3 +168,30 @@ func TestRequestFailureTrimsALongMessage(t *testing.T) {
 		t.Errorf("%d characters, want %d: %q", len([]rune(got)), len([]rune(want)), got)
 	}
 }
+
+func TestRequestFailureSaysWhatTheServerSent(t *testing.T) {
+	// A stream whose last line is not JSON reaches the engine as a decode error
+	// with nothing in it; the end of what the server sent is the only account of
+	// why.
+	for name, body := range map[string]string{
+		"an empty event": "data: \n\n",
+		"an error event": "data: {\"error\":{\"message\":\"slot failed\"}}\n\n",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, body)
+		}))
+		c := NewOpenAI(srv.URL, "key", 1, map[string]Limits{"local": {Context: 200_000, Output: 8_000}})
+		_, err := c.Chat(context.Background(), ChatRequest{Model: Model{Name: "local"}, Messages: []ChatMessage{{Role: RoleUser, Content: "hi"}}, ToolChoice: ToolChoiceAuto}, nil)
+		srv.Close()
+		if err == nil {
+			t.Fatalf("%s: an answer with no choices was read as a response", name)
+		}
+		got := err.Error()
+		t.Logf("%s: %s", name, got)
+		if !strings.Contains(got, "the server sent: data:") {
+			t.Errorf("%s: %q does not carry what the server sent", name, got)
+		}
+	}
+}
