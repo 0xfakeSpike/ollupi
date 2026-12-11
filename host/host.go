@@ -28,6 +28,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/ask"
+	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/cronjobs"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/loader"
@@ -138,7 +139,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	h := &Host{Store: st, models: modelSet, envs: envs, cal: cron.NewCalendar(cmp.Or(cfg.Location, time.Local))}
 	hubTools := &hub.Provider{St: st}
 	builtins := append(slices.Clone(cfg.Tools), commands, plan.Provider{}, ask.Provider{}, loader.Provider{}, subagent.Provider{},
-		outputs.New(st), memorytool.New(st), web.New(envs.In), skills.New(st, envs.In))
+		outputs.New(st), memorytool.New(st), web.New(envs.In), skills.New(st, envs.In), conversations.New(st))
 	if cfg.Hub {
 		builtins = append(builtins, hubTools)
 	}

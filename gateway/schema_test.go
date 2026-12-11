@@ -26,6 +26,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
@@ -73,6 +74,8 @@ var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 	agent.SendMessageTool:       {arguments: reflect.TypeFor[hub.SendArgs](), output: reflect.TypeFor[hub.Started]()},
 	agent.ListConversationsTool: {arguments: reflect.TypeFor[hub.ListArgs](), output: reflect.TypeFor[hub.Conversations]()},
 	agent.ReadConversationTool:  {arguments: reflect.TypeFor[hub.ReadArgs](), output: reflect.TypeFor[hub.Turns]()},
+	agent.FindConversationsTool: {arguments: reflect.TypeFor[conversations.FindArgs](), output: reflect.TypeFor[conversations.Found]()},
+	agent.ReadTraceTool:         {arguments: reflect.TypeFor[conversations.TraceArgs](), output: reflect.TypeFor[conversations.Trace]()},
 	workspace.ToolRunCommand:    {output: reflect.TypeFor[workspace.CommandOutput]()},
 	workspace.ToolEditFile:      {output: reflect.TypeFor[workspace.FileOutput]()},
 	workspace.ToolWriteFile:     {output: reflect.TypeFor[workspace.FileOutput]()},
@@ -83,7 +86,7 @@ var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 
 var preparedExecution = reflect.TypeFor[workspace.Prepared]()
 
-var providers = []string{agent.CronProvider, agent.SkillsProvider, account.MemoryProvider}
+var providers = []string{agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
 
 var enums = []any{
 	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions, conversation.ClientStages,

@@ -79,6 +79,8 @@ stateDiagram-v2
 
 代码：[app/threads.go](../app/threads.go)、[store/sqlite/conversations.go](../store/sqlite/conversations.go)。
 
+- **看别的会话**：`tool/builtin/conversations`（provider `conversations`）给主 agent 和中枢两样只读工具，任何部署都有，不随中枢开关：`find_conversations` 按工作区列出会话，工作区可以用 id、名字或文件夹名指定，给出会话 id、状态、排队的轮次、最后一轮怎样结束和最后回答的开头；`read_conversation_trace` 给出一个会话最近几轮里的每一项——用户消息、agent 回答、每次工具调用及其参数、结束状态和错误、跑挂的模型调用、通知和子 agent 报告，默认只取最后一轮的最后 20 项（`turns`、`items` 可调，每段文字截到 400–600 字）。它读的是引擎自己的存储，所以命令被 runner 挡住 `data` 目录时它照样能看；通用、探索、验收子 agent 都没有这两样工具。
+
 ## 轮次
 
 轮次是交给 agent 的一件事。它有三个来源，都是追加 `TurnQueued` 和一条 `UserMessage`：
