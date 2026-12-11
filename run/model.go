@@ -236,7 +236,7 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 	}
 	req.Stats.Connection = s.turn.Model.Connection
 	response := uuid.NewString()
-	resp, err := r.send(ctx, s, response, req, in.Tools, llm.ToolChoiceNone, nil)
+	resp, err := r.send(ctx, s, response, req, nil, llm.ToolChoiceNone, nil)
 	if err == nil {
 		err = checkResponse(resp, llm.ToolChoiceNone)
 	}

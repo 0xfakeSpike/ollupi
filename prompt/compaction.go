@@ -43,7 +43,10 @@ func (w Window) Compaction(in Context) (Request, error) {
 				return Request{}, err
 			}
 			r := Request{System: in.System(), SystemParts: in.Parts, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
-			r.Stats = w.stats(in.System(), r.Messages, in.Tools)
+			// A summarizer needs no tools, and the request is smaller without them;
+			// the arguments of the calls in the history still have to be JSON the
+			// server can parse, which the providers make sure of.
+			r.Stats = w.stats(in.System(), r.Messages, nil)
 			w.calibrate(&r.Stats, in.Items, in.Responses)
 			return r, nil
 		})

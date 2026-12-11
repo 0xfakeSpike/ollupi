@@ -225,3 +225,23 @@ func mustRole(name agent.Name) agent.Role {
 	r, _ := agent.RoleOf(name)
 	return r
 }
+
+func TestTheSummarizerIsGivenNoTools(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 6_000, Output: 1_000})
+	l := &log{t: t}
+	l.add("t", "", conversation.TurnQueued{})
+	l.add("t", "m1", conversation.UserMessage{Text: strings.Repeat("words of the user ", 600)})
+	tools := []llm.ToolSpec{{Name: "run_command", Description: "Runs a command.", Parameters: map[string]any{"type": "object"}}}
+	in := Context{Items: Transcript(l.v), Responses: l.v.Responses, Tools: tools}
+	c, err := w.Compaction(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Stats.ToolsTokens != w.stats("", nil, nil).ToolsTokens {
+		t.Errorf("the compaction request counts %d tokens of tools the server is never given, want the %d an empty list costs",
+			c.Stats.ToolsTokens, w.stats("", nil, nil).ToolsTokens)
+	}
+	if withoutTools := w.stats("", nil, tools).ToolsTokens; c.Stats.ToolsTokens >= withoutTools {
+		t.Errorf("the compaction request counts %d tokens of tools, as if it were given the %d", c.Stats.ToolsTokens, withoutTools)
+	}
+}
