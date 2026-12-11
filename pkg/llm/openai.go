@@ -31,15 +31,21 @@ func NewOpenAI(baseURL, apiKey string, calls int, limits map[string]Limits) *Ope
 }
 
 func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (ChatResponse, error) {
-	_, release, err := c.begin(ctx, req)
+	maxTokens, release, err := c.begin(ctx, req)
 	if err != nil {
 		return ChatResponse{}, err
 	}
 	defer release()
+	// Answer() reaches zero when the input already fills a window too small to
+	// reserve a quarter of it (Context under 4 tokens). Servers disagree about
+	// max_tokens 0 — some answer nothing, some ignore it as "no limit" — so the
+	// smallest budget is one token rather than none.
+	maxTokens = max(maxTokens, 1)
 
 	params := openai.ChatCompletionNewParams{
-		Model:    shared.ChatModel(req.Model.Name),
-		Messages: make([]openai.ChatCompletionMessageParamUnion, 0, len(req.Messages)),
+		Model:     shared.ChatModel(req.Model.Name),
+		MaxTokens: openai.Int(int64(maxTokens)),
+		Messages:  make([]openai.ChatCompletionMessageParamUnion, 0, len(req.Messages)),
 
 		StreamOptions: openai.ChatCompletionStreamOptionsParam{IncludeUsage: openai.Bool(true)},
 	}
