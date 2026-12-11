@@ -241,7 +241,7 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 		err = checkResponse(resp, llm.ToolChoiceNone)
 	}
 	if err != nil {
-		return fmt.Errorf("run: compaction: %w", err)
+		return fmt.Errorf("run: compaction: %w (the request carried %d tokens)", err, req.Stats.CalibratedTokens)
 	}
 	var through int64
 	for _, it := range in.Items {

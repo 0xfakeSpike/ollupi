@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
@@ -166,6 +167,26 @@ func TestRequestFailureTrimsALongMessage(t *testing.T) {
 	got := safeRequestError(askFailedServer(t, http.StatusBadRequest, body)).Error()
 	if want := "model request failed (HTTP 400): " + strings.Repeat("x", maxProviderMessage) + "…"; got != want {
 		t.Errorf("%d characters, want %d: %q", len([]rune(got)), len([]rune(want)), got)
+	}
+}
+
+func TestACancelledCallIsNotABrokenConnection(t *testing.T) {
+	// A call the user or the turn ended comes back as the cancellation itself:
+	// the conversation says it was interrupted, not that the connection is worth
+	// checking.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	c := NewOpenAI(srv.URL, "key", 1, map[string]Limits{"local": {Context: 200_000, Output: 8_000}})
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err := c.Chat(ctx, ChatRequest{Model: Model{Name: "local"}, Messages: []ChatMessage{{Role: RoleUser, Content: "hi"}}, ToolChoice: ToolChoiceAuto}, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled call: %v", err)
 	}
 }
 
