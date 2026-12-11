@@ -36,8 +36,11 @@ const (
 	RunCommandTool        = "run_command"
 	EditFileTool          = "edit_file"
 	WriteFileTool         = "write_file"
+	GrepTool              = "grep"
+	GlobTool              = "glob"
 	ClaudeTool            = "claude"
 	PlanTool              = "update_plan"
+	AskTool               = "request_user_input"
 	ReadOutputTool        = "read_tool_output"
 	LoadToolsTool         = "load_tools"
 	ListWorkspacesTool    = "list_workspaces"
@@ -91,20 +94,34 @@ var readOnly = policy.Settings{Rules: policy.Rules{Deny: []string{EditFileTool, 
 
 var deep = Limits{MaxModelCalls: 400, MaxToolCalls: 1_200, MaxConsecutiveFailures: 10}
 
+// coreTools is what a main agent keeps when its tools do not fit the window: the
+// files and commands of the workspace, the way back to a long output, the plan,
+// and the user's answers. Its other tools are loaded as the work needs them.
+var coreTools = []string{RunCommandTool, ReadFileTool, EditFileTool, WriteFileTool, GrepTool, GlobTool,
+	ReadOutputTool, PlanTool, AskTool}
+
+// readCoreTools is coreTools for a role that may not change files.
+var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, ReadOutputTool}
+
+// hubCoreTools is what the hub keeps: the conversations it starts and answers,
+// what it reads of them, and the plan and questions it shares with a main agent.
+var hubCoreTools = []string{StartConversationTool, SendMessageTool, FindConversationsTool, ReadTraceTool,
+	PlanTool, AskTool}
+
 var roles = map[Name]Role{
-	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true,
+	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the main agent's role", Without: []string{HubProvider}}}, Limits: standard},
 	CompactMain: {Name: CompactMain, Kind: MainKind, Rules: compactMainRules, Recalls: true, Core: []string{ReadFileTool, RunCommandTool},
 		Own: []policy.Layer{{Of: "the main agent's role", Without: []string{HubProvider}}}, Limits: standard},
-	HubMain: {Name: HubMain, Kind: MainKind, Rules: hubMainRules, Recalls: true,
+	HubMain: {Name: HubMain, Kind: MainKind, Rules: hubMainRules, Recalls: true, Core: hubCoreTools,
 		Own: []policy.Layer{{Of: "the hub's role", Without: []string{SubagentsProvider, BrowserProvider},
 			Settings: policy.Settings{Rules: policy.Rules{Allow: []string{StartConversationTool, SendMessageTool}}}}}, Limits: standard},
-	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true,
+	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider, HubProvider}}}, Limits: deep},
-	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true,
+	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true, Core: readCoreTools,
 		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider},
 			Settings: readOnly}}, Limits: deep},
-	VerifySub: {Name: VerifySub, Kind: ReportingKind, Rules: verifySubRules, Recalls: true,
+	VerifySub: {Name: VerifySub, Kind: ReportingKind, Rules: verifySubRules, Recalls: true, Core: readCoreTools,
 		Own: []policy.Layer{{Of: "the verify subagent's role", Providers: []string{WorkspaceProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider},
 			Settings: readOnly}}, Limits: standard},
 }

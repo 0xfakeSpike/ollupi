@@ -83,6 +83,7 @@ type Summary struct {
 	Updated    string                    `json:"updated"`
 	LastTurn   *Ended                    `json:"lastTurn,omitempty"`
 	LastAnswer string                    `json:"lastAnswer,omitempty"`
+	Context    *ContextShape             `json:"context,omitempty"`
 	Archived   bool                      `json:"archived,omitempty"`
 }
 
@@ -99,7 +100,32 @@ type Trace struct {
 	Title        string                    `json:"title,omitempty"`
 	Status       conversation.ThreadStatus `json:"status"`
 	Waiting      string                    `json:"waiting,omitempty" jsonschema:"What the active turn waits for: approval, input, client or reports."`
+	Context      *ContextShape             `json:"context,omitempty"`
 	Turns        []TracedTurn              `json:"turns"`
+}
+
+// ContextShape is how the last model call of the conversation split its
+// window: what the system prompt, the messages and the tool definitions cost.
+// It is what tells a tool list too long for the window apart from a history too
+// long for it.
+type ContextShape struct {
+	Budget   int `json:"budgetTokens"`
+	System   int `json:"systemTokens"`
+	Messages int `json:"messagesTokens"`
+	Tools    int `json:"toolsTokens"`
+	Total    int `json:"estimatedTokens"`
+}
+
+func shapeOf(v conversation.View) *ContextShape {
+	if len(v.Responses) == 0 {
+		return nil
+	}
+	s := v.Responses[len(v.Responses)-1].Stats
+	if s.EstimatedTokens == 0 {
+		return nil
+	}
+	return &ContextShape{Budget: s.BudgetTokens, System: s.SystemTokens, Messages: s.MessagesTokens,
+		Tools: s.ToolsTokens, Total: s.EstimatedTokens}
 }
 
 type TracedTurn struct {
@@ -199,7 +225,7 @@ func (p Provider) trace(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
-	out := Trace{Conversation: th.ID, Title: th.Title, Status: th.Status, Waiting: string(v.Waiting()), Turns: []TracedTurn{}}
+	out := Trace{Conversation: th.ID, Title: th.Title, Status: th.Status, Waiting: string(v.Waiting()), Context: shapeOf(v), Turns: []TracedTurn{}}
 	n := min(cmp.Or(args.Turns, defaultTraceTurns), maxTraceTurns)
 	budget := min(cmp.Or(args.Items, defaultTraceItems), maxTraceItems)
 	from := max(0, len(v.Turns)-n)
@@ -270,7 +296,8 @@ func summarize(r store.Reader, th store.Thread) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	s := Summary{ID: th.ID, Title: th.Title, Status: th.Status, Queued: len(v.Queued()), Updated: th.Updated.Format(minute), Archived: th.Archived != nil}
+	s := Summary{ID: th.ID, Title: th.Title, Status: th.Status, Queued: len(v.Queued()), Updated: th.Updated.Format(minute), Archived: th.Archived != nil,
+		Context: shapeOf(v)}
 	if n := len(v.Turns); n > 0 {
 		s.LastTurn = ended(v.Turns[n-1].Ended)
 	}

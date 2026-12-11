@@ -8,7 +8,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/policy"
 )
 
 type Tool struct {
@@ -37,19 +36,19 @@ func (w Window) Offer(visible []Tool, core []string, transcript []conversation.I
 	return sent, deferred
 }
 
+// split sends every tool when the definitions fit toolPercent of the window, and
+// otherwise only the role's core: the tools a turn cannot start without. The
+// rest are deferred, named in the system prompt for what they are, and loaded
+// with load_tools as the work needs them, so a long tail of tools costs names
+// rather than their definitions. Without a loader, or without a core to fall
+// back on, nothing is taken away: a tool left out then could never come back.
 func (w Window) split(visible []Tool, core []string) (sent, deferred []Tool) {
 	loader := func(t Tool) bool { return t.Name == agent.LoadToolsTool }
-	external := func(t Tool) bool { return strings.Contains(t.Name, policy.ProviderSeparator) }
 	all := slices.DeleteFunc(slices.Clone(visible), loader)
-	if !slices.ContainsFunc(visible, loader) || w.toolsFit(all) {
+	if !slices.ContainsFunc(visible, loader) || len(core) == 0 || w.toolsFit(all) {
 		return all, nil
 	}
-	builtin := func(t Tool) bool { return loader(t) || !external(t) }
-	sent, deferred = partition(visible, builtin)
-	if !w.toolsFit(sent) && len(core) > 0 {
-		builtinCore := func(t Tool) bool { return loader(t) || !external(t) && slices.Contains(core, t.Name) }
-		sent, deferred = partition(visible, builtinCore)
-	}
+	sent, deferred = partition(visible, func(t Tool) bool { return loader(t) || slices.Contains(core, t.Name) })
 	if len(deferred) == 0 {
 		return all, nil
 	}

@@ -3,6 +3,7 @@ package prompt
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -204,13 +205,13 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 	for i := range 30 {
 		visible = append(visible, Tool{Name: fmt.Sprint("github__tool", i), Provider: "github", Schema: schema})
 	}
-	sent, deferred := w.Offer(visible, nil, nil)
+	sent, deferred := w.Offer(visible, []string{"read_file"}, nil)
 	if len(sent) != 2 || len(deferred) != 30 {
 		t.Fatalf("sent %d, deferred %d", len(sent), len(deferred))
 	}
 	load := []conversation.Item{{Kind: conversation.ItemToolCall, Status: conversation.Done,
 		Call: &conversation.ToolCall{Tool: agent.LoadToolsTool}, Result: &conversation.Result{Output: json.RawMessage(`{"loaded":["github__tool3"]}`)}}}
-	if sent, _ := w.Offer(visible, nil, load); len(sent) != 3 || sent[2].Name != "github__tool3" {
+	if sent, _ := w.Offer(visible, []string{"read_file"}, load); len(sent) != 3 || sent[2].Name != "github__tool3" {
 		t.Errorf("after loading: %d sent", len(sent))
 	}
 	system := w.System(System{Role: mustRole(agent.FullMain), Agent: "Ollupi", Project: "/p"}, deferred)
@@ -224,6 +225,41 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 func mustRole(name agent.Name) agent.Role {
 	r, _ := agent.RoleOf(name)
 	return r
+}
+
+// The tools a role cannot start without stay, and the rest wait behind
+// load_tools: a long tail of tools then costs their names, not their schemas.
+func TestCoreToolsStayAndTheRestWaitBehindTheLoader(t *testing.T) {
+	schema := map[string]any{"type": "object", "description": strings.Repeat("a long schema ", 40)}
+	core := []string{agent.RunCommandTool, agent.ReadFileTool, agent.PlanTool}
+	var visible []Tool
+	visible = append(visible, Tool{Name: agent.LoadToolsTool, Provider: "tools", Schema: schema})
+	for _, name := range core {
+		visible = append(visible, Tool{Name: name, Provider: "builtin", Schema: schema})
+	}
+	for i := range 20 {
+		visible = append(visible, Tool{Name: fmt.Sprint("github__tool", i), Provider: "github", Schema: schema})
+	}
+	tight := NewWindow("m", llm.Limits{Context: 20_000, Output: 2_000})
+	sent, deferred := tight.Offer(visible, core, nil)
+	if len(sent) != 4 || len(deferred) != 20 {
+		t.Fatalf("over the budget: sent %d, deferred %d", len(sent), len(deferred))
+	}
+	for _, name := range core {
+		if !slices.ContainsFunc(sent, func(t Tool) bool { return t.Name == name }) {
+			t.Errorf("a core tool was deferred: %s", name)
+		}
+	}
+	roomy := NewWindow("m", llm.Limits{Context: 200_000, Output: 8_000})
+	if sent, deferred := roomy.Offer(visible, core, nil); len(deferred) != 0 || len(sent) != len(visible)-1 {
+		t.Errorf("within the budget: sent %d, deferred %d", len(sent), len(deferred))
+	}
+	if sent, deferred := tight.Offer(visible[1:], core, nil); len(deferred) != 0 || len(sent) != len(visible)-1 {
+		t.Errorf("without a loader: sent %d, deferred %d", len(sent), len(deferred))
+	}
+	if sent, deferred := tight.Offer(visible, nil, nil); len(deferred) != 0 || len(sent) != len(visible)-1 {
+		t.Errorf("without a core: sent %d, deferred %d", len(sent), len(deferred))
+	}
 }
 
 func TestTheSummarizerIsGivenNoTools(t *testing.T) {

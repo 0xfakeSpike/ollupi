@@ -79,7 +79,7 @@ stateDiagram-v2
 
 代码：[app/threads.go](../app/threads.go)、[store/sqlite/conversations.go](../store/sqlite/conversations.go)。
 
-- **看别的会话**：`tool/builtin/conversations`（provider `conversations`）给主 agent 和中枢两样只读工具，任何部署都有，不随中枢开关：`find_conversations` 按工作区列出会话，工作区可以用 id、名字或文件夹名指定，给出会话 id、状态、排队的轮次、最后一轮怎样结束和最后回答的开头；`read_conversation_trace` 给出一个会话最近几轮里的每一项——用户消息、agent 回答、每次工具调用及其参数、结束状态和错误、跑挂的模型调用、通知和子 agent 报告，默认只取最后一轮的最后 20 项（`turns`、`items` 可调，每段文字截到 400–600 字）。它读的是引擎自己的存储，所以命令被 runner 挡住 `data` 目录时它照样能看；通用、探索、验收子 agent 都没有这两样工具。
+- **看别的会话**：`tool/builtin/conversations`（provider `conversations`）给主 agent 和中枢两样只读工具，任何部署都有，不随中枢开关：`find_conversations` 按工作区列出会话，工作区可以用 id、名字或文件夹名指定，给出会话 id、状态、排队的轮次、最后一轮怎样结束和最后回答的开头；`read_conversation_trace` 给出一个会话最近几轮里的每一项——用户消息、agent 回答、每次工具调用及其参数、结束状态和错误、跑挂的模型调用、通知和子 agent 报告，默认只取最后一轮的最后 20 项（`turns`、`items` 可调，每段文字截到 400–600 字）。两者还给出 `context`：这个会话最后一次模型调用把窗口花在哪——`budgetTokens`、`systemTokens`、`messagesTokens`、`toolsTokens`、`estimatedTokens`，把“工具定义太长”和“历史太长”分开看。它读的是引擎自己的存储，所以命令被 runner 挡住 `data` 目录时它照样能看；通用、探索、验收子 agent 都没有这两样工具。
 
 ## 轮次
 
@@ -129,6 +129,7 @@ stateDiagram-v2
   - `CallModel`：先在需要时追加记忆（`Recalled`）或压缩（`Compacted`），再请求模型；流式文字作为增量发到 feed（不落库），回复、它的消息和它的每个调用在一次提交里写下。每个调用写下时已经过权限判定：直接可运行、要问用户（`ApprovalAsked`），或被拒绝（`ToolResult` 带错误）。压缩在未截断的输入估算超过窗口的 65% 时触发；摘要请求本身只占窗口的 40%，放不下时从最早的用户消息往后丢，上一份摘要始终保留（`prompt/compaction.go`、`prompt/window.go`）。
   - `RunTools`：只读的调用一起执行，其余一次一个；先追加 `ToolStarted`，执行完追加结果。工具的结果也可以是一个问题（`InputAsked`）或要启动的子 agent。工具声明 `Background`（`never` / `optional` / `always`）；`run_command` 和 `claude` 是 `optional`，模型传 `background: true` 时这次调用就成为后台调用。后台调用从不和只读调用并行成组；一个事务里追加 `ToolStarted`、`TaskLaunched` 和一条说明它已开始的 `ToolResult`，并在 `tasks` 表里记一行，轮次接着往下走（`run.launchTask`）。后台调用跑完，结果作为 `TaskReported` 写回启动它的轮次，同一事务删掉那一行（`run.ReportTask`）。
   - `SkipTools`：用户拒绝了某个调用、或预算用完后，剩下的调用不执行，记为跳过。
+  - **工具清单按需给**：一次请求带哪些工具在 `prompt.Window.Offer` 决定。整套定义放不进窗口的 10%（`toolPercent`，输入窗口的占比）时，只留角色表里的核心工具——主 agent 是工作区的读写、`run_command`、`read_tool_output`、`update_plan` 和 `request_user_input`——其余只把名字列进系统提示的 `# DEFERRED TOOLS`，模型要时先调 `load_tools`，加载过的工具这一轮之后一直在。没有 `load_tools` 可调、或角色没有核心清单时（子 agent、中枢之外的旧配置）整套照发：拿掉就再也拿不回来。放得下时也整套照发。65k 窗口的主 agent 因此从 26 个工具 7295 token 降到 10 个 3571 token（`host/tools_test.go` 守着这条线）。
   - `Finish`：轮次已经回答，追加 `TurnEnded{completed}`；父轮次在等的子会话，它被启动的那一轮还在同一事务里把回答作为报告写进父轮次（`ChildReported`）。
   - `Wait`：让出槽位。
 - **结束**：`run.End` 结束一个轮次：先关掉它还没结束的调用（等回答的记为跳过，其余记为被拒绝），再停掉它在等、还没汇报的子 agent（不等的照常运行），把还没汇报的后台调用记为随轮次停止并汇报（调度器随之取消它们的运行），最后追加 `TurnEnded`。子会话被启动的那一轮结束时，如果父轮次在等它，就向父轮次汇报；之后的轮次不汇报。

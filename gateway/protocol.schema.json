@@ -594,6 +594,34 @@
       ],
       "additionalProperties": false
     },
+    "ContextShape": {
+      "type": "object",
+      "properties": {
+        "budgetTokens": {
+          "type": "integer"
+        },
+        "systemTokens": {
+          "type": "integer"
+        },
+        "messagesTokens": {
+          "type": "integer"
+        },
+        "toolsTokens": {
+          "type": "integer"
+        },
+        "estimatedTokens": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "budgetTokens",
+        "systemTokens",
+        "messagesTokens",
+        "toolsTokens",
+        "estimatedTokens"
+      ],
+      "additionalProperties": false
+    },
     "ContextStats": {
       "type": "object",
       "properties": {
@@ -4031,6 +4059,16 @@
         "lastAnswer": {
           "type": "string"
         },
+        "context": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ContextShape"
+            }
+          ]
+        },
         "archived": {
           "type": "boolean"
         }
@@ -4716,6 +4754,16 @@
         "waiting": {
           "type": "string",
           "description": "What the active turn waits for: approval, input, client or reports."
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ContextShape"
+            }
+          ]
         },
         "turns": {
           "type": [
