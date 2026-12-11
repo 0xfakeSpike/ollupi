@@ -54,14 +54,16 @@ func setup(t *testing.T) *fixture {
 		_, err := tx.Append("t-swift",
 			conversation.Entry{Turn: "turn1", Body: conversation.TurnQueued{Model: llm.Model{Name: "local"}, Role: string(agent.FullMain)}},
 			conversation.Entry{Turn: "turn1", Item: "msg", Body: conversation.UserMessage{Text: "check every generated type is there"}},
-			conversation.Entry{Turn: "turn1", Body: conversation.ModelResponded{Response: "r1"}},
+			conversation.Entry{Turn: "turn1", Body: conversation.ModelResponded{Response: "r1",
+				Stats: conversation.ContextStats{BudgetTokens: 57_536, SystemTokens: 4_000, MessagesTokens: 1_000, ToolsTokens: 7_000, EstimatedTokens: 12_000}}},
 			conversation.Entry{Turn: "turn1", Item: "fail", Body: conversation.ModelFailed{Error: "model request failed (HTTP 500): the model wrote a tool call whose arguments are not valid JSON"}},
 			conversation.Entry{Turn: "turn1", Item: "call", Body: conversation.ToolCall{Call: "call_1", Tool: agent.RunCommandTool,
 				Arguments: `{"command":"for n in ThreadStartParams TurnRow; do awk -v re=\"^public (struct|enum|typealias) $n\"","description":"check the types"}`,
 				Response:  "r1"}},
 			conversation.Entry{Turn: "turn1", Item: "call", Body: conversation.ToolStarted{}},
 			conversation.Entry{Turn: "turn1", Item: "call", Body: conversation.ToolResult{Error: "the command is not valid JSON: missing closing quote"}},
-			conversation.Entry{Turn: "turn1", Body: conversation.ModelResponded{Response: "r2"}},
+			conversation.Entry{Turn: "turn1", Body: conversation.ModelResponded{Response: "r2",
+				Stats: conversation.ContextStats{BudgetTokens: 57_536, SystemTokens: 4_100, MessagesTokens: 1_900, ToolsTokens: 7_295, EstimatedTokens: 13_295}}},
 			conversation.Entry{Turn: "turn1", Item: "answer", Body: conversation.AgentMessage{Text: "The generator covers every type in the schema.", Response: "r2"}},
 		)
 		return err
@@ -121,6 +123,35 @@ func TestTheTraceShowsWhatATurnDid(t *testing.T) {
 	}
 	if got.Turns[0].Items[3].Text != "The generator covers every type in the schema." {
 		t.Errorf("the answer %+v", got.Turns[0].Items[3])
+	}
+}
+
+// The last model call says how the window was spent, which tells a tool list
+// too long for the window apart from a history too long for it.
+func TestTheTraceSaysHowTheWindowWasSpent(t *testing.T) {
+	f := setup(t)
+	out, err := f.call("t-swift", agent.ReadTraceTool, map[string]any{"conversation": "t-swift"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Trace
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := ContextShape{Budget: 57_536, System: 4_100, Messages: 1_900, Tools: 7_295, Total: 13_295}
+	if got.Context == nil || *got.Context != want {
+		t.Errorf("the context %+v, want %+v", got.Context, want)
+	}
+	found, err := f.call("t-swift", agent.FindConversationsTool, map[string]any{"workspace": "ollupi-ios"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed Found
+	if err := json.Unmarshal(found, &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Conversations) != 1 || listed.Conversations[0].Context == nil || listed.Conversations[0].Context.Tools != want.Tools {
+		t.Errorf("the listed conversation %+v", listed.Conversations)
 	}
 }
 
