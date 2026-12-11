@@ -2,11 +2,13 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
+	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go"
@@ -64,6 +66,10 @@ func (c connection) acquire(ctx context.Context) (func(), error) {
 	return func() { <-c.calls }, nil
 }
 
+// maxProviderMessage bounds the provider's own words, which can be a whole
+// body, so that one bad request does not fill the user's screen.
+const maxProviderMessage = 300
+
 func safeRequestError(err error) error {
 	// The message returned below is the same for every transport failure, so the
 	// error as it arrived is kept here: it is the only record of what broke.
@@ -80,17 +86,61 @@ func safeRequestError(err error) error {
 	var openaiErr *openai.Error
 	var anthropicErr *anthropic.Error
 	var geminiErr genai.APIError
-	status := 0
+	status, said := 0, ""
 	switch {
 	case errors.As(err, &openaiErr):
-		status = openaiErr.StatusCode
+		status, said = openaiErr.StatusCode, openaiErr.Message
 	case errors.As(err, &anthropicErr):
-		status = anthropicErr.StatusCode
+		status, said = anthropicErr.StatusCode, anthropicEnvelope(anthropicErr)
 	case errors.As(err, &geminiErr):
-		status = geminiErr.Code
+		status, said = geminiErr.Code, geminiErr.Message
 	}
 	if status != 0 {
-		return fmt.Errorf("model request failed (HTTP %d); check the selected connection and model", status)
+		said = oneLine(said)
+		if toolCallText, ok := badToolCall(said); ok {
+			return fmt.Errorf("model request failed (HTTP %d): %s (the server said: %s)", status, toolCallText, said)
+		}
+		if said == "" {
+			return fmt.Errorf("model request failed (HTTP %d); check the selected connection and model", status)
+		}
+		return fmt.Errorf("model request failed (HTTP %d): %s", status, said)
 	}
 	return fmt.Errorf("model request failed; check the selected connection and try again")
+}
+
+// oneLine collapses the provider's message onto one line of at most
+// maxProviderMessage characters, so that it reads as the tail of the returned
+// error rather than as a body pasted into it.
+func oneLine(said string) string {
+	said = strings.Join(strings.Fields(said), " ")
+	runes := []rune(said)
+	if len(runes) <= maxProviderMessage {
+		return said
+	}
+	return string(runes[:maxProviderMessage]) + "…"
+}
+
+// badToolCall names the one refusal a user meets often enough to deserve plain
+// words instead of the server's JSON exception: the model wrote tool call
+// arguments that are not valid JSON, which llama.cpp answers with a 500.
+func badToolCall(said string) (string, bool) {
+	if !strings.Contains(strings.ToLower(said), "failed to parse tool call arguments") {
+		return "", false
+	}
+	return "the model wrote a tool call whose arguments are not valid JSON; " +
+		"the server refused it — retrying usually works, and shorter commands help", true
+}
+
+// anthropicEnvelope reads the message of an Anthropic error body: that SDK's
+// error keeps the response body instead of a message field.
+func anthropicEnvelope(err *anthropic.Error) string {
+	var body struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(err.RawJSON()), &body) != nil {
+		return ""
+	}
+	return body.Error.Message
 }
