@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go"
@@ -36,10 +37,80 @@ const errorBodyLimit = 4096
 
 type errorBody struct{ base http.RoundTripper }
 
+// capture keeps the end of what a server sent, so that an answer the client
+// could not read is named rather than guessed at: an empty body and a body that
+// is not JSON both arrive as a decode error with nothing in it.
+type capture struct {
+	mu      sync.Mutex
+	body    []byte
+	arrived bool
+	limit   int
+}
+
+type captureKey struct{}
+
+func withCapture(ctx context.Context, c *capture) context.Context {
+	return context.WithValue(ctx, captureKey{}, c)
+}
+
+func captureOf(ctx context.Context) *capture {
+	c, _ := ctx.Value(captureKey{}).(*capture)
+	return c
+}
+
+func (c *capture) more(p []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.body = append(c.body, p...)
+	if len(c.body) > c.limit {
+		c.body = c.body[len(c.body)-c.limit:]
+	}
+}
+
+func (c *capture) answered() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.arrived = true
+}
+
+// note is what the error says about what the server sent: nothing when it never
+// answered, the end of its words otherwise.
+func (c *capture) note() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case !c.arrived:
+		return ""
+	case len(c.body) == 0:
+		return "the server sent no body"
+	}
+	return "the server sent: " + oneLine(string(c.body))
+}
+
+type recorded struct {
+	io.ReadCloser
+	c *capture
+}
+
+func (r *recorded) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	if n > 0 {
+		r.c.more(p[:n])
+	}
+	return n, err
+}
+
 func (t errorBody) RoundTrip(r *http.Request) (*http.Response, error) {
 	res, err := t.base.RoundTrip(r)
-	if err != nil || res.StatusCode < 400 {
+	if err != nil {
 		return res, err
+	}
+	c := captureOf(r.Context())
+	if c != nil {
+		c.answered()
+	}
+	if res.StatusCode < 400 {
+		return res, t.record(res, c)
 	}
 	body, readErr := io.ReadAll(io.LimitReader(res.Body, errorBodyLimit))
 	res.Body.Close()
@@ -68,7 +139,16 @@ func (t errorBody) RoundTrip(r *http.Request) (*http.Response, error) {
 	res.Body = io.NopCloser(bytes.NewReader(envelope))
 	res.ContentLength = int64(len(envelope))
 	res.Header.Set("Content-Type", "application/json")
-	return res, nil
+	return res, t.record(res, c)
+}
+
+// record keeps the body a reader sees, when a capture asked for it.
+func (t errorBody) record(res *http.Response, c *capture) error {
+	if c == nil {
+		return nil
+	}
+	res.Body = &recorded{ReadCloser: res.Body, c: c}
+	return nil
 }
 
 // enveloped says whether the body is the error envelope the SDK reads: anything
@@ -128,7 +208,11 @@ func (c connection) acquire(ctx context.Context) (func(), error) {
 // body, so that one bad request does not fill the user's screen.
 const maxProviderMessage = 300
 
-func safeRequestError(err error) error {
+func safeRequestError(err error) error { return requestError(err, "") }
+
+// requestError is safeRequestError with what the server sent kept: when the
+// client could not read the answer, its last bytes are the only account of why.
+func requestError(err error, note string) error {
 	// The message returned below is the same for every transport failure, so the
 	// error as it arrived is kept here: it is the only record of what broke.
 	slog.Warn("llm: the model request failed", "err", err)
@@ -159,11 +243,19 @@ func safeRequestError(err error) error {
 			return fmt.Errorf("model request failed (HTTP %d): %s (the server said: %s)", status, toolCallText, said)
 		}
 		if said == "" {
-			return fmt.Errorf("model request failed (HTTP %d); check the selected connection and model", status)
+			return fmt.Errorf("model request failed (HTTP %d)%s; check the selected connection and model", status, and(note))
 		}
 		return fmt.Errorf("model request failed (HTTP %d): %s", status, said)
 	}
-	return fmt.Errorf("model request failed; check the selected connection and try again")
+	return fmt.Errorf("model request failed%s; check the selected connection and try again", and(note))
+}
+
+// and adds what the server sent to an error that has nothing else to say.
+func and(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " — " + note
 }
 
 // oneLine collapses the provider's message onto one line of at most
