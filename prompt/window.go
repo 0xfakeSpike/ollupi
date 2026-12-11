@@ -20,8 +20,12 @@ func NewWindow(model string, limits llm.Limits) Window {
 }
 
 const (
-	autoCompactPercent = 80
+	autoCompactPercent = 65
 	compactMinPercent  = 10
+	// compactionPercent is the part of the window a summary request may take.
+	// A request that filled the window was the heaviest thing the engine asked
+	// of a model, and the oldest turns are already in the summary it keeps.
+	compactionPercent  = 40
 	responsePercent    = 25
 	minPooledTokens    = 512
 	artifactPercent    = 15
