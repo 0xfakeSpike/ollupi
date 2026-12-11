@@ -126,7 +126,7 @@ stateDiagram-v2
 
 - **调度**：`schedule.Scheduler` 订阅 feed。有会话变得可运行，它从 `Reader.Runnable` 取出等得最久的（用户自己的会话排在子会话前面），在总槽位和每用户槽位以内交给 runner（`schedule.Threads(runner.Run)`；`host.Config` 的 `Slots` 默认 32，`UserSlots` 默认等于 `Slots`，`RunLimit` 默认四小时）。后台调用由另一个调度器运行（`schedule.Tasks(runner.Task)`）：它从 `tasks` 表按创建先后取，限额另算，`TaskSlots` 默认 32，`UserTaskSlots` 默认 4，`TaskLimit` 默认一小时。在轮次里执行的调用占着轮次的槽位；后台调用不占。槽位只在内存里，重启后从 store 重新取。
 - **运行**：`run.Runner.Run` 每一步重新读日志，问 `agent.Next` 下一步做什么，做完把结果追加回日志，直到轮次要等或结束：
-  - `CallModel`：先在需要时追加记忆（`Recalled`）或压缩（`Compacted`），再请求模型；流式文字作为增量发到 feed（不落库），回复、它的消息和它的每个调用在一次提交里写下。每个调用写下时已经过权限判定：直接可运行、要问用户（`ApprovalAsked`），或被拒绝（`ToolResult` 带错误）。
+  - `CallModel`：先在需要时追加记忆（`Recalled`）或压缩（`Compacted`），再请求模型；流式文字作为增量发到 feed（不落库），回复、它的消息和它的每个调用在一次提交里写下。每个调用写下时已经过权限判定：直接可运行、要问用户（`ApprovalAsked`），或被拒绝（`ToolResult` 带错误）。压缩在未截断的输入估算超过窗口的 65% 时触发；摘要请求本身只占窗口的 40%，放不下时从最早的用户消息往后丢，上一份摘要始终保留（`prompt/compaction.go`、`prompt/window.go`）。
   - `RunTools`：只读的调用一起执行，其余一次一个；先追加 `ToolStarted`，执行完追加结果。工具的结果也可以是一个问题（`InputAsked`）或要启动的子 agent。工具声明 `Background`（`never` / `optional` / `always`）；`run_command` 和 `claude` 是 `optional`，模型传 `background: true` 时这次调用就成为后台调用。后台调用从不和只读调用并行成组；一个事务里追加 `ToolStarted`、`TaskLaunched` 和一条说明它已开始的 `ToolResult`，并在 `tasks` 表里记一行，轮次接着往下走（`run.launchTask`）。后台调用跑完，结果作为 `TaskReported` 写回启动它的轮次，同一事务删掉那一行（`run.ReportTask`）。
   - `SkipTools`：用户拒绝了某个调用、或预算用完后，剩下的调用不执行，记为跳过。
   - `Finish`：轮次已经回答，追加 `TurnEnded{completed}`；父轮次在等的子会话，它被启动的那一轮还在同一事务里把回答作为报告写进父轮次（`ChildReported`）。

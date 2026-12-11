@@ -184,8 +184,8 @@ func TestALongHistoryAsksForCompaction(t *testing.T) {
 		t.Fatalf("a history over the window: needs compaction %v, %v", r.NeedsCompaction, err)
 	}
 	c, err := w.Compaction(in)
-	if err != nil || c.Stats.CalibratedTokens > w.inputTokens || !strings.Contains(c.Messages[len(c.Messages)-1].Content, "CONTEXT CHECKPOINT COMPACTION") {
-		t.Fatalf("the compaction request: %d tokens, %v", c.Stats.CalibratedTokens, err)
+	if err != nil || c.Stats.CalibratedTokens > percentOf(w.inputTokens, compactionPercent) || !strings.Contains(c.Messages[len(c.Messages)-1].Content, "CONTEXT CHECKPOINT COMPACTION") {
+		t.Fatalf("the compaction request: %d tokens of the %d a summary may take, %v", c.Stats.CalibratedTokens, percentOf(w.inputTokens, compactionPercent), err)
 	}
 	l.add("t", "", conversation.ModelResponded{Response: "rc", Compaction: true})
 	l.add("t", "s", conversation.Compacted{Summary: "the gist", Through: l.v.Head, Response: "rc"})

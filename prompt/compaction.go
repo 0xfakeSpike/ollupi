@@ -53,12 +53,19 @@ func (w Window) Compaction(in Context) (Request, error) {
 		if err != nil {
 			return Request{}, err
 		}
-		if r.Stats.CalibratedTokens <= w.inputTokens {
+		if r.Stats.CalibratedTokens <= percentOf(w.inputTokens, compactionPercent) {
 			return r, nil
 		}
-		if from = nextUserMessage(full, from); from < 0 {
+		next := nextUserMessage(full, from)
+		if next < 0 {
+			// Nothing is left to drop — one message already fills the target. A
+			// request that still fits the window is better than none.
+			if r.Stats.CalibratedTokens <= w.inputTokens {
+				return r, nil
+			}
 			return Request{}, fmt.Errorf("prompt: the compaction request needs %d tokens even with every tool result clipped; model %s allows %d", r.Stats.CalibratedTokens, w.model, w.inputTokens)
 		}
+		from = next
 	}
 }
 
