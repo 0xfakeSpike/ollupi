@@ -109,3 +109,35 @@ func TestOpenAINeverAsksForNothing(t *testing.T) {
 		t.Errorf("max_tokens %v, want 1", got)
 	}
 }
+
+func TestAReplayedCallSendsArgumentsTheServerCanParse(t *testing.T) {
+	fake := &fakeOpenAI{streams: [][]string{openAITurn()}}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	c := NewOpenAI(srv.URL, "key", 1, map[string]Limits{"local": {Context: 200_000, Output: 8_000}})
+	// A command cut off by the output limit ends mid-string: the call stays in
+	// the history, and a server that parses tool calls reads it again with every
+	// request.
+	broken := `{"command":"for n in ThreadRow; do awk -v re="^public`
+	history := []ChatMessage{
+		{Role: RoleUser, Content: "check the types"},
+		{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "call_1", Name: "run_command", Arguments: broken}}},
+		{Role: RoleTool, ToolCallID: "call_1", Content: "arguments are not a valid JSON object"},
+	}
+	if _, err := c.Chat(context.Background(), ChatRequest{Model: Model{Name: "local"}, Messages: history, ToolChoice: ToolChoiceAuto}, nil); err != nil {
+		t.Fatal(err)
+	}
+	call := fake.bodies[0]["messages"].([]any)[1].(map[string]any)["tool_calls"].([]any)[0].(map[string]any)
+	if got := call["function"].(map[string]any)["arguments"]; got != "{}" {
+		t.Errorf("the replayed arguments %v, want {}", got)
+	}
+	if call["id"] != "call_1" {
+		t.Errorf("the replayed call %v keeps its id", call["id"])
+	}
+}
+
+func TestAReplyKeepsArgumentsThatAreAlreadyJSON(t *testing.T) {
+	if got := replayArguments(`{"path":"a.txt"}`); got != `{"path":"a.txt"}` {
+		t.Errorf("valid arguments were rewritten: %s", got)
+	}
+}

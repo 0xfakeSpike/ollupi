@@ -163,6 +163,18 @@ func (a *streamAccumulator) response() (ChatResponse, error) {
 	}, nil
 }
 
+// replayArguments keeps the arguments of a call taken from the history JSON, as
+// a server reads them before the model runs: llama.cpp refuses a whole request
+// whose replayed call carries arguments it cannot parse — a command cut off by
+// the output limit ends mid-string — so such a call goes back as no arguments
+// and the conversation can be sent again.
+func replayArguments(args string) string {
+	if !json.Valid([]byte(args)) {
+		return "{}"
+	}
+	return args
+}
+
 func extraString(fields map[string]respjson.Field, name string) (string, error) {
 	field, ok := fields[name]
 	if !ok || field.Raw() == "" || field.Raw() == "null" {
@@ -200,7 +212,7 @@ func toMessageParam(message ChatMessage) (openai.ChatCompletionMessageParamUnion
 				ID: call.ID,
 				Function: openai.ChatCompletionMessageToolCallFunctionParam{
 					Name:      call.Name,
-					Arguments: call.Arguments,
+					Arguments: replayArguments(call.Arguments),
 				},
 			})
 		}
