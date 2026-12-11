@@ -265,7 +265,7 @@ func (c *conn) memoryStatus(ctx context.Context, _ Empty) (MemoryStatus, error) 
 		return MemoryStatus{}, err
 	}
 	settings, _, err := c.s.app.Settings(ctx, c.user)
-	return MemoryStatus{Enabled: settings.Memory, Unread: s.Unread, Active: s.Active, Attempts: s.Attempts, NextAttempt: s.NextAttempt,
+	return MemoryStatus{Enabled: settings.Memory, PendingTurns: s.PendingTurns, Active: s.Active, Attempts: s.Attempts, NextAttempt: s.NextAttempt,
 		Skipped: s.Skipped, LastSuccess: s.LastSuccess, LastFailure: s.LastFailure, LastSkip: s.LastSkip}, err
 }
 
