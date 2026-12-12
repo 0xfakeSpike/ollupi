@@ -3,11 +3,13 @@ package prompt
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/pkg/redact"
 )
 
 type Window struct {
@@ -47,8 +49,10 @@ func (w Window) MemoryBudget() int { return min(maxMemoryTokens, w.inputTokens*m
 func (w Window) artifactBudget() int { return percentOf(w.inputTokens, artifactPercent) }
 
 type Context struct {
-	Items     []conversation.Item
-	Responses []conversation.Response
+	Connection string
+	OmitMemory bool
+	Items      []conversation.Item
+	Responses  []conversation.Response
 	// Parts is the system prompt, as Window.SystemParts gives it: kept apart
 	// so that the parts of a request can be stored and told apart by part.
 	Parts []string
@@ -100,65 +104,96 @@ type Request struct {
 	ThroughSeq int64
 }
 
+// Build previews the agent request, including the work retained after a
+// partial checkpoint. A request marked NeedsCompaction must not be sent.
 func (w Window) Build(in Context) (Request, error) {
-	compactable, natural := 0, 0
+	return w.build(in, false)
+}
+
+// Next prepares the request to send, reusing the rendered agent history if
+// a checkpoint is needed first.
+func (w Window) Next(in Context) (Request, error) {
+	return w.build(in, true)
+}
+
+func (w Window) build(in Context, automatic bool) (Request, error) {
+	start, checkpoint := historyStart(in.Items)
 	obs := newObservations(in.Items, w.artifactBudget())
-	natives := nativesOf(in.Responses)
-	clipEnded, err := w.clipsEnded(obs, natives, in)
-	if err != nil {
-		return Request{}, err
+	system := in.System()
+	calibrate := w.calibration(in, false)
+	measure := func(messages []llm.ChatMessage) conversation.ContextStats {
+		stats := w.stats(system, messages, in.Tools)
+		stats.Connection, stats.CalibratedTokens = in.Connection, calibrate(stats.EstimatedTokens)
+		return stats
 	}
-	r, err := w.fitted(w.inputTokens, func(limit int) (Request, error) {
-		messages, fixed, err := w.transcript(obs, natives, in.Items, limit, clipEnded, false)
+	var recall *conversation.Item
+	if !in.OmitMemory {
+		recall = latestRecall(in.Items)
+	}
+	var prefix []llm.ChatMessage
+	if recall != nil && recall.Text != "" {
+		prefix = append(prefix, llm.ChatMessage{Role: llm.RoleUser, Content: recall.Text})
+	}
+	if checkpoint >= 0 {
+		text := w.compactedHistory(obs, in.Items[:min(start, checkpoint)], in.Items[checkpoint].Text)
+		prefix = append(prefix, llm.ChatMessage{Role: llm.RoleUser, Content: text})
+	}
+	for limit := maxObservationTokens; ; limit = max(minOutputTokens, limit/2) {
+		history, err := w.transcript(in, start, obs, limit)
 		if err != nil {
 			return Request{}, err
 		}
-		r := Request{System: in.System(), SystemParts: in.Parts, Messages: messages}
-		r.Stats = w.stats(in.System(), messages, in.Tools)
-		if s := latestRecall(in.Items); s != nil {
-			r.Stats.MemoryTokens = llm.EstimateTokens(s.Text)
-			r.Stats.GlobalMemory, r.Stats.LocalMemory = memory.Section(s.Memories, true), memory.Section(s.Memories, false)
+		messages := make([]llm.ChatMessage, 0, len(prefix)+len(history))
+		messages = append(messages, prefix...)
+		for _, e := range history {
+			messages = append(messages, e.messages...)
 		}
-		w.calibrate(&r.Stats, in.Items, in.Responses, false)
-		if limit == maxObservationTokens {
-			compactable, natural = scaled(r.Stats, r.Stats.MessagesTokens-fixed), r.Stats.CalibratedTokens
+		stats := measure(messages)
+		compact := false
+		if stats.CalibratedTokens > stats.CompactAtTokens {
+			older := w.olderHistory(history)
+			compact = len(older) > 0 && (stats.CalibratedTokens > w.inputTokens || worthCompacting(older, stats))
+			if compact && automatic {
+				return w.summary(in, checkpoint, older)
+			}
 		}
-		return r, nil
-	})
-	if err != nil {
-		return Request{}, err
+		// If only the fresh input and fixed context remain, an unusually
+		// long checkpoint can still crowd out a file that fits on its own.
+		if !compact && stats.CalibratedTokens > w.inputTokens && checkpoint >= 0 {
+			prior := in.Items[checkpoint].Text
+			for budget := llm.EstimateTokens(prior) / 2; budget >= minOutputTokens && stats.CalibratedTokens > w.inputTokens; budget /= 2 {
+				excerpt := clip(prior, budget, redact.Spans, omitted)
+				messages[len(prefix)-1].Content = w.compactedHistory(obs, in.Items[:min(start, checkpoint)], excerpt)
+				stats = measure(messages)
+			}
+		}
+		if compact || stats.CalibratedTokens <= w.inputTokens {
+			if recall != nil {
+				stats.MemoryTokens = llm.EstimateTokens(recall.Text)
+				stats.GlobalMemory, stats.LocalMemory = memory.Section(recall.Memories, true), memory.Section(recall.Memories, false)
+			}
+			return Request{System: system, SystemParts: in.Parts, Messages: messages, Stats: stats, NeedsCompaction: compact}, nil
+		}
+		shrinkable := slices.ContainsFunc(history, func(e exchange) bool {
+			return e.last.Kind == conversation.ItemToolCall || e.last.Kind == conversation.ItemReport
+		})
+		if limit == minOutputTokens || !shrinkable {
+			return Request{}, fmt.Errorf("prompt: current input and fixed context need %d tokens; model %s allows %d. Reduce the message or attachments", stats.CalibratedTokens, w.model, w.inputTokens)
+		}
 	}
-	r.NeedsCompaction = natural > r.Stats.CompactAtTokens &&
-		hasItemsAfterCompaction(in.Items) && (compactable >= percentOf(w.inputTokens, compactMinPercent) || r.Stats.CalibratedTokens > w.inputTokens)
-	if r.Stats.CalibratedTokens > w.inputTokens && !r.NeedsCompaction {
-		return Request{}, fmt.Errorf("prompt: the request needs %d tokens even with the latest tool results clipped and nothing is left to compact; model %s allows %d", r.Stats.CalibratedTokens, w.model, w.inputTokens)
-	}
-	return r, nil
 }
 
-func (w Window) clipsEnded(obs *observations, natives map[string][]byte, in Context) (bool, error) {
-	full, _, err := w.transcript(obs, natives, in.Items, maxObservationTokens, false, false)
-	if err != nil {
-		return false, err
-	}
-	clipped, _, err := w.transcript(obs, natives, in.Items, maxObservationTokens, true, false)
-	if err != nil {
-		return false, err
-	}
-	saved := w.stats(in.System(), full, in.Tools).MessagesTokens - w.stats(in.System(), clipped, in.Tools).MessagesTokens
-	return saved >= percentOf(w.inputTokens, compactMinPercent), nil
-}
-
-// fitted shrinks what the transcript keeps of each tool result until the request
-// fits cap, which is the whole window for a call that must go out and the
-// summary's own budget for one that can be made smaller.
-func (w Window) fitted(cap int, build func(limit int) (Request, error)) (Request, error) {
-	for limit := maxObservationTokens; ; limit = max(minOutputTokens, limit/2) {
-		r, err := build(limit)
-		if err != nil || r.Stats.CalibratedTokens <= cap || limit == minOutputTokens {
-			return r, err
+// Count only what a checkpoint could replace, excluding the system, tools,
+// memory, previous checkpoint and work the agent still needs to read.
+func worthCompacting(older []exchange, stats conversation.ContextStats) bool {
+	tokens := 0
+	for _, e := range older {
+		tokens += messageTokens(e.messages)
+		if scaled(stats, tokens) >= percentOf(stats.BudgetTokens, compactMinPercent) {
+			return true
 		}
 	}
+	return false
 }
 
 func scaled(s conversation.ContextStats, tokens int) int {
@@ -168,13 +203,17 @@ func scaled(s conversation.ContextStats, tokens int) int {
 	return tokens
 }
 
+func messageTokens(messages []llm.ChatMessage) int {
+	return llm.EstimateTokens(prettyJSON(messages)) + partTokens(messages)
+}
+
 func (w Window) stats(system string, messages []llm.ChatMessage, tools []llm.ToolSpec) conversation.ContextStats {
 	s := conversation.ContextStats{
 		Model:           w.model,
 		BudgetTokens:    w.inputTokens,
 		CompactAtTokens: w.inputTokens * autoCompactPercent / 100,
 		SystemTokens:    llm.EstimateTokens(system),
-		MessagesTokens:  llm.EstimateTokens(prettyJSON(messages)) + partTokens(messages),
+		MessagesTokens:  messageTokens(messages),
 		ToolsTokens:     llm.EstimateTokens(prettyJSON(tools)),
 	}
 	s.EstimatedTokens = s.SystemTokens + s.MessagesTokens + s.ToolsTokens
@@ -182,24 +221,29 @@ func (w Window) stats(system string, messages []llm.ChatMessage, tools []llm.Too
 	return s
 }
 
-func (w Window) calibrate(s *conversation.ContextStats, items []conversation.Item, responses []conversation.Response, summary bool) {
-	compaction := latestCompaction(items)
-	from := int64(0)
-	if compaction >= 0 {
-		from = items[compaction].Seq
-	}
-	for i := len(responses) - 1; i >= 0; i-- {
-		r := responses[i]
-		if r.Usage.InputTokens <= 0 || r.Stats.EstimatedTokens <= 0 || r.Stats.Model != w.model {
+// Find a comparable measurement once, even when sizing many candidate
+// exchanges. Never let a correction discount new input. Only a growing
+// agent transcript shares a prefix with the previous request.
+func (w Window) calibration(in Context, summary bool) func(int) int {
+	for _, r := range slices.Backward(in.Responses) {
+		if r.Compaction != summary || r.Stats.Connection != in.Connection || r.Stats.Model != w.model ||
+			r.Usage.InputTokens <= 0 || r.Stats.EstimatedTokens <= 0 {
 			continue
 		}
-		if !summary && r.Seq > from && !r.Compaction {
-			s.CalibratedTokens = max(0, int(r.Usage.InputTokens)+s.EstimatedTokens-r.Stats.EstimatedTokens)
-		} else {
-			s.CalibratedTokens = max(s.EstimatedTokens, int(int64(s.EstimatedTokens)*r.Usage.InputTokens/int64(r.Stats.EstimatedTokens)))
+		actual, estimated := int(r.Usage.InputTokens), r.Stats.EstimatedTokens
+		if actual <= estimated {
+			break
 		}
-		return
+		c := latestCompaction(in.Items)
+		samePrefix := !summary && (c < 0 || r.Seq > in.Items[c].Seq)
+		return func(tokens int) int {
+			if samePrefix && tokens >= estimated {
+				return tokens + actual - estimated
+			}
+			return tokens * actual / estimated
+		}
 	}
+	return func(tokens int) int { return tokens }
 }
 
 func nativesOf(responses []conversation.Response) map[string][]byte {

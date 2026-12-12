@@ -9,64 +9,64 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 )
 
-func (w Window) transcript(obs *observations, natives map[string][]byte, items []conversation.Item, limit int, clipEnded, compacting bool) ([]llm.ChatMessage, int, error) {
-	var out []llm.ChatMessage
-	latest, current := "", ""
-	if !compacting {
-		latest = latestResponse(items)
-		if len(items) > 0 {
-			current = items[len(items)-1].Turn
-		}
-	}
-	if s := latestRecall(items); s != nil && s.Text != "" && !compacting {
-		out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: s.Text})
-	}
-	start, c := historyStart(items)
-	if c >= 0 {
-		out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: w.compactedHistory(items[:min(start, c)], items[c].Text)})
-	}
-	fixed := slices.Clone(out)
+// An exchange is the smallest unit we can move across a checkpoint. In
+// particular, an assistant response travels with all its tool results.
+type exchange struct {
+	last     *conversation.Item
+	messages []llm.ChatMessage
+}
+
+func (w Window) transcript(in Context, start int, obs *observations, limit int) ([]exchange, error) {
+	items := in.Items
+	natives := nativesOf(in.Responses)
+	out := make([]exchange, 0, len(items)-start)
+	shorter := make(map[*llm.ChatMessage]string)
 	for i := start; i < len(items); {
 		it := items[i]
+		j := i + 1
+		var messages []llm.ChatMessage
 		switch it.Kind {
 		case conversation.ItemError, conversation.ItemMemory, conversation.ItemCompaction:
 			i++
+			continue
 		case conversation.ItemUserMessage:
 			content := sentLine(it) + "\n" + it.Text
-			out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: content, Parts: attachmentParts(it.Attachments)})
-			i++
+			messages = []llm.ChatMessage{{Role: llm.RoleUser, Content: content, Parts: attachmentParts(it.Attachments)}}
 		case conversation.ItemNotice:
-			out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: it.Text})
-			i++
+			messages = []llm.ChatMessage{{Role: llm.RoleUser, Content: it.Text}}
 		case conversation.ItemReport:
-			out = append(out, w.report(obs, items, it))
-			i++
+			messages = []llm.ChatMessage{w.report(obs, items, it, limit)}
 		case conversation.ItemReasoning, conversation.ItemAgentMessage, conversation.ItemToolCall:
-			j := i
 			for j < len(items) && inResponse(items[j], it.Response) {
 				j++
 			}
-			budget := maxObservationTokens
-			switch {
-			case compacting || it.Response == latest:
-				budget = limit
-			case clipEnded && it.Turn != current:
-				budget = min(limit, endedObservationTokens)
+			var ended map[*llm.ChatMessage]string
+			if it.Turn != items[len(items)-1].Turn {
+				ended = shorter
 			}
-			out = append(out, w.response(obs, natives[it.Response], items[i:j], budget)...)
-			i = j
+			messages = w.response(obs, natives[it.Response], items[i:j], limit, ended)
 		default:
-			return nil, 0, fmt.Errorf("prompt: item %s (%s) has no place in the transcript", it.ID, it.Kind)
+			return nil, fmt.Errorf("prompt: item %s (%s) has no place in the transcript", it.ID, it.Kind)
+		}
+		if len(messages) > 0 {
+			out = append(out, exchange{last: &items[j-1], messages: messages})
+		}
+		i = j
+	}
+	// Shorten only the old results, and only if doing so buys useful room.
+	saved := 0
+	for m, text := range shorter {
+		saved += llm.EstimateTokens(m.Content) - llm.EstimateTokens(text)
+	}
+	if saved >= percentOf(w.inputTokens, compactMinPercent) {
+		for m, text := range shorter {
+			m.Content = text
 		}
 	}
-	fixedTokens := 0
-	if len(fixed) > 0 {
-		fixedTokens = llm.EstimateTokens(prettyJSON(fixed))
-	}
-	return out, fixedTokens, nil
+	return out, nil
 }
 
-func (w Window) report(obs *observations, items []conversation.Item, it conversation.Item) llm.ChatMessage {
+func (w Window) report(obs *observations, items []conversation.Item, it conversation.Item, limit int) llm.ChatMessage {
 	kind, call := "subagent", ""
 	launched := func(l conversation.Item) bool { return l.ID == it.Launch }
 	if launch := slices.IndexFunc(items, launched); launch >= 0 {
@@ -76,10 +76,10 @@ func (w Window) report(obs *observations, items []conversation.Item, it conversa
 	if it.Task != "" {
 		header = fmt.Sprintf("[result of the %s call %s, run in the background: %s]\n", kind, call, it.Status)
 	}
-	return llm.ChatMessage{Role: llm.RoleUser, Content: header + obs.callResult(it, w.observationBudget(1, maxObservationTokens))}
+	return llm.ChatMessage{Role: llm.RoleUser, Content: header + obs.callResult(it, w.observationBudget(1, limit))}
 }
 
-func (w Window) response(obs *observations, native []byte, parts []conversation.Item, budget int) []llm.ChatMessage {
+func (w Window) response(obs *observations, native []byte, parts []conversation.Item, budget int, ended map[*llm.ChatMessage]string) []llm.ChatMessage {
 	n := 0
 	for _, part := range parts {
 		if part.Kind == conversation.ItemToolCall {
@@ -87,8 +87,9 @@ func (w Window) response(obs *observations, native []byte, parts []conversation.
 		}
 	}
 	perObservation := w.observationBudget(n, budget)
-	assistant := llm.ChatMessage{Role: llm.RoleAssistant, Native: native}
-	var calls []llm.ChatMessage
+	messages := make([]llm.ChatMessage, 1, n+1)
+	assistant := &messages[0]
+	assistant.Role, assistant.Native = llm.RoleAssistant, native
 	for _, part := range parts {
 		switch part.Kind {
 		case conversation.ItemReasoning:
@@ -97,13 +98,17 @@ func (w Window) response(obs *observations, native []byte, parts []conversation.
 			assistant.Content += part.Text
 		case conversation.ItemToolCall:
 			assistant.ToolCalls = append(assistant.ToolCalls, llm.ToolCall{ID: part.Call.Call, Name: part.Call.Tool, Arguments: part.Call.Arguments})
-			calls = append(calls, llm.ChatMessage{Role: llm.RoleTool, ToolCallID: part.Call.Call, Content: obs.callResult(part, perObservation)})
+			text := obs.callResult(part, perObservation)
+			messages = append(messages, llm.ChatMessage{Role: llm.RoleTool, ToolCallID: part.Call.Call, Content: text})
+			if ended != nil && llm.EstimateTokens(text) > endedObservationTokens {
+				ended[&messages[len(messages)-1]] = obs.callResult(part, endedObservationTokens)
+			}
 		}
 	}
 	if assistant.Content == "" && len(assistant.ToolCalls) == 0 {
 		return nil
 	}
-	return append([]llm.ChatMessage{assistant}, calls...)
+	return messages
 }
 
 func inResponse(it conversation.Item, response string) bool {
@@ -140,13 +145,4 @@ func attachmentParts(atts []conversation.Attachment) []llm.ContentPart {
 		parts = append(parts, llm.ContentPart{Type: kind, Name: att.Name, MimeType: att.MimeType, Tokens: att.Tokens, Path: att.File})
 	}
 	return parts
-}
-
-func latestResponse(items []conversation.Item) string {
-	for i := len(items) - 1; i >= 0; i-- {
-		if it := items[i]; inResponse(it, it.Response) && it.Response != "" {
-			return it.Response
-		}
-	}
-	return ""
 }

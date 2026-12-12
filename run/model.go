@@ -38,13 +38,12 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 	if err != nil {
 		return err
 	}
-	req, err := s.window.Build(in)
+	req, err := s.window.Next(in)
 	if err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
-	req.Stats.Connection = s.turn.Model.Connection
 	if req.NeedsCompaction {
-		return r.compact(ctx, s, in)
+		return r.compact(ctx, s, req)
 	}
 	choice := llm.ToolChoiceAuto
 	if a.NoTools {
@@ -161,8 +160,23 @@ func (r *Runner) recall(ctx context.Context, s *step) (*conversation.Recalled, e
 	if !s.role.Recalls || !s.settings.Memory {
 		return nil, nil
 	}
-	if recalledSinceCompaction(s.items) {
-		return nil, nil
+	// Re-rank on new input or a checkpoint, not on every tool result.
+	// Consecutive partial checkpoints can reuse the same persisted recall.
+	var previous conversation.Recalled
+	refresh := false
+	for _, it := range slices.Backward(s.items) {
+		switch it.Kind {
+		case conversation.ItemUserMessage, conversation.ItemCompaction:
+			refresh = true
+		case conversation.ItemAgentMessage, conversation.ItemToolCall, conversation.ItemMemory:
+			if !refresh {
+				return nil, nil
+			}
+		}
+		if it.Kind == conversation.ItemMemory {
+			previous = conversation.Recalled{Text: it.Text, Memories: it.Memories}
+			break
+		}
 	}
 	place := memory.Local(s.th.Workspace)
 	var memories []memory.Memory
@@ -174,7 +188,7 @@ func (r *Runner) recall(ctx context.Context, s *step) (*conversation.Recalled, e
 		return nil, err
 	}
 	recalled := memory.Recall(memories, s.window.MemoryBudget(), latestUserText(s.items))
-	if recalled.Text == "" {
+	if previous.Text == recalled.Text && slices.Equal(previous.Memories, recalled.Memories) {
 		return nil, nil
 	}
 	return &recalled, nil
@@ -187,18 +201,6 @@ func latestUserText(items []conversation.Item) string {
 		}
 	}
 	return ""
-}
-
-func recalledSinceCompaction(items []conversation.Item) bool {
-	for i := len(items) - 1; i >= 0; i-- {
-		switch items[i].Kind {
-		case conversation.ItemMemory:
-			return true
-		case conversation.ItemCompaction:
-			return false
-		}
-	}
-	return false
 }
 
 func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
@@ -226,15 +228,13 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	if inProject {
 		system.Project = s.workspace.Root
 	}
-	return prompt.Context{Items: s.items, Responses: s.v.Responses, Parts: s.window.SystemParts(system, s.deferred), Tools: prompt.Specs(s.sent)}, nil
+	return prompt.Context{
+		Connection: s.turn.Model.Connection, OmitMemory: !s.role.Recalls || !s.settings.Memory,
+		Items: s.items, Responses: s.v.Responses, Parts: s.window.SystemParts(system, s.deferred), Tools: prompt.Specs(s.sent),
+	}, nil
 }
 
-func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error {
-	req, err := s.window.Compaction(in)
-	if err != nil {
-		return fmt.Errorf("run: %w", err)
-	}
-	req.Stats.Connection = s.turn.Model.Connection
+func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error {
 	response := uuid.NewString()
 	resp, err := r.send(ctx, s, response, req, nil, llm.ToolChoiceNone, nil)
 	if err == nil {
@@ -243,21 +243,11 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 	if err != nil {
 		return fmt.Errorf("run: compaction: %w (the request carried %d tokens)", err, req.Stats.CalibratedTokens)
 	}
-	// Validate the saved boundary against the actual view, including input that
-	// arrived while summarizing. A partial checkpoint may require another chunk.
-	return r.st.Update(ctx, func(tx store.Tx) error {
-		v, err := tx.Append(s.th.ID,
-			conversation.Entry{Turn: s.turn.ID, Body: conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true}},
-			conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
-		if err != nil {
-			return err
-		}
-		in.Items, in.Responses = prompt.Transcript(v), v.Responses
-		if _, err := s.window.Build(in); err != nil {
-			return fmt.Errorf("run: after compaction: %w", err)
-		}
-		return nil
-	})
+	// The next step rebuilds from the committed view, including any input
+	// that arrived while summarizing. Keep rendering out of the write lock.
+	return r.append(ctx, s.th.ID,
+		conversation.Entry{Turn: s.turn.ID, Body: conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true}},
+		conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
 }
 
 func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, onDelta func(llm.Delta)) (llm.ChatResponse, error) {

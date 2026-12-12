@@ -29,8 +29,9 @@ func (w Window) Offer(visible []Tool, core []string, transcript []conversation.I
 	sent, deferred = w.split(visible, core)
 	for _, name := range loaded(transcript) {
 		i := slices.IndexFunc(deferred, func(t Tool) bool { return t.Name == name })
-		if i >= 0 && !slices.ContainsFunc(sent, func(t Tool) bool { return t.Name == name }) {
+		if i >= 0 {
 			sent = append(sent, deferred[i])
+			deferred = slices.Delete(deferred, i, i+1)
 		}
 	}
 	return sent, deferred
