@@ -44,6 +44,13 @@ type Workspace struct {
 	Kind account.WorkspaceKind `json:"kind"`
 }
 
+type ReadmeArgs struct {
+	Workspace string `json:"workspace" jsonschema:"Project workspace id."`
+}
+type Readme struct {
+	Content string `json:"content"`
+}
+
 type StartArgs struct {
 	Workspace string `json:"workspace" jsonschema:"Id of the project workspace the conversation works in."`
 	Title     string `json:"title" jsonschema:"A short title for the conversation, shown to the user."`
@@ -235,6 +242,11 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 			Annotations: tool.Annotations{Title: "List workspaces", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
+			Name:        agent.ReadWorkspaceReadmeTool,
+			Description: "Reads the current root README.md of a project workspace. Missing files yield empty content.",
+			InputSchema: kit.InputSchema[ReadmeArgs](),
+			Annotations: tool.Annotations{Title: "Read workspace README", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		}, {
 			Name: agent.StartConversationTool,
 			Description: "Starts a conversation in a project workspace and sends it the first message, as the user would; the message is marked as sent by this hub. " +
 				"The conversation runs as an ordinary one, under its workspace's permissions, and the user can follow and write to it. Returns its id.",
@@ -286,6 +298,16 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 	switch c.Tool {
+	case agent.ReadWorkspaceReadmeTool:
+		args, err := kit.DecodeArguments[ReadmeArgs](c.Arguments)
+		if err != nil {
+			return kit.Result{}, err
+		}
+		content, err := p.App.WorkspaceReadme(ctx, c.User, args.Workspace)
+		if err != nil {
+			return kit.Result{}, err
+		}
+		return kit.Result{Output: Readme{Content: content}}, nil
 	case agent.ListWorkspacesTool:
 		return p.workspaces(ctx, c)
 	case agent.StartConversationTool:

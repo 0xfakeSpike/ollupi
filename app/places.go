@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -187,4 +188,47 @@ func (p place) relative(abs string) string {
 		return ""
 	}
 	return filepath.ToSlash(strings.TrimPrefix(rel, "./"))
+}
+
+// WorkspaceReadme reads only an existing project's root README, without cloning.
+func (a *App) WorkspaceReadme(ctx context.Context, user, id string) (string, error) {
+	w, _, err := a.workspaceAndEnvironment(ctx, user, id)
+	if err != nil {
+		return "", err
+	}
+	if w.Kind != account.ProjectWorkspace || w.Archived != nil {
+		return "", fmt.Errorf("expected an active project workspace")
+	}
+	p, err := a.place(ctx, user, id, locateCheckout)
+	if err != nil {
+		return "", err
+	}
+	for _, name := range []string{"README.md", "readme.md", "Readme.md"} {
+		path, err := p.path(ctx, name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if path != filepath.Join(p.root, name) {
+			return "", ErrInvalidPath
+		}
+		info, err := p.box.Stat(ctx, path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := sandbox.ReadFile(ctx, p.box, path, 1<<20)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		return string(data), err
+	}
+	return "", nil
 }

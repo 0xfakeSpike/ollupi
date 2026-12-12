@@ -3365,6 +3365,31 @@
       ],
       "additionalProperties": false
     },
+    "Readme": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "ReadmeArgs": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "string",
+          "description": "Project workspace id."
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "additionalProperties": false
+    },
     "ResponseRow": {
       "type": "object",
       "properties": {
@@ -6788,6 +6813,14 @@
       },
       "output": {
         "$ref": "#/$defs/ReadFileOutput"
+      }
+    },
+    "read_workspace_readme": {
+      "arguments": {
+        "$ref": "#/$defs/ReadmeArgs"
+      },
+      "output": {
+        "$ref": "#/$defs/Readme"
       }
     },
     "request_user_input": {
