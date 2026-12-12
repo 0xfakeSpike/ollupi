@@ -22,7 +22,8 @@ func NewWindow(model string, limits llm.Limits) Window {
 }
 
 const (
-	autoCompactPercent = 65
+	// Applies to the input budget after output reservation and MaxInput.
+	autoCompactPercent = 80
 	compactMinPercent  = 10
 	// compactionPercent is the part of the window a summary request may take.
 	// A request that filled the window was the heaviest thing the engine asked
@@ -36,15 +37,17 @@ const (
 	artifactPercent    = 15
 	toolPercent        = 10
 	skillPercent       = 4
-	memoryPercent      = 8
-	maxMemoryTokens    = 4000
+	memoryPercent      = 2
+	maxMemoryTokens    = 3200
 	userMessagePercent = 10
 	sentLayout         = "Mon 2006-01-02 15:04 -07:00"
 )
 
 func percentOf(inputTokens, pct int) int { return max(minOutputTokens, inputTokens*pct/100) }
 
-func (w Window) MemoryBudget() int { return min(maxMemoryTokens, w.inputTokens*memoryPercent/100) }
+func (w Window) MemoryBudget() int {
+	return min(maxMemoryTokens, percentOf(w.inputTokens, memoryPercent))
+}
 
 func (w Window) artifactBudget() int { return percentOf(w.inputTokens, artifactPercent) }
 
@@ -139,16 +142,32 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 		prefix = append(prefix, llm.ChatMessage{Role: llm.RoleUser, Content: text})
 	}
 	for limit := maxObservationTokens; ; limit = max(minOutputTokens, limit/2) {
-		history, err := w.transcript(in, start, obs, limit)
+		history, err := w.transcript(in, start, obs, limit, false)
 		if err != nil {
 			return Request{}, err
 		}
-		messages := make([]llm.ChatMessage, 0, len(prefix)+len(history))
-		messages = append(messages, prefix...)
-		for _, e := range history {
-			messages = append(messages, e.messages...)
+		join := func(history []exchange) []llm.ChatMessage {
+			messages := make([]llm.ChatMessage, 0, len(prefix)+len(history))
+			messages = append(messages, prefix...)
+			for _, e := range history {
+				messages = append(messages, e.messages...)
+			}
+			return messages
 		}
+		messages := join(history)
 		stats := measure(messages)
+		// Try a cheaper replay before committing to a checkpoint. Preserve
+		// the latest exchange and keep hard-limit recovery independent.
+		if stats.CalibratedTokens > stats.CompactAtTokens && stats.CalibratedTokens <= w.inputTokens && limit > endedObservationTokens {
+			short, err := w.transcript(in, start, obs, limit, true)
+			if err != nil {
+				return Request{}, err
+			}
+			clipped := join(short)
+			if m := measure(clipped); m.CalibratedTokens <= m.CompactAtTokens {
+				messages, stats = clipped, m
+			}
+		}
 		compact := false
 		if stats.CalibratedTokens > stats.CompactAtTokens {
 			older := w.olderHistory(history)

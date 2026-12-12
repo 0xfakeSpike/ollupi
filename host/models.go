@@ -54,6 +54,7 @@ type models struct {
 // dialled is a model's client and what it was made from, so a replaced
 // catalog keeps the clients of the models it did not change.
 type dialled struct {
+	gate     *modelGate
 	client   llm.Client
 	provider account.ModelProvider
 	model    account.ProviderModel
@@ -107,7 +108,7 @@ func (ms *models) set(catalog []account.ModelProvider) error {
 			if err != nil {
 				return fmt.Errorf("host: the models: %s: %w", id, err)
 			}
-			clients[id] = dialled{client: c, provider: p, model: m}
+			clients[id] = dialled{gate: &modelGate{}, client: c, provider: p, model: m}
 		}
 	}
 	ms.mu.Lock()
@@ -152,16 +153,29 @@ func (ms *models) Limits(_ string, m llm.Model) (llm.Limits, error) {
 }
 
 func (ms *models) Client(user string, m llm.Model) (llm.Client, error) {
+	return ms.scheduled(user, m, false)
+}
+
+func (ms *models) learningClient(user string, m llm.Model) (llm.Client, error) {
+	return ms.scheduled(user, m, true)
+}
+
+func (ms *models) scheduled(user string, m llm.Model, background bool) (llm.Client, error) {
 	ms.mu.RLock()
 	d, ok := ms.clients[m.Connection]
 	ms.mu.RUnlock()
 	if !ok {
 		return nil, unavailable(m.Connection)
 	}
+	client := d.client
 	if ms.clientFor != nil {
-		return ms.clientFor(user, m.Connection)
+		var err error
+		client, err = ms.clientFor(user, m.Connection)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return d.client, nil
+	return scheduledClient{Client: client, gate: d.gate, background: background}, nil
 }
 
 // memory is the model that learns the user's memories: the one they chose,

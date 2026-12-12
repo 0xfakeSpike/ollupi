@@ -197,7 +197,12 @@ func (r *Runner) recall(ctx context.Context, s *step) (*conversation.Recalled, e
 func latestUserText(items []conversation.Item) string {
 	for i := len(items) - 1; i >= 0; i-- {
 		if items[i].Kind == conversation.ItemUserMessage {
-			return items[i].Text
+			text := items[i].Text
+			switch strings.ToLower(strings.TrimSpace(text)) {
+			case "继续", "继续吧", "继续。", "continue", "go on", "keep going":
+				continue
+			}
+			return text
 		}
 	}
 	return ""
@@ -219,6 +224,7 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 		}
 	}
 	system := prompt.System{Role: s.role, Agent: r.name, Prompt: r.prompt, Skills: skills, Instructions: s.workspace.Instructions}
+	system.Tools = s.sent
 	inProject := slices.ContainsFunc(slices.Concat(s.sent, s.deferred), func(t prompt.Tool) bool { return t.Provider == agent.WorkspaceProvider })
 	if inProject && r.environment != nil && s.workspace.Kind != account.HubWorkspace {
 		if system.Environment, err = r.environment(ctx, s.th.User, s.workspace.Environment); err != nil {

@@ -1,8 +1,6 @@
 package memory
 
-import (
-	"time"
-)
+import "time"
 
 type Cursor struct {
 	Seq    int64  `json:"seq"`
@@ -33,7 +31,21 @@ type Skip struct {
 	Failure
 }
 
+// A job contains references only. Re-read the source and forgotten records
+// on every attempt, even after interruption or restart.
+type Job struct {
+	Turn     Cursor    `json:"turn"`
+	Audit    bool      `json:"audit,omitempty"`
+	AfterSeq int64     `json:"afterSeq,omitempty"`
+	Attempts int       `json:"attempts,omitempty"`
+	RetryAt  time.Time `json:"retryAt,omitzero"`
+	Failure  *Failure  `json:"failure,omitempty"`
+}
+
 type State struct {
+	// Cursor covers enqueued turns. Jobs and cursor are committed atomically.
+	Initialized bool       `json:"initialized,omitempty"`
+	Jobs        []Job      `json:"jobs,omitempty"`
 	Cursor      Cursor     `json:"-"`
 	Attempts    int        `json:"attempts,omitempty"`
 	NextAttempt *time.Time `json:"nextAttempt,omitempty"`
@@ -45,22 +57,30 @@ type State struct {
 
 const MaxAttempts = 10
 
-func (s State) Due(now time.Time) bool { return s.NextAttempt == nil || !now.Before(*s.NextAttempt) }
-
-func (s State) Read(c Cursor, now time.Time) State {
-	s.Cursor, s.Attempts, s.NextAttempt, s.LastSuccess, s.LastFailure = c, 0, nil, &now, nil
-	return s
+func (s *State) Fail(job Job, f Failure, now time.Time) {
+	f.Error = clip(f.Error, maxReasonRunes)
+	if job.Attempts+1 >= MaxAttempts {
+		s.Skipped++
+		s.LastSkip = &Skip{At: now, Thread: job.Turn.Thread, Turn: job.Turn.Turn, Failure: f}
+		return
+	}
+	job.RetryAt = now.Add(time.Duration(min(60, 1<<min(job.Attempts, 6))) * time.Minute)
+	job.Attempts++
+	job.Failure = &f
+	s.Jobs = append(s.Jobs, job)
 }
 
-func (s State) Failed(c Cursor, f Failure, now time.Time) State {
-	f.Error = clip(f.Error, maxReasonRunes)
-	if s.Attempts+1 >= MaxAttempts {
-		s.Cursor, s.Attempts, s.NextAttempt, s.LastFailure = c, 0, nil, nil
-		s.Skipped++
-		s.LastSkip = &Skip{At: now, Thread: c.Thread, Turn: c.Turn, Failure: f}
-		return s
+// Next also projects the earliest retry into the public status.
+func (s *State) Next(now time.Time) int {
+	s.Attempts, s.NextAttempt, s.LastFailure = 0, nil, nil
+	ready := -1
+	for i, j := range s.Jobs {
+		if !j.RetryAt.After(now) && ready < 0 {
+			ready = i
+		}
+		if j.Failure != nil && (s.NextAttempt == nil || j.RetryAt.Before(*s.NextAttempt)) {
+			s.Attempts, s.NextAttempt, s.LastFailure = j.Attempts, &j.RetryAt, j.Failure
+		}
 	}
-	next := now.Add(time.Duration(min(60, 1<<min(s.Attempts, 6))) * time.Minute)
-	s.Attempts, s.NextAttempt, s.LastFailure = s.Attempts+1, &next, &f
-	return s
+	return ready
 }

@@ -16,11 +16,20 @@ type exchange struct {
 	messages []llm.ChatMessage
 }
 
-func (w Window) transcript(in Context, start int, obs *observations, limit int) ([]exchange, error) {
+func (w Window) transcript(in Context, start int, obs *observations, limit int, pressure bool) ([]exchange, error) {
 	items := in.Items
 	natives := nativesOf(in.Responses)
 	out := make([]exchange, 0, len(items)-start)
 	shorter := make(map[*llm.ChatMessage]string)
+	last := len(items) - 1
+	for last >= start {
+		switch items[last].Kind {
+		case conversation.ItemError, conversation.ItemNotice, conversation.ItemMemory, conversation.ItemCompaction:
+			last--
+			continue
+		}
+		break
+	}
 	for i := start; i < len(items); {
 		it := items[i]
 		j := i + 1
@@ -35,7 +44,11 @@ func (w Window) transcript(in Context, start int, obs *observations, limit int) 
 		case conversation.ItemNotice:
 			messages = []llm.ChatMessage{{Role: llm.RoleUser, Content: it.Text}}
 		case conversation.ItemReport:
-			messages = []llm.ChatMessage{w.report(obs, items, it, limit)}
+			budget := limit
+			if pressure && i < last {
+				budget = min(limit, endedObservationTokens)
+			}
+			messages = []llm.ChatMessage{w.report(obs, items, it, budget)}
 		case conversation.ItemReasoning, conversation.ItemAgentMessage, conversation.ItemToolCall:
 			for j < len(items) && inResponse(items[j], it.Response) {
 				j++
@@ -44,7 +57,11 @@ func (w Window) transcript(in Context, start int, obs *observations, limit int) 
 			if it.Turn != items[len(items)-1].Turn {
 				ended = shorter
 			}
-			messages = w.response(obs, natives[it.Response], items[i:j], limit, ended)
+			budget := limit
+			if pressure && j <= last {
+				budget = min(limit, endedObservationTokens)
+			}
+			messages = w.response(obs, natives[it.Response], items[i:j], budget, ended)
 		default:
 			return nil, fmt.Errorf("prompt: item %s (%s) has no place in the transcript", it.ID, it.Kind)
 		}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/prompt"
@@ -21,7 +22,7 @@ import (
 
 const (
 	providerName      = "skills"
-	toolListSkills    = "list_skills"
+	toolListSkills    = agent.ListSkillsTool
 	toolActivateSkill = "activate_skill"
 	toolReadResource  = "read_skill_resource"
 	digestFile        = ".digest"

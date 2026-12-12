@@ -11,8 +11,6 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-const providerName = "deferred_tools"
-
 type Provider struct{}
 
 type loadArgs struct {
@@ -26,14 +24,14 @@ func (loadArgs) Constrain(s *jsonschema.Schema) {
 }
 
 func (Provider) Name() (string, string) {
-	return providerName, "Loads the tools named in DEFERRED TOOLS."
+	return agent.LoaderProvider, "Loads the tools named in DEFERRED TOOLS."
 }
 
 func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{{
 		Name:        agent.LoadToolsTool,
 		Annotations: tool.Annotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
-		Description: "Load deferred tools so you can call them. A loaded tool stays callable for the rest of the conversation.",
+		Description: "Load one or more tools from DEFERRED TOOLS. Wait for their definitions before calling them.",
 		InputSchema: kit.InputSchema[loadArgs](),
 	}}, nil
 }

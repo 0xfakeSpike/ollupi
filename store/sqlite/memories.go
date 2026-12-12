@@ -5,30 +5,42 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
 type memoryRow struct {
-	ID                string
-	UserID            string
-	Scope             string
-	WorkspaceID       string
-	OriginWorkspaceID string
-	Topic             string
-	Kind              string
-	Text              string
-	Status            string
-	UserEdited        bool
-	Sources           string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 string
+	UserID             string
+	Scope              string
+	WorkspaceID        string
+	OriginWorkspaceID  string
+	Topic              string
+	Kind               string
+	Text               string
+	Status             string
+	AppliesTo          string
+	Keywords           string
+	EvidenceSeq        int64
+	VerifiedPreference bool
+	Profile            bool
+	UsageCount         int
+	LastUsedAt         *time.Time
+	UserEdited         bool
+	Sources            string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (row memoryRow) memory() (memory.Memory, error) {
 	m := memory.Memory{ID: row.ID, User: row.UserID, Place: memory.Place{Scope: memory.Scope(row.Scope), Workspace: row.WorkspaceID}, Origin: row.OriginWorkspaceID,
 		Topic: row.Topic, Kind: memory.Kind(row.Kind), Text: row.Text, Status: memory.Status(row.Status), UserEdited: row.UserEdited,
+		AppliesTo: row.AppliesTo, EvidenceSeq: row.EvidenceSeq, VerifiedPreference: row.VerifiedPreference, Profile: row.Profile, UsageCount: row.UsageCount, LastUsedAt: row.LastUsedAt,
 		Created: row.CreatedAt, Updated: row.UpdatedAt}
+	if err := json.Unmarshal([]byte(row.Keywords), &m.Keywords); err != nil {
+		return memory.Memory{}, fmt.Errorf("store: the keywords of memory %s: %w", row.ID, err)
+	}
 	if err := json.Unmarshal([]byte(row.Sources), &m.Sources); err != nil {
 		return memory.Memory{}, fmt.Errorf("store: the sources of memory %s: %w", row.ID, err)
 	}
@@ -111,14 +123,16 @@ func (r reader) PendingTurns(owner string, after memory.Cursor) (int64, error) {
 }
 
 func (t *tx) PutMemory(m memory.Memory) error {
+	keywords, _ := json.Marshal(nonNil(m.Keywords))
 	sources, _ := json.Marshal(nonNil(m.Sources))
-	err := t.g.Exec(`INSERT INTO memories(id, user_id, scope, workspace_id, origin_workspace_id, topic, kind, text, status, user_edited, sources, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	err := t.g.Exec(`INSERT INTO memories(id, user_id, scope, workspace_id, origin_workspace_id, topic, kind, text, status, user_edited, sources, created_at, updated_at, applies_to, keywords, evidence_seq, verified_preference, profile, usage_count, last_used_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET scope = excluded.scope, workspace_id = excluded.workspace_id, origin_workspace_id = excluded.origin_workspace_id,
 			topic = excluded.topic, kind = excluded.kind, text = excluded.text, status = excluded.status, user_edited = excluded.user_edited,
-			sources = excluded.sources, updated_at = excluded.updated_at`,
+			sources = excluded.sources, updated_at = excluded.updated_at,
+			applies_to = excluded.applies_to, keywords = excluded.keywords, evidence_seq = excluded.evidence_seq, verified_preference = excluded.verified_preference, profile = excluded.profile`,
 		m.ID, m.User, string(m.Scope), m.Workspace, m.Origin, m.Topic, string(m.Kind), m.Text, string(m.Status), m.UserEdited, string(sources),
-		m.Created.UTC(), m.Updated.UTC()).Error
+		m.Created.UTC(), m.Updated.UTC(), m.AppliesTo, string(keywords), m.EvidenceSeq, m.VerifiedPreference, m.Profile, m.UsageCount, m.LastUsedAt).Error
 	if err != nil {
 		return fmt.Errorf("store: memory %s: %w", m.ID, err)
 	}
@@ -136,4 +150,37 @@ func (t *tx) SetMemoryState(owner string, s memory.State) error {
 		return fmt.Errorf("store: the memory state of user %s: %w", owner, err)
 	}
 	return nil
+}
+
+// Record retrieval in the tool-result transaction. Automatic prompt
+// inclusion and management UI searches never count as an explicit lookup.
+func (t *tx) UseMemories(user string, ids []string, at time.Time) error {
+	return t.g.Exec(`UPDATE memories SET usage_count = usage_count + 1, last_used_at = ?
+		WHERE user_id = ? AND id IN ? AND status = 'active'`, at.UTC(), user, ids).Error
+}
+
+// ReviewTurns limits the initial audit to existing citations. Replaying
+// complete histories could reintroduce information the user did not keep.
+func (r reader) ReviewTurns(owner string, through memory.Cursor) ([]memory.Cursor, error) {
+	var out []memory.Cursor
+	err := r.g.Raw(`SELECT DISTINCT t.ended_seq AS seq, t.thread_id AS thread, t.id AS turn
+        FROM memories m JOIN json_each(m.sources) j
+        JOIN items i ON i.thread_id=json_extract(j.value,'$.thread') AND i.id=json_extract(j.value,'$.item')
+        JOIN threads th ON th.id=i.thread_id AND th.user_id=m.user_id
+        JOIN turns t ON t.thread_id=i.thread_id AND t.id=i.turn_id
+        WHERE m.user_id=? AND m.status='active' AND m.user_edited=0
+        AND (t.ended_seq,t.thread_id,t.id) <= (?,?,?)
+        ORDER BY seq,thread,turn`, owner, through.Seq, through.Thread, through.Turn).Scan(&out).Error
+	return out, err
+}
+
+// Only read the outstanding part of one turn, without the rest of the
+// transcript, model responses or any hidden reasoning.
+func (r reader) LearningView(thread, turn string, after int64) (v conversation.View, err error) {
+	if v.Turns, err = decodeRows[conversation.Turn](r.g, "SELECT body FROM turns WHERE thread_id=? AND id=? AND ended_seq IS NOT NULL", thread, turn); err != nil {
+		return v, err
+	}
+	v.Items, err = decodeRows[conversation.Item](r.g, `SELECT body FROM items WHERE thread_id=? AND turn_id=? AND seq>?
+        AND kind IN ? ORDER BY seq`, thread, turn, after, []conversation.ItemKind{conversation.ItemUserMessage, conversation.ItemAgentMessage, conversation.ItemToolCall, conversation.ItemError})
+	return v, err
 }

@@ -27,12 +27,18 @@ func Specs(tools []Tool) []llm.ToolSpec {
 
 func (w Window) Offer(visible []Tool, core []string, transcript []conversation.Item) (sent, deferred []Tool) {
 	sent, deferred = w.split(visible, core)
+	if len(deferred) == 0 {
+		return sent, nil
+	}
 	for _, name := range loaded(transcript) {
 		i := slices.IndexFunc(deferred, func(t Tool) bool { return t.Name == name })
 		if i >= 0 {
 			sent = append(sent, deferred[i])
 			deferred = slices.Delete(deferred, i, i+1)
 		}
+	}
+	if len(deferred) == 0 {
+		sent = slices.DeleteFunc(sent, func(t Tool) bool { return t.Name == agent.LoadToolsTool })
 	}
 	return sent, deferred
 }
@@ -72,17 +78,41 @@ func (w Window) toolsFit(tools []Tool) bool {
 }
 
 func loaded(transcript []conversation.Item) []string {
+	// Retain loads and uses in the replayed tail. A checkpoint can also
+	// happen between load_tools and its first use, so protect the ongoing
+	// turn back to the previous checkpoint, even if it was summarized.
+	start, c := historyStart(transcript)
+	if c >= 0 {
+		start = min(c, start)
+		turn := transcript[c].Turn
+		for start > 0 && turn != "" && transcript[start-1].Turn == turn && transcript[start-1].Kind != conversation.ItemCompaction {
+			start--
+		}
+	}
 	var names []string
-	for _, it := range transcript {
-		if !completedCall(it) || it.Call.Tool != agent.LoadToolsTool {
+	active := make(map[string]bool)
+	for i, it := range transcript {
+		if !completedCall(it) {
+			continue
+		}
+		if it.Call.Tool != agent.LoadToolsTool {
+			if _, loaded := active[it.Call.Tool]; loaded && i >= start {
+				active[it.Call.Tool] = true
+			}
 			continue
 		}
 		var out struct {
 			Loaded []string `json:"loaded"`
 		}
-		if json.Unmarshal(it.Result.Output, &out) == nil {
-			names = append(names, out.Loaded...)
+		if json.Unmarshal(it.Result.Output, &out) != nil {
+			continue
+		}
+		for _, name := range out.Loaded {
+			if _, seen := active[name]; !seen {
+				names = append(names, name)
+			}
+			active[name] = i >= start
 		}
 	}
-	return names
+	return slices.DeleteFunc(names, func(name string) bool { return !active[name] })
 }

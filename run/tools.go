@@ -12,6 +12,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/prompt"
@@ -257,6 +258,18 @@ func (r *Runner) recordResult(tx store.Tx, s *step, it conversation.Item, res to
 	case res.Error != "":
 		entry.Body = conversation.ToolResult{Error: res.Error}
 	default:
+		if it.Call.Tool == memory.SearchTool && it.Call.Server == account.MemoryProvider {
+			var result struct{ Memories []conversation.MemoryRef }
+			if json.Unmarshal(res.Output, &result) == nil && len(result.Memories) > 0 {
+				var ids []string
+				for _, ref := range result.Memories {
+					ids = append(ids, ref.ID)
+				}
+				if err := tx.UseMemories(s.th.User, ids, time.Now()); err != nil {
+					return err
+				}
+			}
+		}
 		entry.Body = conversation.ToolResult{Output: res.Output, Artifacts: res.Artifacts}
 		if err := s.window.CheckArtifacts(res.Artifacts); err != nil {
 			entry.Body = conversation.ToolResult{Error: "apply tool context: " + err.Error()}

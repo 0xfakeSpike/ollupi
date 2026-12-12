@@ -44,6 +44,11 @@ func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, erro
 		if s.PendingTurns, err = r.PendingTurns(user, s.State.Cursor); err != nil {
 			return err
 		}
+		for _, job := range s.Jobs {
+			if !job.Audit {
+				s.PendingTurns++
+			}
+		}
 		ms, err := r.Memories(user)
 		for _, m := range ms {
 			if m.Status == memory.Active {

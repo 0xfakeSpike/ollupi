@@ -47,6 +47,7 @@ func TestWorkspaceRootsTravel(t *testing.T) {
 func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 	home := t.TempDir()
 	s := open(t, home)
+	downgradeMemorySchema(t, s)
 	putRoot(t, s, "w1", "/srv/project")
 	const repo = "git@github.com:owner/project.git"
 	if err := s.g.Exec("INSERT INTO workspace_repositories(workspace_id, github_url) VALUES ('w1', ?)", repo).Error; err != nil {
@@ -92,6 +93,7 @@ func TestPrelinkedWorkspacesSurviveSchemaUpgrade(t *testing.T) {
 func TestInterruptedWorkspaceMoveSurvivesUpgradeAttempt(t *testing.T) {
 	home := t.TempDir()
 	s := open(t, home)
+	downgradeMemorySchema(t, s)
 	putRoot(t, s, "w1", "/srv/original")
 	if err := s.g.Exec(`
  ALTER TABLE workspaces ADD COLUMN moving_to TEXT NOT NULL DEFAULT '';

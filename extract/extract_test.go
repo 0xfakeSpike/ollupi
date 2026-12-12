@@ -106,7 +106,7 @@ func TestATurnTeachesANoteAndIsReadOnce(t *testing.T) {
 	if state.Cursor.Thread != "th" || state.LastSuccess == nil {
 		t.Errorf("state %+v", state)
 	}
-	if _, err := x.readAll(context.Background(), "u"); err != nil || m.calls != 1 {
+	if _, err := x.readAll(context.Background(), "u"); err != nil || m.calls != 2 {
 		t.Errorf("read again: %d calls, %v", m.calls, err)
 	}
 }
@@ -148,7 +148,7 @@ func TestAFailedTurnIsTriedAgainLater(t *testing.T) {
 		t.Fatalf("due %v, %v", due, err)
 	}
 	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
-	if state.Attempts != 1 || state.LastFailure == nil || state.LastFailure.Code != memory.ModelRequest || state.Cursor.Thread != "" {
+	if state.Attempts != 1 || state.LastFailure == nil || state.LastFailure.Code != memory.ModelRequest || state.Cursor.Thread != "th" || len(state.Jobs) != 1 {
 		t.Errorf("state %+v", state)
 	}
 	if _, err := x.readAll(context.Background(), "u"); err != nil || m.calls != 1 {
@@ -166,6 +166,9 @@ func TestTheUsersEditMeanwhileComesFirst(t *testing.T) {
 		Status: memory.Active, Sources: []memory.Source{{Thread: "th", Item: "m1"}}, Created: now, Updated: now}
 	update(t, st, func(tx store.Tx) error { return tx.PutMemory(kept) })
 	m.answer = func(string) (string, error) {
+		if m.calls == 1 {
+			return addEditor, nil
+		}
 		edited, _ := memory.Edit(kept, "Uses helix.", time.Now().UTC())
 		update(t, st, func(tx store.Tx) error { return tx.PutMemory(edited) })
 		return `{"operations":[{"action":"update","id":"k","topic":"editor","kind":"preference","text":"Uses vim.","sources":[{"thread":"th","item":"m1"}]}]}`, nil
@@ -216,4 +219,129 @@ func scratchOf(r store.Reader, user string) (string, error) {
 	}
 	w, err := r.Scratch(user, envs[0].ID)
 	return w.ID, err
+}
+
+func TestRetryDoesNotBlockAnotherConversation(t *testing.T) {
+	m := &model{answer: func(payload string) (string, error) {
+		if strings.Contains(payload, `"threadId":"bad"`) {
+			return "", errors.New("down")
+		}
+		return addEditor, nil
+	}}
+	x, st := setup(t, m)
+	converse(t, st, "u", "bad")
+	converse(t, st, "u", "th")
+	for range 2 {
+		if _, err := x.readAll(t.Context(), "u"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
+	notes := read(t, st, func(r store.Reader) ([]memory.Memory, error) { return r.Memories("u") })
+	if len(notes) != 1 || len(state.Jobs) != 1 || state.Jobs[0].Turn.Thread != "bad" || state.Attempts != 1 || state.NextAttempt == nil {
+		t.Fatalf("state %+v, notes %+v", state, notes)
+	}
+}
+
+func TestReviewCanRejectCandidateAndPreemptionIsNotFailure(t *testing.T) {
+	m := &model{}
+	x, st := setup(t, m)
+	converse(t, st, "u", "th")
+	m.answer = func(payload string) (string, error) {
+		if !strings.Contains(payload, `"candidates"`) {
+			return addEditor, nil
+		}
+		if m.calls == 2 {
+			return "", ErrBusy
+		}
+		return `{"operations":[]}`, nil
+	}
+	if due, err := x.readAll(t.Context(), "u"); err != nil || due.IsZero() {
+		t.Fatalf("busy: %v %v", due, err)
+	}
+	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
+	if state.Attempts != 0 || state.LastFailure != nil {
+		t.Fatalf("busy counted as failure: %+v", state)
+	}
+	if _, err := x.readAll(t.Context(), "u"); err != nil {
+		t.Fatal(err)
+	}
+	notes := read(t, st, func(r store.Reader) ([]memory.Memory, error) { return r.Memories("u") })
+	if len(notes) != 0 || m.calls != 4 {
+		t.Fatalf("review: %d calls, notes %+v", m.calls, notes)
+	}
+}
+
+func TestLegacyAuditUsesOnlyCitationsOnce(t *testing.T) {
+	m := &model{answer: func(payload string) (string, error) {
+		if !strings.Contains(payload, `"audit":true`) || strings.Contains(payload, "noted") || !strings.Contains(payload, "I use vim") {
+			t.Fatalf("unexpected audit evidence: %s", payload)
+		}
+		return `{"operations":[{"action":"update","id":"old","kind":"preference","text":"Uses vim.","appliesTo":"editor choice","keywords":["vim"],"sources":[{"thread":"th","item":"m1"}]}]}`, nil
+	}}
+	x, st := setup(t, m)
+	converse(t, st, "u", "th")
+	update(t, st, func(tx store.Tx) error {
+		scratch, err := scratchOf(tx, "u")
+		if err != nil {
+			return err
+		}
+		ended, err := tx.EndedTurns("u", memory.Cursor{}, 1)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetMemoryState("u", memory.State{Cursor: ended[0]}); err != nil {
+			return err
+		}
+		return tx.PutMemory(memory.Memory{ID: "old", Place: memory.Local(scratch), User: "u", Topic: "editor", Kind: memory.Preference, Status: memory.Active, Text: "Uses vim.", Sources: []memory.Source{{Thread: "th", Item: "m1"}}, Created: time.Now(), Updated: time.Now()})
+	})
+	for range 2 {
+		if _, err := x.readAll(t.Context(), "u"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := read(t, st, func(r store.Reader) (memory.Memory, error) { return r.Memory("u", "old") })
+	if m.calls != 1 || n.AppliesTo != "editor choice" || len(n.Keywords) != 1 || !n.VerifiedPreference {
+		t.Errorf("%d calls, %+v", m.calls, n)
+	}
+}
+
+func TestLongTurnResumesAfterCommittedSlice(t *testing.T) {
+	m := &model{}
+	x, st := setup(t, m)
+	converse(t, st, "u", "th")
+	update(t, st, func(tx store.Tx) error {
+		ended, err := tx.EndedTurns("u", memory.Cursor{}, 1)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetMemoryState("u", memory.State{Cursor: ended[0], Initialized: true}); err != nil {
+			return err
+		}
+		entries := []conversation.Entry{{Turn: "long", Body: conversation.TurnQueued{}}}
+		for i := range 14 {
+			id := string(rune('a' + i))
+			entries = append(entries, conversation.Entry{Turn: "long", Item: id, Body: conversation.UserMessage{Text: id + strings.Repeat("长", 1450)}})
+		}
+		entries = append(entries, conversation.Entry{Turn: "long", Body: conversation.TurnEnded{Status: conversation.Completed}})
+		_, err = tx.Append("th", entries...)
+		return err
+	})
+	m.answer = func(payload string) (string, error) {
+		if (m.calls == 1) != strings.Contains(payload, `"item":"a"`) {
+			t.Fatal("replayed or skipped the first source")
+		}
+		return `{"operations":[]}`, nil
+	}
+	if _, err := x.readAll(t.Context(), "u"); err != nil {
+		t.Fatal(err)
+	}
+	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
+	if len(state.Jobs) != 1 || state.Jobs[0].AfterSeq == 0 {
+		t.Fatalf("no checkpoint: %+v", state)
+	}
+	restarted := New(st, x.memory, x.client)
+	if due, err := restarted.readAll(t.Context(), "u"); err != nil || !due.IsZero() || m.calls != 2 {
+		t.Fatalf("resume: %v, %v, calls=%d", due, err, m.calls)
+	}
 }

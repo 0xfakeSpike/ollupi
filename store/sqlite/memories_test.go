@@ -122,3 +122,63 @@ func TestPendingTurnsCountArchivedConversations(t *testing.T) {
 		t.Errorf("pending turns %d after the live one, want the archived conversation's turn still counted", n)
 	}
 }
+
+// Tests that restore an old user_version must also restore the table shape.
+func downgradeMemorySchema(t *testing.T, s *Store) {
+	t.Helper()
+	for _, col := range []string{"applies_to", "keywords", "evidence_seq", "verified_preference", "profile", "usage_count", "last_used_at"} {
+		if err := s.g.Exec("ALTER TABLE memories DROP COLUMN " + col).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMemoryUpgradePreservesUserChangesAndRetiresToolOnlyPreferences(t *testing.T) {
+	home := t.TempDir()
+	s := open(t, home)
+	start(t, s, "u", "th")
+	update(t, s, func(tx store.Tx) error {
+		if _, err := tx.Append("th",
+			conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "r"}},
+			conversation.Entry{Turn: "t1", Item: "tool", Body: conversation.ToolCall{Tool: "edit_file", Arguments: "{}", Response: "r"}}); err != nil {
+			return err
+		}
+		for _, id := range []string{"tool", "direct", "manual"} {
+			source := "tool"
+			if id == "direct" {
+				source = "m1"
+			}
+			if err := tx.PutMemory(memory.Memory{ID: id, Place: memory.GlobalPlace, Origin: "w", User: "u", Kind: memory.Preference, Topic: id, Text: "Uses TypeScript", UserEdited: id == "manual", Status: memory.Active, Created: time.Now(), Updated: time.Now(), Sources: []memory.Source{{Thread: "th", Item: source}}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	downgradeMemorySchema(t, s)
+	if err := s.g.Exec("PRAGMA user_version=36").Error; err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, home)
+	for id, want := range map[string]memory.Status{"tool": memory.Retired, "direct": memory.Active, "manual": memory.Active} {
+		m, err := s.readMemory("u", id)
+		if err != nil || m.Status != want || len(m.Sources) != 1 {
+			t.Fatalf("upgraded %s: %+v %v", id, m, err)
+		}
+	}
+}
+
+func TestExplicitUseSurvivesAnUpdateFromAnOlderSnapshot(t *testing.T) {
+	s := open(t, t.TempDir())
+	start(t, s, "u", "th")
+	at := time.Now().UTC()
+	m := memory.Memory{ID: "m", Place: memory.Local("w"), User: "u", Kind: memory.Fact, Topic: "build", Text: "use make", Status: memory.Active, Created: at, Updated: at}
+	update(t, s, func(tx store.Tx) error { return tx.PutMemory(m) })
+	update(t, s, func(tx store.Tx) error { return tx.UseMemories("u", []string{"m", "m"}, at) })
+	m.Text = "use make all"
+	update(t, s, func(tx store.Tx) error { return tx.PutMemory(m) })
+	got, err := s.readMemory("u", "m")
+	if err != nil || got.UsageCount != 1 || got.LastUsedAt == nil || !got.LastUsedAt.Equal(at) || got.Text != m.Text {
+		t.Fatalf("use: %+v, %v", got, err)
+	}
+}
