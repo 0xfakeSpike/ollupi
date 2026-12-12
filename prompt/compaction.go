@@ -36,8 +36,9 @@ func (w Window) Compaction(in Context) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
+	target := percentOf(w.inputTokens, compactionPercent)
 	for from := keep; ; {
-		r, err := w.fitted(func(limit int) (Request, error) {
+		build := func(limit int) (Request, error) {
 			messages, err := render(limit)
 			if err != nil {
 				return Request{}, err
@@ -49,18 +50,26 @@ func (w Window) Compaction(in Context) (Request, error) {
 			r.Stats = w.stats(in.System(), r.Messages, nil)
 			w.calibrate(&r.Stats, in.Items, in.Responses)
 			return r, nil
-		})
+		}
+		r, err := w.fitted(w.inputTokens, build)
 		if err != nil {
 			return Request{}, err
 		}
-		if r.Stats.CalibratedTokens <= percentOf(w.inputTokens, compactionPercent) {
+		if r.Stats.CalibratedTokens <= target {
 			return r, nil
 		}
 		next := nextUserMessage(full, from)
 		if next < 0 {
-			// Nothing is left to drop — one message already fills the target. A
-			// request that still fits the window is better than none.
-			if r.Stats.CalibratedTokens <= w.inputTokens {
+			// Every turn but one is gone and the request still costs more than a
+			// summary may take. Clipping the results it carries is the only lever
+			// left, and a summarizer that sees the last turn in outline is worth
+			// more than one that never runs at all.
+			r, err = w.fitted(target, build)
+			if err != nil {
+				return Request{}, err
+			}
+			if r.Stats.CalibratedTokens <= target || r.Stats.CalibratedTokens <= w.inputTokens {
+				// A request that still fits the window is better than none.
 				return r, nil
 			}
 			return Request{}, fmt.Errorf("prompt: the compaction request needs %d tokens even with every tool result clipped; model %s allows %d", r.Stats.CalibratedTokens, w.model, w.inputTokens)

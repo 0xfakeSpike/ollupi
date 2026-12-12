@@ -101,7 +101,7 @@ func (w Window) Build(in Context) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	r, err := w.fitted(func(limit int) (Request, error) {
+	r, err := w.fitted(w.inputTokens, func(limit int) (Request, error) {
 		messages, fixed, err := w.transcript(obs, natives, in.Items, limit, clipEnded, false)
 		if err != nil {
 			return Request{}, err
@@ -142,10 +142,13 @@ func (w Window) clipsEnded(obs *observations, natives map[string][]byte, in Cont
 	return saved >= percentOf(w.inputTokens, compactMinPercent), nil
 }
 
-func (w Window) fitted(build func(limit int) (Request, error)) (Request, error) {
+// fitted shrinks what the transcript keeps of each tool result until the request
+// fits cap, which is the whole window for a call that must go out and the
+// summary's own budget for one that can be made smaller.
+func (w Window) fitted(cap int, build func(limit int) (Request, error)) (Request, error) {
 	for limit := maxObservationTokens; ; limit = max(minOutputTokens, limit/2) {
 		r, err := build(limit)
-		if err != nil || r.Stats.CalibratedTokens <= w.inputTokens || limit == minOutputTokens {
+		if err != nil || r.Stats.CalibratedTokens <= cap || limit == minOutputTokens {
 			return r, err
 		}
 	}
