@@ -202,7 +202,7 @@ func TestTheHubKeepsItsTodosInTheApp(t *testing.T) {
 			}
 		}
 	}
-	want := []string{agent.ListWorkspacesTool, agent.StartConversationTool, agent.SendMessageTool,
+	want := []string{agent.ListWorkspacesTool, agent.ReadWorkspaceReadmeTool, agent.StartConversationTool, agent.SendMessageTool,
 		agent.ListConversationsTool, agent.ReadConversationTool, agent.AddTodoTool, agent.UpdateTodoTool, agent.ListTodosTool}
 	for _, name := range want {
 		if !slices.Contains(names, name) {
@@ -257,5 +257,44 @@ func TestAHandOffStartsLinksAndSendsTogetherOrNotAtAll(t *testing.T) {
 	if threads := inDocs(); len(threads) != 1 || threads[0].ID != started.Conversation || linked.Status != account.TodoHanded ||
 		linked.Thread != started.Conversation || started.Todo == nil || started.Todo.Status != "handed" {
 		t.Errorf("handed off %s; the todo %+v", out, linked)
+	}
+}
+
+func TestWorkspaceReadme(t *testing.T) {
+	f := setup(t)
+	w := f.workspace("docs")
+	home, err := f.a.StartHub(f.ctx, "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := f.a.StartThread(f.ctx, "u", home.ID, "", "plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(id string) (json.RawMessage, error) {
+		return f.call(th.ID, agent.ReadWorkspaceReadmeTool, map[string]any{"workspace": id})
+	}
+	path := filepath.Join(w.Root, "readme.md")
+	for _, want := range []string{"", "first", "updated"} {
+		if want != "" {
+			if err := os.WriteFile(path, []byte(want), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := read(w.ID)
+		if err != nil || string(out) != `{"content":"`+want+`"}` {
+			t.Fatalf("%s: %s %v", want, out, err)
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), path); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{home.ID, w.ID, "unknown"} {
+		if _, err := read(id); err == nil {
+			t.Fatalf("unexpected access: %s", id)
+		}
 	}
 }
