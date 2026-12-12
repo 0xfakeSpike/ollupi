@@ -141,3 +141,20 @@ func TestAReplyKeepsArgumentsThatAreAlreadyJSON(t *testing.T) {
 		t.Errorf("valid arguments were rewritten: %s", got)
 	}
 }
+
+func TestOpenAIHeartbeatsAroundData(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, chunk := range openAITurn() {
+			fmt.Fprint(w, ":\n\n: keep-alive\r\n\r\n")
+			w.(http.Flusher).Flush()
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+		}
+	}))
+	defer srv.Close()
+	c := NewOpenAI(srv.URL, "", 1, map[string]Limits{"local": {Context: 65536, Output: 16384}})
+	resp, err := c.Chat(context.Background(), ChatRequest{Model: Model{Name: "local"}, Messages: []ChatMessage{{Role: RoleUser, Content: "hello"}}}, nil)
+	if err != nil || resp.Message.Content != "done" {
+		t.Fatalf("heartbeat interrupted response: %q, %v", resp.Message.Content, err)
+	}
+}

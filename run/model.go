@@ -243,9 +243,21 @@ func (r *Runner) compact(ctx context.Context, s *step, in prompt.Context) error 
 	if err != nil {
 		return fmt.Errorf("run: compaction: %w (the request carried %d tokens)", err, req.Stats.CalibratedTokens)
 	}
-	return r.append(ctx, s.th.ID,
-		conversation.Entry{Turn: s.turn.ID, Body: conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true}},
-		conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
+	// Validate the saved boundary against the actual view, including input that
+	// arrived while summarizing. A partial checkpoint may require another chunk.
+	return r.st.Update(ctx, func(tx store.Tx) error {
+		v, err := tx.Append(s.th.ID,
+			conversation.Entry{Turn: s.turn.ID, Body: conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true}},
+			conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
+		if err != nil {
+			return err
+		}
+		in.Items, in.Responses = prompt.Transcript(v), v.Responses
+		if _, err := s.window.Build(in); err != nil {
+			return fmt.Errorf("run: after compaction: %w", err)
+		}
+		return nil
+	})
 }
 
 func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
@@ -348,7 +360,7 @@ func (r *Runner) parts(ctx context.Context, parts []llm.ContentPart, mask func(s
 		if p.Type == llm.PartImage {
 			out[i].Data = data
 		} else {
-			out[i].Text = mask("--- file: " + p.Name + " ---\n" + string(data))
+			out[i].Text = mask(prompt.AttachmentText(p.Name, string(data), p.TextBudget))
 		}
 	}
 	return out, nil

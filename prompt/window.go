@@ -119,7 +119,7 @@ func (w Window) Build(in Context) (Request, error) {
 			r.Stats.MemoryTokens = llm.EstimateTokens(s.Text)
 			r.Stats.GlobalMemory, r.Stats.LocalMemory = memory.Section(s.Memories, true), memory.Section(s.Memories, false)
 		}
-		w.calibrate(&r.Stats, in.Items, in.Responses)
+		w.calibrate(&r.Stats, in.Items, in.Responses, false)
 		if limit == maxObservationTokens {
 			compactable, natural = scaled(r.Stats, r.Stats.MessagesTokens-fixed), r.Stats.CalibratedTokens
 		}
@@ -129,7 +129,7 @@ func (w Window) Build(in Context) (Request, error) {
 		return Request{}, err
 	}
 	r.NeedsCompaction = natural > r.Stats.CompactAtTokens &&
-		hasItemsAfterCompaction(in.Items) && compactable >= percentOf(w.inputTokens, compactMinPercent)
+		hasItemsAfterCompaction(in.Items) && (compactable >= percentOf(w.inputTokens, compactMinPercent) || r.Stats.CalibratedTokens > w.inputTokens)
 	if r.Stats.CalibratedTokens > w.inputTokens && !r.NeedsCompaction {
 		return Request{}, fmt.Errorf("prompt: the request needs %d tokens even with the latest tool results clipped and nothing is left to compact; model %s allows %d", r.Stats.CalibratedTokens, w.model, w.inputTokens)
 	}
@@ -182,21 +182,18 @@ func (w Window) stats(system string, messages []llm.ChatMessage, tools []llm.Too
 	return s
 }
 
-func (w Window) calibrate(s *conversation.ContextStats, items []conversation.Item, responses []conversation.Response) {
+func (w Window) calibrate(s *conversation.ContextStats, items []conversation.Item, responses []conversation.Response, summary bool) {
 	compaction := latestCompaction(items)
 	from := int64(0)
 	if compaction >= 0 {
 		from = items[compaction].Seq
-		if items[compaction].ThroughSeq > 0 {
-			from = items[compaction].ThroughSeq
-		}
 	}
 	for i := len(responses) - 1; i >= 0; i-- {
 		r := responses[i]
 		if r.Usage.InputTokens <= 0 || r.Stats.EstimatedTokens <= 0 || r.Stats.Model != w.model {
 			continue
 		}
-		if r.Seq > from && !r.Compaction {
+		if !summary && r.Seq > from && !r.Compaction {
 			s.CalibratedTokens = max(0, int(r.Usage.InputTokens)+s.EstimatedTokens-r.Stats.EstimatedTokens)
 		} else {
 			s.CalibratedTokens = max(s.EstimatedTokens, int(int64(s.EstimatedTokens)*r.Usage.InputTokens/int64(r.Stats.EstimatedTokens)))
