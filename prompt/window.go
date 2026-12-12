@@ -25,7 +25,10 @@ const (
 	// compactionPercent is the part of the window a summary request may take.
 	// A request that filled the window was the heaviest thing the engine asked
 	// of a model, and the oldest turns are already in the summary it keeps.
-	compactionPercent  = 40
+	compactionPercent = 40
+	// keepPercent is the part of the window the turns after a summary may take:
+	// the newest work stays verbatim, and the summary has the rest.
+	keepPercent        = 20
 	responsePercent    = 25
 	minPooledTokens    = 512
 	artifactPercent    = 15
@@ -91,6 +94,10 @@ type Request struct {
 	Messages        []llm.ChatMessage
 	NeedsCompaction bool
 	Stats           conversation.ContextStats
+	// Through and ThroughSeq are what a summary covers: the newest turns after
+	// them stay in the transcript as they were.
+	Through    int64
+	ThroughSeq int64
 }
 
 func (w Window) Build(in Context) (Request, error) {
@@ -180,6 +187,9 @@ func (w Window) calibrate(s *conversation.ContextStats, items []conversation.Ite
 	from := int64(0)
 	if compaction >= 0 {
 		from = items[compaction].Seq
+		if items[compaction].ThroughSeq > 0 {
+			from = items[compaction].ThroughSeq
+		}
 	}
 	for i := len(responses) - 1; i >= 0; i-- {
 		r := responses[i]

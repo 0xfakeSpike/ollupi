@@ -15,20 +15,32 @@ const compactionInstructions = `You are performing a CONTEXT CHECKPOINT COMPACTI
 - what remains to be done, as clear next steps.
 Be concise and structured. Write in the user's language. Do not call tools.`
 
+// summarizerSystem is the whole system prompt of a summary request: the agent's
+// own is written to make it work, and its rules, skills and project cost more
+// than they say to a model that only writes a handoff. What it summarizes is
+// asked for in compactionInstructions.
+const summarizerSystem = "You write handoff summaries: a model that never saw this conversation reads yours and continues the work from it. " +
+	"Nothing you write is shown to the user as an answer. Keep the facts, ids, paths and results as they were."
+
+// Compaction builds the request that summarizes the history a turn no longer
+// needs verbatim. The newest turns are left out of it: they stay in the
+// transcript as they were, so the work in hand carries on without a round trip
+// through the summary.
 func (w Window) Compaction(in Context) (Request, error) {
+	summarized := in.Items[:w.keepCut(in.Items)]
 	instructions := llm.ChatMessage{Role: llm.RoleUser, Content: compactionInstructions}
 	keep := 0
-	if latestCompaction(in.Items) >= 0 {
+	if latestCompaction(summarized) >= 0 {
 		keep = 1
 	}
-	obs := newObservations(in.Items, w.artifactBudget())
+	obs := newObservations(summarized, w.artifactBudget())
 	natives := nativesOf(in.Responses)
 	rendered := map[int][]llm.ChatMessage{}
 	render := func(limit int) ([]llm.ChatMessage, error) {
 		if messages, ok := rendered[limit]; ok {
 			return messages, nil
 		}
-		messages, _, err := w.transcript(obs, natives, in.Items, limit, false, true)
+		messages, _, err := w.transcript(obs, natives, summarized, limit, false, true)
 		rendered[limit] = messages
 		return messages, err
 	}
@@ -43,12 +55,13 @@ func (w Window) Compaction(in Context) (Request, error) {
 			if err != nil {
 				return Request{}, err
 			}
-			r := Request{System: in.System(), SystemParts: in.Parts, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
+			r := Request{System: summarizerSystem, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
 			// A summarizer needs no tools, and the request is smaller without them;
 			// the arguments of the calls in the history still have to be JSON the
 			// server can parse, which the providers make sure of.
-			r.Stats = w.stats(in.System(), r.Messages, nil)
-			w.calibrate(&r.Stats, in.Items, in.Responses)
+			r.Stats = w.stats(summarizerSystem, r.Messages, nil)
+			w.calibrate(&r.Stats, summarized, in.Responses)
+			r.Through, r.ThroughSeq = through(summarized)
 			return r, nil
 		}
 		r, err := w.fitted(w.inputTokens, build)
@@ -76,6 +89,60 @@ func (w Window) Compaction(in Context) (Request, error) {
 		}
 		from = next
 	}
+}
+
+// keepCut is where the summary stops: the newest turns stay in the transcript as
+// they were, up to keepPercent of the window, so a compaction does not take the
+// work in hand away from the model. A turn too big to keep on its own is
+// summarized instead, clipped to what a summary may take.
+func (w Window) keepCut(items []conversation.Item) int {
+	budget := percentOf(w.inputTokens, keepPercent)
+	cut, used, newest := len(items), 0, -1
+	for i := len(items) - 1; i >= 0; {
+		turn := items[i].Turn
+		cost, first := 0, i
+		for ; first >= 0 && items[first].Turn == turn; first-- {
+			cost += itemCost(items[first])
+		}
+		if newest < 0 {
+			newest = first + 1
+		}
+		if used+cost > budget {
+			break
+		}
+		used += cost
+		cut = first + 1
+		i = first
+	}
+	if cut == 0 {
+		// Every turn fits what a tail may take, so a summary would summarize
+		// nothing: hold the newest turn back and cover the rest.
+		if cut = newest; cut == 0 {
+			return len(items)
+		}
+	}
+	return cut
+}
+
+func itemCost(it conversation.Item) int {
+	text := it.Text
+	if it.Result != nil {
+		text += OutputText(it.Result.Output)
+	}
+	if it.Call != nil {
+		text += it.Call.Arguments
+	}
+	return llm.EstimateTokens(text) + 8
+}
+
+// through says how far a summary reaches: the moment of its last item, and the
+// seq after which the transcript keeps what the log holds.
+func through(items []conversation.Item) (at, seq int64) {
+	if len(items) > 0 {
+		last := items[len(items)-1]
+		return last.Updated, last.Seq
+	}
+	return 0, 0
 }
 
 func latestCompaction(items []conversation.Item) int {

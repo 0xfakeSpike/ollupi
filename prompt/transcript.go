@@ -23,8 +23,16 @@ func (w Window) transcript(obs *observations, natives map[string][]byte, items [
 	}
 	start := 0
 	if c := latestCompaction(items); c >= 0 {
-		out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: w.compactedHistory(items[:c], items[c].Text)})
-		start = c + 1
+		// A summary reaches only so far: the turns after it are the transcript,
+		// kept as they were, which is what lets work in hand carry on.
+		cut := c
+		if s := items[c].ThroughSeq; s > 0 {
+			if i := slices.IndexFunc(items, func(it conversation.Item) bool { return it.Seq > s }); i >= 0 && i < c {
+				cut = i
+			}
+		}
+		out = append(out, llm.ChatMessage{Role: llm.RoleUser, Content: w.compactedHistory(items[:cut], items[c].Text)})
+		start = cut
 	}
 	fixed := slices.Clone(out)
 	for i := start; i < len(items); {

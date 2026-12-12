@@ -104,8 +104,11 @@ type Item struct {
 	Reported    bool
 	Launch      string
 	Through     int64
-	Stats       *ContextStats
-	Memories    []MemoryRef
+	// ThroughSeq is the seq the summary reaches: what follows it in the log is
+	// kept verbatim, so the newest turns survive a compaction.
+	ThroughSeq int64
+	Stats      *ContextStats
+	Memories   []MemoryRef
 }
 
 type Approval struct {
@@ -247,7 +250,7 @@ func (v *View) Apply(e Entry) {
 		v.Items[v.item[b.Launch]].Reported = true
 	case Compacted:
 		stats := b.Stats
-		v.add(e, Item{Kind: ItemCompaction, Status: Done, Text: b.Summary, Through: b.Through, Response: b.Response, Stats: &stats})
+		v.add(e, Item{Kind: ItemCompaction, Status: Done, Text: b.Summary, Through: b.Through, ThroughSeq: b.ThroughSeq, Response: b.Response, Stats: &stats})
 	case Recalled:
 		v.add(e, Item{Kind: ItemMemory, Status: Done, Text: b.Text, Memories: b.Memories})
 	case Notice:
