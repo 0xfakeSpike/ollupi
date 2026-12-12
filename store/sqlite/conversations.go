@@ -118,18 +118,47 @@ func (r reader) Page(thread string, before int64, limit int) (store.Page, bool, 
 		query += " AND seq < ?"
 		args = append(args, before)
 	}
-	items, err := decodeRows[conversation.Item](r.g, query+" ORDER BY seq DESC LIMIT ?", append(args, limit+1)...)
+	rows, err := r.g.Raw(query+" ORDER BY seq DESC LIMIT ?", append(args, limit+1)...).Rows()
 	if err != nil {
 		return store.Page{}, false, err
 	}
-	more := len(items) > limit
-	if more {
-		items = items[:limit]
+	defer rows.Close()
+	var items []conversation.Item
+	size := 0
+	more := false
+	for rows.Next() {
+		if len(items) == limit || size >= 4<<20 {
+			more = true
+			break
+		}
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return store.Page{}, false, err
+		}
+		if len(items) > 0 && size+len(raw) > 4<<20 {
+			more = true
+			break
+		}
+		var it conversation.Item
+		if err := json.Unmarshal(raw, &it); err != nil {
+			return store.Page{}, false, err
+		}
+		items = append(items, it)
+		size += len(raw)
+	}
+
+	if err := rows.Err(); err != nil {
+		return store.Page{}, false, err
+	}
+	if err := rows.Close(); err != nil {
+		return store.Page{}, false, err
 	}
 	slices.Reverse(items)
 	var turns []string
+	seen := make(map[string]bool)
 	for _, it := range items {
-		if !slices.Contains(turns, it.Turn) {
+		if !seen[it.Turn] {
+			seen[it.Turn] = true
 			turns = append(turns, it.Turn)
 		}
 	}

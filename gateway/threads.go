@@ -13,6 +13,18 @@ import (
 )
 
 func (c *conn) threadStart(ctx context.Context, p ThreadStartParams) (ThreadResult, error) {
+	if first := p.FirstMessage; first != nil {
+		in, err := input(first.Input)
+		if err != nil {
+			return ThreadResult{}, err
+		}
+		in.Connection, in.Device = first.Connection, c.device
+		t, err := c.s.app.StartWithMessage(ctx, c.user, p.WorkspaceID, p.EnvironmentID, p.Title, first.ThreadID, p.ApprovalPolicy, in)
+		return ThreadResult{Thread: threadRow(t)}, err
+	}
+	if p.ApprovalPolicy != "" {
+		return ThreadResult{}, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "approvalPolicy requires firstMessage")
+	}
 	t, err := c.s.app.StartThread(ctx, c.user, p.WorkspaceID, p.EnvironmentID, p.Title)
 	return ThreadResult{Thread: threadRow(t)}, err
 }
@@ -117,6 +129,7 @@ func (c *conn) turnStart(ctx context.Context, p TurnStartParams) (TurnResult, er
 	if err != nil {
 		return TurnResult{}, err
 	}
+	in.RequestID = p.ClientRequestID
 	in.Connection, in.Device = p.Connection, c.device
 	turn, inProgress, err := c.s.app.Send(ctx, c.user, p.ThreadID, in)
 	return TurnResult{Turn: turnRow(p.ThreadID, turn, inProgress)}, err
@@ -130,6 +143,7 @@ func (c *conn) turnSteer(ctx context.Context, p TurnSteerParams) (TurnSteerResul
 	if err != nil {
 		return TurnSteerResult{}, err
 	}
+	in.RequestID = p.ClientRequestID
 	turn, err := c.s.app.Steer(ctx, c.user, p.ThreadID, p.ExpectedTurnID, in)
 	return TurnSteerResult{TurnID: turn.ID}, err
 }

@@ -354,6 +354,9 @@ type InitializeResult struct {
 }
 
 type ThreadStartParams struct {
+	// FirstMessage uses a fresh UUID v4 as its threadId. Repeat it to recover the same thread.
+	FirstMessage   *TurnStartParams `json:"firstMessage,omitempty"`
+	ApprovalPolicy string           `json:"approvalPolicy,omitempty"`
 	// WorkspaceID is the workspace to start in; omitted, the scratch
 	// workspace of EnvironmentID, or of the user's first environment.
 	WorkspaceID   string `json:"workspaceId,omitempty"`
@@ -660,15 +663,17 @@ type UploadResult struct {
 }
 
 type TurnStartParams struct {
-	ThreadID   string      `json:"threadId"`
-	Input      []UserInput `json:"input"`
-	Connection string      `json:"connection,omitempty"`
+	ClientRequestID string      `json:"clientRequestId,omitempty"`
+	ThreadID        string      `json:"threadId"`
+	Input           []UserInput `json:"input"`
+	Connection      string      `json:"connection,omitempty"`
 }
 
 type TurnSteerParams struct {
-	ThreadID       string      `json:"threadId"`
-	Input          []UserInput `json:"input"`
-	ExpectedTurnID string      `json:"expectedTurnId"`
+	ClientRequestID string      `json:"clientRequestId,omitempty"`
+	ThreadID        string      `json:"threadId"`
+	Input           []UserInput `json:"input"`
+	ExpectedTurnID  string      `json:"expectedTurnId"`
 }
 
 type TurnSteerResult struct {
