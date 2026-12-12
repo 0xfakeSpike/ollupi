@@ -15,6 +15,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -710,12 +711,29 @@ func TestPartialCheckpointsResumeTheSameRunningTurn(t *testing.T) {
 	f.ask("th", "summarize the notes")
 	f.r.models = localWindowModels{models{f.m}}
 	f.update(func(tx store.Tx) error {
+		settings, err := tx.Settings("u")
+		if err != nil {
+			return err
+		}
+		settings.Memory = true
+		if err := tx.SetSettings("u", settings); err != nil {
+			return err
+		}
+		th, err := tx.Thread("th")
+		if err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		if err := tx.PutMemory(memory.Memory{ID: "pref", User: "u", Place: memory.GlobalPlace, Origin: th.Workspace,
+			Topic: "language", Kind: memory.Preference, Text: "Answers in Chinese.", Status: memory.Active, Created: now, Updated: now}); err != nil {
+			return err
+		}
 		var entries []conversation.Entry
 		for i := range 16 {
 			id := strconv.Itoa(i)
 			entries = append(entries, conversation.Entry{Turn: "t1", Item: "note-" + id, Body: conversation.UserMessage{Text: "note " + id + " " + strings.Repeat("乙", 3500)}})
 		}
-		_, err := tx.Append("th", entries...)
+		_, err = tx.Append("th", entries...)
 		return err
 	})
 	calls := 0
@@ -733,13 +751,19 @@ func TestPartialCheckpointsResumeTheSameRunningTurn(t *testing.T) {
 		if req.InputTokens > 49_152 {
 			t.Fatalf("oversized ordinary request: %d", req.InputTokens)
 		}
+		if !strings.Contains(req.Messages[1].Content, "Answers in Chinese.") {
+			t.Fatal("lost memory after checkpoints")
+		}
 		return answer("done")
 	}
 	f.run("th")
 	v := f.view("th")
 	var last int64
-	count := 0
+	count, recalls := 0, 0
 	for _, item := range v.Items {
+		if item.Kind == conversation.ItemMemory {
+			recalls++
+		}
 		if item.Kind == conversation.ItemCompaction {
 			if item.ThroughSeq <= last {
 				t.Fatalf("non-advancing persisted checkpoint %d after %d", item.ThroughSeq, last)
@@ -748,7 +772,45 @@ func TestPartialCheckpointsResumeTheSameRunningTurn(t *testing.T) {
 			count++
 		}
 	}
+	if recalls != 1 {
+		t.Fatalf("persisted the same memory %d times", recalls)
+	}
 	if count < 2 || len(v.Turns) != 1 || v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
 		t.Fatalf("%d checkpoints, turns %+v", count, v.Turns)
+	}
+}
+
+func TestInputArrivingDuringCompactionReachesAgent(t *testing.T) {
+	f := setup(t, nil)
+	f.ask("th", "initial request")
+	f.r.models = localWindowModels{models{f.m}}
+	f.update(func(tx store.Tx) error {
+		var entries []conversation.Entry
+		for i := range 10 {
+			entries = append(entries, conversation.Entry{Turn: "t1", Item: "note-" + strconv.Itoa(i), Body: conversation.UserMessage{Text: strings.Repeat("乙", 3_500)}})
+		}
+		_, err := tx.Append("th", entries...)
+		return err
+	})
+	var agentCalls, checkpoints int
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		if strings.Contains(req.Messages[0].Content, "handoff summaries") {
+			checkpoints++
+			if checkpoints > 1 || len(req.Tools) != 0 || req.InputTokens > 19_660 {
+				t.Fatalf("unexpected summary %d with %d tokens", checkpoints, req.InputTokens)
+			}
+			f.append("th", conversation.Entry{Turn: "t1", Item: "steer", Body: conversation.UserMessage{Text: "new instruction during compaction"}})
+			return answer("progress so far")
+		}
+		agentCalls++
+		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "new instruction during compaction") {
+			t.Fatal("missed steering while summarizing")
+		}
+		return answer("done")
+	}
+	f.run("th")
+	v := f.view("th")
+	if checkpoints != 1 || agentCalls != 1 || v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
+		t.Fatalf("checkpoints=%d agent calls=%d turns=%+v", checkpoints, agentCalls, v.Turns)
 	}
 }

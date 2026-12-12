@@ -148,3 +148,157 @@ func TestCheckpointBoundaryUsesTranscriptOrder(t *testing.T) {
 		t.Fatalf("replayed covered history: %v, %v", r.Messages, err)
 	}
 }
+
+func TestFreshAttachmentGoesToTheAgentIntact(t *testing.T) {
+	fresh := conversation.Item{Seq: 3, Turn: "now", Kind: conversation.ItemUserMessage, Text: "read this", Attachments: []conversation.Attachment{{Name: "data.txt", Tokens: 35_000}}}
+	in := Context{Items: []conversation.Item{fresh}}
+	r, err := localWindow.Build(in)
+	if err != nil || r.NeedsCompaction || r.Stats.CalibratedTokens <= r.Stats.CompactAtTokens || len(r.Messages) != 1 || len(r.Messages[0].Parts) != 1 || r.Messages[0].Parts[0].TextBudget != 0 {
+		t.Fatalf("fresh input was not sent intact: %+v, compact=%v, %v", r.Stats, r.NeedsCompaction, err)
+	}
+	in.Items = []conversation.Item{
+		{Seq: 1, Turn: "old", Kind: conversation.ItemUserMessage, Text: "start"},
+		{Seq: 2, Turn: "old", Kind: conversation.ItemAgentMessage, Response: "old", Text: strings.Repeat("甲", 16_000)},
+		fresh,
+	}
+	final := compactUntilReady(t, in, func(c Request) string {
+		if c.ThroughSeq >= fresh.Seq {
+			t.Fatal("summarizer consumed an unseen attachment")
+		}
+		return "earlier work"
+	})
+	if last := final.Messages[len(final.Messages)-1]; len(last.Parts) != 1 || last.Parts[0].Tokens != 35_000 || last.Parts[0].TextBudget != 0 {
+		t.Fatal("missing original attachment after compaction")
+	}
+}
+
+func TestOnlyTheCurrentSkillVersionSurvivesACheckpoint(t *testing.T) {
+	load := func(seq int64, id, content string) conversation.Item {
+		return conversation.Item{ID: id, Seq: seq, Turn: "t", Kind: conversation.ItemToolCall, Response: id, Call: &conversation.ToolCall{Call: id, Tool: "load_skill"}, Status: conversation.Done,
+			Result: &conversation.Result{Artifacts: []conversation.Artifact{{Kind: SkillArtifact, Name: "build", Content: content}}}}
+	}
+	r, err := localWindow.Build(Context{Items: []conversation.Item{
+		load(1, "old", "STALE RULE"),
+		{Seq: 2, Turn: "t", Kind: conversation.ItemCompaction, ThroughSeq: 1, Text: "checkpoint"},
+		load(3, "new", "NEW RULE"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := prettyJSON(r.Messages); strings.Contains(text, "STALE RULE") || strings.Count(text, "NEW RULE") != 1 {
+		t.Fatal(text)
+	}
+}
+
+func TestSummaryOmitsPrivateReasoningAndKeepsToolResults(t *testing.T) {
+	in := Context{Items: []conversation.Item{
+		{Seq: 1, Turn: "t", Response: "r", Kind: conversation.ItemReasoning, Text: strings.Repeat("draft plan ", 2000)},
+		{Seq: 2, Turn: "t", Response: "r", Kind: conversation.ItemToolCall, Call: &conversation.ToolCall{Tool: "read_file", Call: "read"}, Result: &conversation.Result{Output: []byte(`"result text"`)}},
+		{Seq: 3, Turn: "t", Kind: conversation.ItemUserMessage, Text: "continue"},
+	}}
+	r, err := localWindow.Compaction(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := prettyJSON(r.Messages); strings.Contains(text, "draft plan") || !strings.Contains(text, "result text") || r.ThroughSeq != 2 {
+		t.Fatalf("summary lost tool result or included prior reasoning, through %d", r.ThroughSeq)
+	}
+}
+
+func TestCalibrationOnlyUsesComparableRequests(t *testing.T) {
+	in := Context{Connection: "local/qwen", Items: []conversation.Item{{Seq: 1, Kind: conversation.ItemUserMessage, Text: strings.Repeat("甲", 2_000)}}}
+	sample := func(connection string, summary bool, actual int64) conversation.Response {
+		return conversation.Response{Compaction: summary, Stats: conversation.ContextStats{Model: "local", Connection: connection, EstimatedTokens: 1_000}, Usage: conversation.Usage{InputTokens: actual}}
+	}
+	in.Responses = []conversation.Response{sample(in.Connection, false, 1_200), sample(in.Connection, true, 1_500), sample("other/qwen", false, 50_000)}
+	r, err := localWindow.Next(in)
+	if err != nil || r.NeedsCompaction || r.Stats.Connection != in.Connection || r.Stats.CalibratedTokens != r.Stats.EstimatedTokens+200 {
+		t.Fatalf("agent calibration: %+v, %v", r.Stats, err)
+	}
+	c, err := localWindow.Compaction(in)
+	if err != nil || c.Stats.CalibratedTokens != c.Stats.EstimatedTokens*3/2 {
+		t.Fatalf("summary calibration: %+v, %v", c.Stats, err)
+	}
+	in.Items[0].Text = "next"
+	in.Responses = []conversation.Response{sample(in.Connection, false, 10)}
+	r, err = localWindow.Next(in)
+	if err != nil || r.Stats.CalibratedTokens < r.Stats.EstimatedTokens {
+		t.Fatalf("old overestimate erased the new prompt: %+v, %v", r.Stats, err)
+	}
+}
+
+func TestLatestParallelResultsRemainAnExchange(t *testing.T) {
+	in := Context{Items: []conversation.Item{
+		{Seq: 1, Turn: "t", Kind: conversation.ItemUserMessage, Text: "work"},
+		{Seq: 2, Turn: "t", Kind: conversation.ItemAgentMessage, Response: "old", Text: strings.Repeat("甲", 14_000)},
+		{Seq: 3, Turn: "t", Kind: conversation.ItemReasoning, Response: "pair", Text: strings.Repeat("乙", 8_000)},
+	}}
+	for i, id := range []string{"a", "b"} {
+		in.Items = append(in.Items, conversation.Item{ID: id, Seq: int64(4 + i), Turn: "t", Response: "pair", Kind: conversation.ItemToolCall, Call: &conversation.ToolCall{Tool: "read_file", Call: id}, Result: &conversation.Result{Output: []byte(`"` + strings.Repeat("数", 5_500) + id + `"`)}})
+	}
+	c, err := localWindow.Next(in)
+	if err != nil || !c.NeedsCompaction || c.ThroughSeq != 2 || c.Stats.CalibratedTokens > 19_660 {
+		t.Fatalf("wrong checkpoint: %d, %+v, %v", c.ThroughSeq, c.Stats, err)
+	}
+	in.Items = append(in.Items, conversation.Item{Seq: 6, Turn: "t", Kind: conversation.ItemCompaction, ThroughSeq: c.ThroughSeq, Text: "progress"})
+	r, err := localWindow.Next(in)
+	if err != nil || r.NeedsCompaction || roles(r.Messages) != "user,assistant,tool,tool" ||
+		len(r.Messages[1].ToolCalls) != 2 || r.Messages[1].ReasoningContent == "" || r.Messages[2].ToolCallID != "a" || r.Messages[3].ToolCallID != "b" {
+		t.Fatalf("split parallel call: %s, %v", roles(r.Messages), err)
+	}
+}
+
+func TestOversizedPriorDoesNotBlockTheNextCheckpoint(t *testing.T) {
+	in := Context{Items: []conversation.Item{
+		{Seq: 1, Turn: "t", Kind: conversation.ItemCompaction, Text: strings.Repeat("早", 24_000)},
+		{Seq: 2, Turn: "t", Kind: conversation.ItemAgentMessage, Response: "a", Text: "fact " + strings.Repeat("甲", 14_000)},
+		{Seq: 3, Turn: "t", Kind: conversation.ItemUserMessage, Text: "continue"},
+	}}
+	c, err := localWindow.Next(in)
+	if err != nil || !c.NeedsCompaction || c.ThroughSeq != 2 || c.Stats.CalibratedTokens > 19_660 || !strings.Contains(c.Messages[0].Content, "omitted") || !strings.Contains(c.Messages[1].Content, "fact") {
+		t.Fatalf("failed to advance past oversized checkpoint: %d, %+v, %v", c.ThroughSeq, c.Stats, err)
+	}
+}
+
+func TestDisabledMemoryIsNotReplayed(t *testing.T) {
+	r, err := localWindow.Next(Context{OmitMemory: true, Items: []conversation.Item{
+		{Seq: 1, Kind: conversation.ItemMemory, Text: "old memory"},
+		{Seq: 2, Kind: conversation.ItemUserMessage, Text: "new input"},
+	}})
+	if err != nil || r.Stats.MemoryTokens != 0 || len(r.Messages) != 1 || !strings.Contains(r.Messages[0].Content, "new input") {
+		t.Fatalf("replayed memory: %+v, %v", r, err)
+	}
+}
+
+func TestFollowUpAndAnOldCheckpointDoNotDisplaceAFreshFile(t *testing.T) {
+	in := Context{Items: []conversation.Item{
+		{Seq: 1, Turn: "old", Kind: conversation.ItemCompaction, Text: strings.Repeat("旧", 17_000)},
+		{Seq: 2, Turn: "now", Kind: conversation.ItemUserMessage, Text: "read", Attachments: []conversation.Attachment{{Name: "new.txt", Tokens: 35_000}}},
+		{Seq: 3, Turn: "now", Kind: conversation.ItemUserMessage, Text: "also verify the numbers"},
+	}}
+	r, err := localWindow.Next(in)
+	if err != nil || r.NeedsCompaction || r.Stats.CalibratedTokens > 49_152 || len(r.Messages) != 3 ||
+		!strings.Contains(r.Messages[0].Content, "omitted") || len(r.Messages[1].Parts) != 1 || r.Messages[1].Parts[0].TextBudget != 0 ||
+		!strings.Contains(r.Messages[2].Content, "verify the numbers") {
+		t.Fatalf("fresh input displaced: %+v, %v", r.Stats, err)
+	}
+	if llm.EstimateTokens(in.Items[0].Text) != 17_000 {
+		t.Fatal("modified stored checkpoint")
+	}
+	in.Items[1].Attachments[0].Tokens = 55_000
+	if _, err := localWindow.Next(in); err == nil || !strings.Contains(err.Error(), "49152") {
+		t.Fatalf("irreducible input: %v", err)
+	}
+}
+
+func TestFreshReportCanShrinkWithoutBeingSummarized(t *testing.T) {
+	in := Context{Parts: []string{strings.Repeat("指", 45_000)}, Items: []conversation.Item{{
+		Seq: 1, ID: "report", Kind: conversation.ItemReport, Task: "task", Status: conversation.Done,
+		Result: &conversation.Result{Output: []byte(`"` + strings.Repeat("行", 6_000) + `"`)},
+	}}}
+	r, err := localWindow.Next(in)
+	if err != nil || r.NeedsCompaction || r.Stats.CalibratedTokens > 49_152 || len(r.Messages) != 1 ||
+		!strings.Contains(r.Messages[0].Content, "omitted") || !strings.Contains(r.Messages[0].Content, "report") {
+		t.Fatalf("unexpected request: %+v, %v", r.Stats, err)
+	}
+}

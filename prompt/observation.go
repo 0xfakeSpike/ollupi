@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/agent"
@@ -16,12 +17,12 @@ type observations struct {
 	texts    map[string]string
 	spans    map[string][][2]int
 	rendered map[observationKey]string
-	shown    map[shownArtifact]bool
-	last     map[[2]string]string
+	active   map[[2]string]activeArtifact
 }
 
-type shownArtifact struct {
-	item, kind, name string
+type activeArtifact struct {
+	item  string
+	shown bool
 }
 
 type observationKey struct {
@@ -29,19 +30,25 @@ type observationKey struct {
 	budget int
 }
 
-func newObservations(items []conversation.Item, artifactBudget int) *observations {
-	o := &observations{texts: map[string]string{}, spans: map[string][][2]int{}, rendered: map[observationKey]string{},
-		shown: map[shownArtifact]bool{}, last: map[[2]string]string{}}
-	for _, it := range items {
-		if completedCall(it) {
-			for _, a := range it.Result.Artifacts {
-				o.last[[2]string{a.Kind, a.Name}] = it.ID
+func newObservations(items []conversation.Item, budget int) *observations {
+	o := &observations{texts: map[string]string{}, spans: map[string][][2]int{}, rendered: map[observationKey]string{}, active: map[[2]string]activeArtifact{}}
+	// Select once across both sides of a checkpoint. A reload supersedes the
+	// old version even if there is no space for the new content.
+	for _, it := range slices.Backward(items) {
+		if !completedCall(it) {
+			continue
+		}
+		for _, a := range slices.Backward(it.Result.Artifacts) {
+			key := [2]string{a.Kind, a.Name}
+			if _, seen := o.active[key]; seen {
+				continue
+			}
+			cost := llm.EstimateTokens(renderArtifact(a))
+			o.active[key] = activeArtifact{item: it.ID, shown: cost <= budget}
+			if cost <= budget {
+				budget -= cost
 			}
 		}
-	}
-	kept, _ := recentArtifacts(activeArtifacts(items), artifactBudget)
-	for _, a := range kept {
-		o.shown[shownArtifact{o.last[[2]string{a.Kind, a.Name}], a.Kind, a.Name}] = true
 	}
 	return o
 }
@@ -50,16 +57,19 @@ func completedCall(it conversation.Item) bool {
 	return it.Kind == conversation.ItemToolCall && it.Status == conversation.Done && it.Result != nil
 }
 
-func (o *observations) artifacts(itemID string, artifacts []conversation.Artifact) string {
-	parts := make([]string, 0, len(artifacts))
-	for _, a := range artifacts {
+func (o *observations) artifacts(it conversation.Item, checkpoint bool) string {
+	var parts []string
+	for _, a := range it.Result.Artifacts {
+		active := o.active[[2]string{a.Kind, a.Name}]
 		switch {
-		case o.shown[shownArtifact{itemID, a.Kind, a.Name}]:
+		case active.item != it.ID:
+			if !checkpoint {
+				parts = append(parts, fmt.Sprintf("--- %s %s reloaded later ---", a.Kind, a.Name))
+			}
+		case active.shown:
 			parts = append(parts, renderArtifact(a))
-		case o.last[[2]string{a.Kind, a.Name}] != itemID:
-			parts = append(parts, fmt.Sprintf("--- %s %s: loaded again later, and shown there ---", a.Kind, a.Name))
 		default:
-			parts = append(parts, fmt.Sprintf("--- %s %s: no longer fits with what was loaded since; load it again if it is still needed ---", a.Kind, a.Name))
+			parts = append(parts, fmt.Sprintf("--- %s %s omitted; reload if needed ---", a.Kind, a.Name))
 		}
 	}
 	return strings.Join(parts, "\n\n")
@@ -101,7 +111,7 @@ func (o *observations) render(it conversation.Item, budget int) string {
 		}
 		return spans
 	}
-	artifacts := o.artifacts(it.ID, it.Result.Artifacts)
+	artifacts := o.artifacts(it, false)
 	if text == "" {
 		text = "(no output)"
 	} else {

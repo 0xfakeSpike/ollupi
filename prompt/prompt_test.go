@@ -288,7 +288,7 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 	}
 	load := []conversation.Item{{Kind: conversation.ItemToolCall, Status: conversation.Done,
 		Call: &conversation.ToolCall{Tool: agent.LoadToolsTool}, Result: &conversation.Result{Output: json.RawMessage(`{"loaded":["github__tool3"]}`)}}}
-	if sent, _ := w.Offer(visible, []string{"read_file"}, load); len(sent) != 3 || sent[2].Name != "github__tool3" {
+	if sent, remaining := w.Offer(visible, []string{"read_file"}, load); len(sent) != 3 || sent[2].Name != "github__tool3" || slices.ContainsFunc(remaining, func(t Tool) bool { return t.Name == "github__tool3" }) {
 		t.Errorf("after loading: %d sent", len(sent))
 	}
 	system := w.System(System{Role: mustRole(agent.FullMain), Agent: "Ollupi", Project: "/p"}, deferred)
