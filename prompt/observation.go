@@ -136,6 +136,15 @@ func readable(id string) func(from, to int) string {
 	}
 }
 
+// AttachmentText renders the same bounded excerpt the summary budget counted.
+func AttachmentText(name, text string, budget int) string {
+	text = "--- file: " + name + " ---\n" + text
+	if budget <= 0 {
+		return text
+	}
+	return clip(text, budget, redact.Spans, omitted)
+}
+
 func clip(s string, budget int, spans func(string) [][2]int, marker func(from, to int) string) string {
 	s = strings.TrimSpace(s)
 	if s == "" || budget <= 0 || llm.EstimateTokens(s) <= budget {
@@ -145,7 +154,8 @@ func clip(s string, budget int, spans func(string) [][2]int, marker func(from, t
 	lo, hi := 0, len(runes)/2
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
-		if llm.EstimateTokens(string(runes[:mid])+marker(mid, len(runes)-mid)+string(runes[len(runes)-mid:])) <= budget {
+		head, tail := 2*mid/3, len(runes)-(2*mid-2*mid/3)
+		if llm.EstimateTokens(string(runes[:head])+marker(head, tail)+string(runes[tail:])) <= budget {
 			lo = mid
 		} else {
 			hi = mid - 1

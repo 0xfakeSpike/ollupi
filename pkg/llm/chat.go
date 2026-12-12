@@ -63,6 +63,9 @@ type ContentPart struct {
 	Text     string   `json:"-"`
 	Path     string   `json:"-"`
 	Data     []byte   `json:"-"`
+
+	// TextBudget bounds the excerpt when the runtime reads a text attachment for a summary.
+	TextBudget int `json:"textBudget,omitempty"`
 }
 
 func Emit(onDelta func(Delta), d Delta) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -696,4 +697,58 @@ func scratchOf(r store.Reader, user string) (string, error) {
 	}
 	w, err := r.Scratch(user, envs[0].ID)
 	return w.ID, err
+}
+
+type localWindowModels struct{ models }
+
+func (localWindowModels) Limits(string, llm.Model) (llm.Limits, error) {
+	return llm.Limits{Context: 65_536, Output: 16_384}, nil
+}
+
+func TestPartialCheckpointsResumeTheSameRunningTurn(t *testing.T) {
+	f := setup(t, nil)
+	f.ask("th", "summarize the notes")
+	f.r.models = localWindowModels{models{f.m}}
+	f.update(func(tx store.Tx) error {
+		var entries []conversation.Entry
+		for i := range 16 {
+			id := strconv.Itoa(i)
+			entries = append(entries, conversation.Entry{Turn: "t1", Item: "note-" + id, Body: conversation.UserMessage{Text: "note " + id + " " + strings.Repeat("乙", 3500)}})
+		}
+		_, err := tx.Append("th", entries...)
+		return err
+	})
+	calls := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		calls++
+		if calls > 18 {
+			t.Fatal("runner did not exit compaction")
+		}
+		if strings.Contains(req.Messages[0].Content, "handoff summaries") {
+			if req.InputTokens > 19_660 {
+				t.Fatalf("oversized summary: %d", req.InputTokens)
+			}
+			return answer("the earlier notes")
+		}
+		if req.InputTokens > 49_152 {
+			t.Fatalf("oversized ordinary request: %d", req.InputTokens)
+		}
+		return answer("done")
+	}
+	f.run("th")
+	v := f.view("th")
+	var last int64
+	count := 0
+	for _, item := range v.Items {
+		if item.Kind == conversation.ItemCompaction {
+			if item.ThroughSeq <= last {
+				t.Fatalf("non-advancing persisted checkpoint %d after %d", item.ThroughSeq, last)
+			}
+			last = item.ThroughSeq
+			count++
+		}
+	}
+	if count < 2 || len(v.Turns) != 1 || v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
+		t.Fatalf("%d checkpoints, turns %+v", count, v.Turns)
+	}
 }

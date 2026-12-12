@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
 	"github.com/openai/openai-go/packages/respjson"
+	"github.com/openai/openai-go/packages/ssestream"
 	"github.com/openai/openai-go/shared"
 )
 
@@ -72,17 +74,21 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		params.ParallelToolCalls = openai.Bool(true)
 	}
 
-	var requestOptions []option.RequestOption
+	requestOptions := []option.RequestOption{option.WithJSONSet("stream", true)}
 	if req.Model.Thinking != nil {
 		requestOptions = append(requestOptions, option.WithJSONSet("enable_thinking", *req.Model.Thinking))
 	}
 
-	completions := c.client.Chat.Completions
-	completions.Options = append([]option.RequestOption(nil), completions.Options...)
+	client := c.client
+	client.Options = append([]option.RequestOption(nil), client.Options...)
 	sent := &capture{limit: errorBodyLimit}
 	ctx = withCapture(ctx, sent)
 	started := time.Now()
-	stream := completions.NewStreaming(ctx, params, requestOptions...)
+	var raw *http.Response
+	if err := client.Post(ctx, "chat/completions", params, &raw, requestOptions...); err != nil {
+		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
+	}
+	stream := ssestream.NewStream[openai.ChatCompletionChunk](dataEvents{ssestream.NewDecoder(raw)}, nil)
 	defer stream.Close()
 	var acc streamAccumulator
 	for stream.Next() {
@@ -96,6 +102,19 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
 	}
 	return acc.response()
+}
+
+// The SDK dispatches an event on every blank line. A comment-only SSE
+// heartbeat has no data fields and must not reach the JSON decoder.
+type dataEvents struct{ ssestream.Decoder }
+
+func (d dataEvents) Next() bool {
+	for d.Decoder.Next() {
+		if len(d.Event().Data) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 type streamAccumulator struct {

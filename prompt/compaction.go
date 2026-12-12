@@ -1,19 +1,21 @@
 package prompt
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/pkg/redact"
 )
 
 const compactionInstructions = `You are performing a CONTEXT CHECKPOINT COMPACTION. Write a handoff summary for another language model that will resume this conversation. Include:
 - the user's requests, preferences, and constraints, and the decisions made;
 - current progress: what has been done, with the exact facts, ids, paths, and results it produced;
 - what remains to be done, as clear next steps.
-Be concise and structured. Write in the user's language. Do not call tools.`
+Carry forward the earlier checkpoint together with the new history. Be concise and structured. Write in the user's language. Do not call tools.`
 
 // summarizerSystem is the whole system prompt of a summary request: the agent's
 // own is written to make it work, and its rules, skills and project cost more
@@ -27,67 +29,144 @@ const summarizerSystem = "You write handoff summaries: a model that never saw th
 // transcript as they were, so the work in hand carries on without a round trip
 // through the summary.
 func (w Window) Compaction(in Context) (Request, error) {
-	summarized := in.Items[:w.keepCut(in.Items)]
-	instructions := llm.ChatMessage{Role: llm.RoleUser, Content: compactionInstructions}
-	keep := 0
-	if latestCompaction(summarized) >= 0 {
-		keep = 1
-	}
-	obs := newObservations(summarized, w.artifactBudget())
-	natives := nativesOf(in.Responses)
-	rendered := map[int][]llm.ChatMessage{}
-	render := func(limit int) ([]llm.ChatMessage, error) {
-		if messages, ok := rendered[limit]; ok {
-			return messages, nil
+	start, checkpoint := historyStart(in.Items)
+	var pending []conversation.Item
+	for _, it := range in.Items[start:] {
+		if summaryItem(it) {
+			pending = append(pending, it)
 		}
-		messages, _, err := w.transcript(obs, natives, summarized, limit, false, true)
-		rendered[limit] = messages
-		return messages, err
 	}
-	full, err := render(maxObservationTokens)
-	if err != nil {
-		return Request{}, err
+	if len(pending) == 0 {
+		return Request{}, fmt.Errorf("prompt: no history left to summarize")
 	}
-	target := percentOf(w.inputTokens, compactionPercent)
-	for from := keep; ; {
-		build := func(limit int) (Request, error) {
-			messages, err := render(limit)
-			if err != nil {
-				return Request{}, err
+	items := pending[:w.keepCut(pending)]
+	// A boundary may fall inside a turn, but a provider's assistant response
+	// and the tools it called must be replayed together.
+	var ends []int
+	for i := 0; i < len(items); {
+		it := items[i]
+		i++
+		if inResponse(it, it.Response) {
+			for i < len(items) && inResponse(items[i], it.Response) {
+				i++
 			}
-			r := Request{System: summarizerSystem, Messages: slices.Concat(messages[:keep], messages[from:], []llm.ChatMessage{instructions})}
-			// A summarizer needs no tools, and the request is smaller without them;
-			// the arguments of the calls in the history still have to be JSON the
-			// server can parse, which the providers make sure of.
-			r.Stats = w.stats(summarizerSystem, r.Messages, nil)
-			w.calibrate(&r.Stats, summarized, in.Responses)
-			r.Through, r.ThroughSeq = through(summarized)
-			return r, nil
 		}
-		r, err := w.fitted(w.inputTokens, build)
+		ends = append(ends, i)
+	}
+	obs := newObservations(items, w.artifactBudget())
+	target := min(w.inputTokens, percentOf(w.inputTokens, compactionPercent))
+	build := func(end, limit int, excerpt bool) (Request, error) {
+		messages, _, err := w.transcript(obs, nil, items[:end], limit, false, true)
+		if err != nil {
+			return Request{}, err
+		}
+		if excerpt {
+			summaryExcerpts(messages, limit)
+		}
+		describeSummaryTools(messages)
+		if checkpoint >= 0 {
+			prior := llm.ChatMessage{Role: llm.RoleUser, Content: summaryPrefix + "\n\n" + in.Items[checkpoint].Text}
+			messages = slices.Insert(messages, 0, prior)
+		} else if len(messages) > 0 && messages[0].Role != llm.RoleUser {
+			messages = slices.Insert(messages, 0, llm.ChatMessage{Role: llm.RoleUser, Content: "Conversation history to summarize:"})
+		}
+		messages = append(messages, llm.ChatMessage{Role: llm.RoleUser, Content: compactionInstructions})
+		r := Request{System: summarizerSystem, Messages: messages}
+		r.Stats = w.stats(r.System, messages, nil)
+		// A summary has different system text, tools and message layout. An
+		// additive correction measured on an ordinary request doesn't transfer.
+		w.calibrate(&r.Stats, in.Items, in.Responses, true)
+		last := items[end-1]
+		r.Through, r.ThroughSeq = last.Updated, last.Seq
+		return r, nil
+	}
+	// Choose a contiguous prefix. A subsequent checkpoint continues exactly
+	// where this one stopped, including when both happen in the same turn.
+	var best Request
+	for lo, hi := 0, len(ends)-1; lo <= hi; {
+		mid := lo + (hi-lo)/2
+		r, err := build(ends[mid], maxObservationTokens, false)
 		if err != nil {
 			return Request{}, err
 		}
 		if r.Stats.CalibratedTokens <= target {
-			return r, nil
+			best = r
+			lo = mid + 1
+		} else {
+			hi = mid - 1
 		}
-		next := nextUserMessage(full, from)
-		if next < 0 {
-			// Every turn but one is gone and the request still costs more than a
-			// summary may take. Clipping the results it carries is the only lever
-			// left, and a summarizer that sees the last turn in outline is worth
-			// more than one that never runs at all.
-			r, err = w.fitted(target, build)
-			if err != nil {
-				return Request{}, err
-			}
-			if r.Stats.CalibratedTokens <= target || r.Stats.CalibratedTokens <= w.inputTokens {
-				// A request that still fits the window is better than none.
-				return r, nil
-			}
-			return Request{}, fmt.Errorf("prompt: the compaction request needs %d tokens even with every tool result clipped; model %s allows %d", r.Stats.CalibratedTokens, w.model, w.inputTokens)
+	}
+	if best.ThroughSeq != 0 {
+		return best, nil
+	}
+	// One atomic exchange can itself exceed the budget, e.g. a write_file
+	// payload or an attachment. Keep an identified excerpt of that exchange.
+	r, err := w.fitted(target, func(limit int) (Request, error) { return build(ends[0], limit, true) })
+	if err != nil {
+		return Request{}, err
+	}
+	if r.Stats.CalibratedTokens > target {
+		return Request{}, fmt.Errorf("prompt: smallest summary of item %s needs %d tokens; summary budget is %d", items[0].ID, r.Stats.CalibratedTokens, target)
+	}
+	return r, nil
+}
+
+// Describe past tools as history. A summary requests no tools, so it does
+// not need to replay provider-specific signed function calls or arguments.
+func describeSummaryTools(messages []llm.ChatMessage) {
+	for i := range messages {
+		m := &messages[i]
+		if m.Role == llm.RoleTool {
+			m.Role = llm.RoleUser
+			m.Content = "Tool result for " + m.ToolCallID + ":\n" + m.Content
+			m.ToolCallID = ""
 		}
-		from = next
+		if len(m.ToolCalls) > 0 {
+			var text strings.Builder
+			text.WriteString(m.Content)
+			for _, c := range m.ToolCalls {
+				fmt.Fprintf(&text, "\nTool call %s (%s): %s", c.Name, c.ID, c.Arguments)
+			}
+			m.Content = text.String()
+			m.ToolCalls = nil
+		}
+	}
+}
+
+// summaryExcerpts bounds a single exchange without changing the stored conversation.
+func summaryExcerpts(messages []llm.ChatMessage, limit int) {
+	for i := range messages {
+		m := &messages[i]
+		m.Content = clip(m.Content, limit, redact.Spans, omitted)
+		m.ReasoningContent = clip(m.ReasoningContent, limit, redact.Spans, omitted)
+		for j := range m.ToolCalls {
+			call := &m.ToolCalls[j]
+			if llm.EstimateTokens(call.Arguments) <= limit {
+				continue
+			}
+			var location struct {
+				Path string `json:"path,omitempty"`
+			}
+			_ = json.Unmarshal([]byte(call.Arguments), &location)
+			outline := map[string]string{"arguments_excerpt": clip(call.Arguments, limit, redact.Spans, omitted)}
+			if location.Path != "" {
+				outline["path"] = clip(location.Path, limit, redact.Spans, omitted)
+			}
+			encoded, _ := json.Marshal(outline)
+			call.Arguments = string(encoded)
+		}
+		var parts []llm.ContentPart
+		for _, p := range m.Parts {
+			if p.Tokens > limit {
+				if p.Type == llm.PartImage {
+					m.Content += fmt.Sprintf("\n[image %q omitted from summary; estimated %d tokens]", p.Name, p.Tokens)
+					continue
+				}
+				p.TextBudget, p.Tokens = limit, limit
+			}
+			parts = append(parts, p)
+		}
+		m.Parts = parts
 	}
 }
 
@@ -132,17 +211,33 @@ func itemCost(it conversation.Item) int {
 	if it.Call != nil {
 		text += it.Call.Arguments
 	}
-	return llm.EstimateTokens(text) + 8
+	cost := llm.EstimateTokens(text) + 8
+	for _, att := range it.Attachments {
+		cost += att.Tokens
+	}
+	return cost
 }
 
-// through says how far a summary reaches: the moment of its last item, and the
-// seq after which the transcript keeps what the log holds.
-func through(items []conversation.Item) (at, seq int64) {
-	if len(items) > 0 {
-		last := items[len(items)-1]
-		return last.Updated, last.Seq
+// Transcript order groups queued messages by turn; their sequence numbers
+// can interleave. Resume after the exact item stored in the checkpoint.
+func historyStart(items []conversation.Item) (start, checkpoint int) {
+	c := latestCompaction(items)
+	if c < 0 {
+		return 0, -1
 	}
-	return 0, 0
+	if seq := items[c].ThroughSeq; seq > 0 {
+		if i := slices.IndexFunc(items[:c], func(it conversation.Item) bool { return it.Seq == seq }); i >= 0 {
+			return i + 1, c
+		}
+		// A missing boundary cannot establish coverage of any visible item.
+		return 0, c
+	}
+	// Older checkpoint records covered everything before the marker.
+	return c + 1, c
+}
+
+func summaryItem(it conversation.Item) bool {
+	return it.Kind != conversation.ItemCompaction && it.Kind != conversation.ItemMemory && it.Kind != conversation.ItemError
 }
 
 func latestCompaction(items []conversation.Item) int {
@@ -155,12 +250,8 @@ func latestCompaction(items []conversation.Item) int {
 }
 
 func hasItemsAfterCompaction(items []conversation.Item) bool {
-	for _, it := range items[latestCompaction(items)+1:] {
-		if it.Kind != conversation.ItemCompaction && it.Kind != conversation.ItemMemory {
-			return true
-		}
-	}
-	return false
+	start, _ := historyStart(items)
+	return slices.ContainsFunc(items[start:], summaryItem)
 }
 
 const summaryPrefix = "Another language model started this conversation and produced the summary below. Use it to continue the work without repeating what was already done."
@@ -210,13 +301,4 @@ func recentUserMessages(items []conversation.Item, budget int) []string {
 		out = append([]string{text}, out...)
 	}
 	return out
-}
-
-func nextUserMessage(messages []llm.ChatMessage, from int) int {
-	for i := from + 1; i < len(messages); i++ {
-		if messages[i].Role == llm.RoleUser {
-			return i
-		}
-	}
-	return -1
 }
