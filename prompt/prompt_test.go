@@ -169,6 +169,41 @@ func TestAnOutputKeepsItsSeparatorLines(t *testing.T) {
 	}
 }
 
+// A turn after the last summary can be one long stretch of tool calls: nothing
+// in it is a user message, so nothing can be dropped whole, and the summary
+// request has to pay for itself by clipping the results it carries.
+func TestASummaryOfOneLongTurnClipsItsResultsToItsOwnBudget(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 65_536, Output: 8_000})
+	target := percentOf(w.inputTokens, compactionPercent)
+	l := &log{t: t}
+	l.add("t", "", conversation.TurnQueued{})
+	l.add("t", "m", conversation.UserMessage{Text: "go on"})
+	l.add("t", "c", conversation.Compacted{Summary: "the work so far", Through: l.v.Head})
+	output, _ := json.Marshal(map[string]any{"stdout": strings.Repeat("a line of the log ", 1500)})
+	for i := range 12 {
+		resp := fmt.Sprint("r", i)
+		l.add("t", "", conversation.ModelResponded{Response: resp})
+		call := fmt.Sprint("call_", i)
+		l.add("t", call, conversation.ToolCall{Call: call, Tool: "run_command", Arguments: `{"program":"sh"}`, Response: resp})
+		l.add("t", call, conversation.ToolResult{Output: output})
+	}
+	in := Context{Items: Transcript(l.v), Responses: l.v.Responses, Parts: []string{"sys"}}
+	if r, err := w.Build(in); err != nil || !r.NeedsCompaction {
+		t.Fatalf("the history does not ask for a summary: %v, %v", r.NeedsCompaction, err)
+	}
+	r, err := w.Compaction(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Stats.CalibratedTokens > target {
+		t.Errorf("the summary request carries %d tokens, over the %d it allows itself", r.Stats.CalibratedTokens, target)
+	}
+	t.Logf("the summary request carries %d tokens of the %d it allows itself", r.Stats.CalibratedTokens, target)
+	if len(r.Messages) < 2 || r.Messages[len(r.Messages)-1].Role != llm.RoleUser {
+		t.Errorf("the summary request ends with %d messages", len(r.Messages))
+	}
+}
+
 func TestALongHistoryAsksForCompaction(t *testing.T) {
 	w := NewWindow("m", llm.Limits{Context: 6_000, Output: 1_000})
 	l := &log{t: t}
