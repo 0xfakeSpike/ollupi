@@ -664,13 +664,19 @@ func TestAnAttachmentIsReadOverHTTP(t *testing.T) {
 	var started ThreadResult
 	c.call("thread/start", ThreadStartParams{Title: "chat"}, &started)
 	var turn TurnResult
-	c.call("turn/start", TurnStartParams{ThreadID: started.Thread.ID, Input: []UserInput{{Type: "text", Text: "read this"}, {Type: "upload", UploadID: up.UploadID}}}, &turn)
+	params := TurnStartParams{ClientRequestID: "retry-upload", ThreadID: started.Thread.ID, Input: []UserInput{{Type: "text", Text: "read this"}, {Type: "upload", UploadID: up.UploadID}}}
+	c.call("turn/start", params, &turn)
 	var item ItemChangedNotification
 	json.Unmarshal(c.until(notifyItemChanged).Params, &item)
 	if len(item.Item.Attachments) != 1 {
 		t.Fatalf("the message %+v", item.Item)
 	}
 	att := item.Item.Attachments[0]
+	var again TurnResult
+	c.call("turn/start", params, &again)
+	if again.Turn.ID != turn.Turn.ID {
+		t.Fatal("retry created another turn")
+	}
 
 	get := func(token, thread, id, origin string) *http.Response {
 		t.Helper()
@@ -972,5 +978,32 @@ func initGatewayCheckout(t *testing.T, dir, url string) {
 		if out, err := exec.Command(git, args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
+	}
+}
+
+func TestAtomicFirstMessageAndRetry(t *testing.T) {
+	_, c := connect(t)
+	id := "b163629d-f77b-4822-bf56-78b2454e659f"
+	p := ThreadStartParams{Title: "first", FirstMessage: &TurnStartParams{ThreadID: id, Input: []UserInput{{Type: "text", Text: " "}}}}
+	if c.reply("thread/start", p).Error == nil || c.reply("thread/read", ThreadPageParams{ThreadID: id}).Error == nil {
+		t.Fatal("invalid message left a thread")
+	}
+	p.FirstMessage.Input[0].Text = "hello"
+	var result ThreadResult
+	for range 2 {
+		c.call("thread/start", p, &result)
+	}
+	var page ThreadPageResult
+	c.call("thread/read", ThreadPageParams{ThreadID: id}, &page)
+	if len(page.Turns) != 1 || len(page.Items) != 1 {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	steer := TurnSteerParams{ThreadID: id, ExpectedTurnID: page.Turns[0].ID, ClientRequestID: "steer", Input: []UserInput{{Type: "text", Text: "more"}}}
+	for range 2 {
+		c.call("turn/steer", steer, &TurnSteerResult{})
+	}
+	c.call("thread/read", ThreadPageParams{ThreadID: id}, &page)
+	if len(page.Items) != 2 {
+		t.Fatal("steer repeated")
 	}
 }

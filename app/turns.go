@@ -26,6 +26,7 @@ const (
 )
 
 type Input struct {
+	RequestID   string
 	Text        string
 	Attachments []AttachmentInput
 	Connection  string
@@ -37,23 +38,40 @@ type Input struct {
 }
 
 func (a *App) Send(ctx context.Context, user, id string, in Input) (turn conversation.Turn, inProgress bool, err error) {
-	atts, err := a.attach(ctx, user, id, in.Attachments)
+	// A retry can arrive after its uploads have already been consumed.
+	turnID, err := submissionID(id, in.RequestID)
 	if err != nil {
-		return conversation.Turn{}, false, err
+		return turn, false, err
 	}
+	atts, attachErr := a.attach(ctx, user, id, in.Attachments)
+	var duplicate bool
 	err = a.st.Update(ctx, func(tx store.Tx) error {
 		th, err := thread(tx, user, id)
 		if err != nil {
 			return err
 		}
+		if turnID != "" {
+			v, e := tx.View(id)
+			if e != nil {
+				return e
+			}
+			if turn, duplicate = v.TurnOf(turnID); duplicate {
+				active, _ := v.Active()
+				inProgress = active.ID == turnID
+				return nil
+			}
+		}
+		if attachErr != nil {
+			return attachErr
+		}
 		from, err := sender(tx, user, in.From)
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, in.Device, "")
+		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, in.Device, "", turnID)
 		return err
 	})
-	if err != nil {
+	if err != nil || duplicate {
 		a.detach(ctx, atts)
 	}
 	return turn, inProgress, err
@@ -64,7 +82,7 @@ func (a *App) Scheduled(tx store.Tx, id, prompt, job string) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", "", job)
+	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", "", job, "")
 	return err
 }
 
@@ -79,7 +97,7 @@ func sender(r store.Reader, user, id string) (*conversation.Sender, error) {
 	return &conversation.Sender{Thread: th.ID, Title: th.Title}, nil
 }
 
-func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job string) (conversation.Turn, bool, error) {
+func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job, id string) (conversation.Turn, bool, error) {
 	text, err := message(msg.Text, len(msg.Attachments))
 	if err != nil {
 		return conversation.Turn{}, false, err
@@ -118,7 +136,9 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	case inHub:
 		role = string(agent.HubMain)
 	}
-	id := uuid.NewString()
+	if id == "" {
+		id = uuid.NewString()
+	}
 	msg.Text = text
 	v, err = tx.Append(th.ID,
 		conversation.Entry{Turn: id, Body: conversation.TurnQueued{Model: model, Role: role, CronJob: job, Device: device}},
@@ -131,12 +151,24 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	return turn, active.ID == id, nil
 }
 
+func submissionID(thread, key string) (string, error) {
+	if key == "" {
+		return "", nil
+	}
+	if len(key) > 128 {
+		return "", ErrInvalidMessage
+	}
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(thread+"\x00"+key)).String(), nil
+}
+
 func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (conversation.Turn, error) {
-	atts, err := a.attach(ctx, user, id, in.Attachments)
+	itemID, err := submissionID(id, in.RequestID)
 	if err != nil {
 		return conversation.Turn{}, err
 	}
+	atts, attachErr := a.attach(ctx, user, id, in.Attachments)
 	var turn conversation.Turn
+	var duplicate bool
 	err = a.st.Update(ctx, func(tx store.Tx) error {
 		th, err := thread(tx, user, id)
 		if err != nil {
@@ -146,8 +178,22 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 		if err != nil {
 			return err
 		}
+		if itemID != "" {
+			if it, ok := v.ItemOf(itemID); ok {
+				turn, duplicate = v.TurnOf(it.Turn)
+				if !duplicate || it.Turn != expected {
+					return ErrInvalidMessage
+				}
+				return nil
+			}
+		} else {
+			itemID = uuid.NewString()
+		}
 		if turn, err = activeTurn(v, expected); err != nil {
 			return err
+		}
+		if attachErr != nil {
+			return attachErr
 		}
 		from, err := sender(tx, user, in.From)
 		if err != nil {
@@ -168,11 +214,11 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 			}
 			entries = append(entries, conversation.Entry{Turn: turn.ID, Item: it.ID, Body: body})
 		}
-		entries = append(entries, conversation.Entry{Turn: turn.ID, Item: uuid.NewString(), Body: conversation.UserMessage{Text: text, Attachments: atts, From: from}})
+		entries = append(entries, conversation.Entry{Turn: turn.ID, Item: itemID, Body: conversation.UserMessage{Text: text, Attachments: atts, From: from}})
 		_, err = tx.Append(th.ID, entries...)
 		return err
 	})
-	if err != nil {
+	if err != nil || duplicate {
 		a.detach(ctx, atts)
 	}
 	return turn, err

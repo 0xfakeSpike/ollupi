@@ -4464,6 +4464,19 @@
     "ThreadStartParams": {
       "type": "object",
       "properties": {
+        "firstMessage": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TurnStartParams"
+            }
+          ]
+        },
+        "approvalPolicy": {
+          "type": "string"
+        },
         "workspaceId": {
           "type": "string"
         },
@@ -4993,6 +5006,9 @@
     "TurnStartParams": {
       "type": "object",
       "properties": {
+        "clientRequestId": {
+          "type": "string"
+        },
         "threadId": {
           "type": "string"
         },
@@ -5028,6 +5044,9 @@
     "TurnSteerParams": {
       "type": "object",
       "properties": {
+        "clientRequestId": {
+          "type": "string"
+        },
         "threadId": {
           "type": "string"
         },

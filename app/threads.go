@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
 )
@@ -27,6 +29,72 @@ func (a *App) StartThread(ctx context.Context, user, workspace, environment, tit
 // newThread starts a conversation in a workspace: the one named, or the
 // scratch workspace of the environment named, or of the user's first.
 func newThread(tx store.Tx, user, workspace, environment, title string) (store.Thread, error) {
+	return createThread(tx, user, workspace, environment, title, uuid.NewString())
+}
+
+// StartWithMessage commits the permissions and first turn together. The browser
+// can move its tabs to the fresh UUID before the worker sees the turn.
+func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment, title, id, approval string, in Input) (store.Thread, error) {
+	key, err := uuid.Parse(id)
+	if err != nil || key.String() != id || key.Version() != 4 || key.Variant() != uuid.RFC4122 {
+		return store.Thread{}, ErrInvalidMessage
+	}
+	title, err = account.Title(title, false)
+	if err != nil {
+		return store.Thread{}, err
+	}
+	for _, att := range in.Attachments {
+		if att.Upload == "" {
+			return store.Thread{}, ErrInvalidMessage
+		}
+	}
+	var box policy.Toolbox
+	if approval != "" {
+		if box, err = a.toolbox(ctx, user); err != nil {
+			return store.Thread{}, err
+		}
+	}
+	var th store.Thread
+	atts, attachErr := a.attach(ctx, user, id, in.Attachments)
+	created := false
+	err = a.st.Update(ctx, func(tx store.Tx) error {
+		existing, e := tx.Thread(id)
+		if e == nil {
+			if existing.User != user {
+				return store.ErrNotFound
+			}
+			th = existing
+			return nil
+		}
+		if !errors.Is(e, store.ErrNotFound) {
+			return e
+		}
+		if attachErr != nil {
+			return attachErr
+		}
+		th, e = createThread(tx, user, workspace, environment, title, id)
+		if e != nil {
+			return e
+		}
+		if approval != "" {
+			if e = a.permitThread(tx, box, &th, policy.Settings{ApprovalPolicy: approval}); e != nil {
+				return e
+			}
+			if e = tx.UpdateThread(th); e != nil {
+				return e
+			}
+		}
+		_, _, e = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts}, in.Connection, in.Device, "", "")
+		created = e == nil
+		return e
+	})
+	if err != nil || !created {
+		a.detach(ctx, atts)
+	}
+	return th, err
+}
+
+func createThread(tx store.Tx, user, workspace, environment, title, id string) (store.Thread, error) {
 	if workspace == "" {
 		env, err := environmentOf(tx, user, environment)
 		if err != nil {
@@ -50,7 +118,7 @@ func newThread(tx store.Tx, user, workspace, environment, title string) (store.T
 		return store.Thread{}, err
 	}
 	now := time.Now().UTC()
-	th := store.Thread{User: user, Thread: account.Thread{ID: uuid.NewString(), Title: title, Workspace: w.ID, Environment: env.ID, Created: now, Updated: now}}
+	th := store.Thread{User: user, Thread: account.Thread{ID: id, Title: title, Workspace: w.ID, Environment: env.ID, Created: now, Updated: now}}
 	if err := tx.CreateThread(th); err != nil {
 		return store.Thread{}, err
 	}
@@ -93,7 +161,7 @@ func (a *App) HandOff(ctx context.Context, user string, h HandOff) (HandedOff, e
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, "", "", "")
+		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, "", "", "", "")
 		if err != nil {
 			return err
 		}
