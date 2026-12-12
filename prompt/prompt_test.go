@@ -169,6 +169,47 @@ func TestAnOutputKeepsItsSeparatorLines(t *testing.T) {
 	}
 }
 
+// The newest turns are what the work in hand rests on, so a summary covers only
+// the history before them: they stay in the transcript as they were.
+func TestASummaryKeepsTheNewestTurnsVerbatim(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 6_000, Output: 1_000})
+	l := &log{t: t}
+	for i := range 12 {
+		turn := fmt.Sprint("t", i)
+		l.add(turn, "", conversation.TurnQueued{})
+		l.add(turn, fmt.Sprint("m", i), conversation.UserMessage{Text: strings.Repeat("words of the user ", 80)})
+		resp := fmt.Sprint("r", i)
+		l.add(turn, "", conversation.ModelResponded{Response: resp})
+		l.add(turn, fmt.Sprint("a", i), conversation.AgentMessage{Text: fmt.Sprintf("answer %d ", i) + strings.Repeat("words of the agent ", 80), Response: resp})
+		l.add(turn, "", conversation.TurnEnded{Status: conversation.Completed})
+	}
+	l.add("t-next", "", conversation.TurnQueued{})
+	l.add("t-next", "m-next", conversation.UserMessage{Text: "go on"})
+	in := Context{Items: Transcript(l.v), Responses: l.v.Responses, Parts: []string{"sys"}}
+	c, err := w.Compaction(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ThroughSeq <= 0 || c.ThroughSeq >= in.Items[len(in.Items)-1].Seq {
+		t.Fatalf("the summary reaches %d of %d items", c.ThroughSeq, in.Items[len(in.Items)-1].Seq)
+	}
+	for _, m := range c.Messages {
+		if strings.Contains(m.Content, "answer 11") {
+			t.Error("the newest turn was summarized instead of kept as it was")
+		}
+	}
+	l.add("t-next", "", conversation.ModelResponded{Response: "rc", Compaction: true})
+	l.add("t-next", "s", conversation.Compacted{Summary: "the gist", ThroughSeq: c.ThroughSeq, Response: "rc"})
+	r := build(t, w, l.v)
+	if len(r.Messages) < 3 || !strings.Contains(r.Messages[0].Content, "the gist") {
+		t.Fatalf("the transcript after the summary: %d messages, first %q", len(r.Messages), r.Messages[0].Content)
+	}
+	kept := slices.ContainsFunc(r.Messages[1:], func(m llm.ChatMessage) bool { return strings.Contains(m.Content, "answer 11") })
+	if !kept {
+		t.Error("the newest turn did not survive the summary")
+	}
+}
+
 // A turn after the last summary can be one long stretch of tool calls: nothing
 // in it is a user message, so nothing can be dropped whole, and the summary
 // request has to pay for itself by clipping the results it carries.
@@ -198,7 +239,8 @@ func TestASummaryOfOneLongTurnClipsItsResultsToItsOwnBudget(t *testing.T) {
 	if r.Stats.CalibratedTokens > target {
 		t.Errorf("the summary request carries %d tokens, over the %d it allows itself", r.Stats.CalibratedTokens, target)
 	}
-	t.Logf("the summary request carries %d tokens of the %d it allows itself", r.Stats.CalibratedTokens, target)
+	t.Logf("the summary request carries %d tokens of the %d it allows itself: %d of system prompt, %d of history",
+		r.Stats.CalibratedTokens, target, r.Stats.SystemTokens, r.Stats.MessagesTokens)
 	if len(r.Messages) < 2 || r.Messages[len(r.Messages)-1].Role != llm.RoleUser {
 		t.Errorf("the summary request ends with %d messages", len(r.Messages))
 	}

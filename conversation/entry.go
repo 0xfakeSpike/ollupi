@@ -214,10 +214,13 @@ type TaskReported struct {
 }
 
 type Compacted struct {
-	Summary  string
-	Through  int64
-	Response string
-	Stats    ContextStats
+	Summary string
+	Through int64
+	// ThroughSeq is the seq of the last item the summary covers; the items
+	// after it are kept in the transcript as they were.
+	ThroughSeq int64
+	Response   string
+	Stats      ContextStats
 }
 
 type Recalled struct {
