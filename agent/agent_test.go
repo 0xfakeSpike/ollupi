@@ -147,7 +147,7 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 			t.Errorf("%s is not offered with a full toolbox", name)
 		}
 	}
-	got := Launchable(append([]policy.Tool{{Name: "web_search", Provider: WebProvider}}, launches...))
+	got := Launchable(append([]policy.Tool{{Name: "web_search", Provider: WebProvider}, {Name: LoadToolsTool, Provider: LoaderProvider}}, launches...))
 	if !offers(got, string(GeneralSub)) || !offers(got, string(ExploreSub)) {
 		t.Errorf("with only web tools, the roles that can search should stay: %+v", got)
 	}
@@ -270,6 +270,7 @@ func TestHavingNamesTheRolesThatKeepATool(t *testing.T) {
 		{"github", []Name{FullMain, CompactMain, GeneralSub, HubMain}},
 		{WebProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, HubMain}},
 		{WorkspaceProvider, Names},
+		{LoaderProvider, Names},
 	}
 	for _, c := range cases {
 		if got := Having(policy.Tool{Name: "x", Provider: c.provider}); !slices.Equal(got, c.want) {

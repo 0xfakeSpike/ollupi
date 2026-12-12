@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/agent"
@@ -34,6 +35,7 @@ type System struct {
 	Prompt       string
 	Instructions string
 	Skills       []Skill
+	Tools        []Tool
 	// Environment says where commands and files are: the environment the
 	// conversation runs in.
 	Environment string
@@ -54,10 +56,15 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 		parts = append(parts, own)
 	}
 	parts = append(parts, s.Role.Rules)
+	if slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Provider == agent.BrowserProvider }) {
+		parts = append(parts, agent.BrowserRules)
+	}
 	if s.Instructions != "" {
 		parts = append(parts, instructionsSection+s.Instructions)
 	}
-	if listed := w.listSkills(s.Skills); listed != "" {
+	listSkills := func(t Tool) bool { return t.Name == agent.ListSkillsTool }
+	canList := slices.ContainsFunc(s.Tools, listSkills) || slices.ContainsFunc(deferred, listSkills)
+	if listed := w.listSkills(s.Skills, canList); listed != "" {
 		parts = append(parts, listed)
 	}
 	if len(deferred) > 0 {
@@ -76,40 +83,59 @@ func (w Window) System(s System, deferred []Tool) string {
 	return strings.Join(w.SystemParts(s, deferred), "\n\n")
 }
 
-func (w Window) listSkills(catalog []Skill) string {
+func (w Window) listSkills(catalog []Skill, canList bool) string {
 	if len(catalog) == 0 {
 		return ""
 	}
-	listed := catalog
-	for len(listed) > 0 && llm.EstimateTokens(renderSkills(listed)) > percentOf(w.inputTokens, skillPercent) {
-		listed = listed[:len(listed)-1]
-	}
-	text := "# AVAILABLE SKILLS"
-	if len(listed) > 0 {
-		text += "\n" + renderSkills(listed)
-	}
-	if n := len(catalog) - len(listed); n > 0 {
-		text += fmt.Sprintf("\n[%d more skills are not listed: the catalog is over its budget]", n)
-	}
-	return text
-}
-
-func renderSkills(catalog []Skill) string {
+	const header = "# AVAILABLE SKILLS"
+	budget := percentOf(w.inputTokens, skillPercent)
 	lines := make([]string, len(catalog))
 	for i, s := range catalog {
 		lines[i] = "- " + s.Name + ": " + strings.Join(strings.Fields(s.Description), " ")
 	}
-	return strings.Join(lines, "\n")
+	full := header + "\n" + strings.Join(lines, "\n")
+	if llm.EstimateTokens(full) <= budget {
+		return full
+	}
+	// Give each skill a short introduction before dropping whole entries.
+	// Only abbreviate when the full descriptions can be retrieved.
+	note := ""
+	if canList {
+		note = "\nUse " + agent.ListSkillsTool + " for full descriptions and the complete list."
+		for i, line := range lines {
+			runes := []rune(line)
+			if len(runes) > 96 {
+				lines[i] = string(runes[:96]) + "…"
+			}
+		}
+	}
+	var text strings.Builder
+	text.WriteString(header)
+	remaining := budget - llm.EstimateTokens(header+note)
+	for i, line := range lines {
+		cost := llm.EstimateTokens("\n" + line)
+		if cost > remaining {
+			if !canList {
+				fmt.Fprintf(&text, "\n[%d more skills are not listed: the catalog is over its budget]", len(lines)-i)
+			}
+			break
+		}
+		text.WriteString("\n" + line)
+		remaining -= cost
+	}
+	return text.String() + note
 }
 
 func listDeferred(deferred []Tool) string {
-	text := "# DEFERRED TOOLS\nThese tools are available, but their definitions are not loaded. Call " + agent.LoadToolsTool +
-		" with the exact names of the ones you need; a loaded tool stays callable for the rest of the conversation."
+	text := "# DEFERRED TOOLS\nCall " + agent.LoadToolsTool +
+		" before using any tool listed below, even if mentioned elsewhere. Use exact names. After a summary, reload a tool if it appears here again."
+	// Group related tools, but list only strings the loader accepts. A
+	// provider id beside a tool name is easily mistaken for another tool.
 	var names []string
 	for i, t := range deferred {
 		names = append(names, t.Name)
 		if i == len(deferred)-1 || deferred[i+1].Provider != t.Provider {
-			text += "\n- " + t.Provider + ": " + strings.Join(names, ", ")
+			text += "\n- " + strings.Join(names, ", ")
 			names = nil
 		}
 	}

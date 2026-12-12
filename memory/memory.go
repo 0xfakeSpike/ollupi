@@ -74,19 +74,30 @@ type Memory struct {
 	ID   string `json:"id"`
 	User string `json:"-"`
 	Place
-	Origin     string    `json:"originWorkspaceId,omitempty"`
-	Topic      string    `json:"topic"`
-	Kind       Kind      `json:"kind"`
-	Text       string    `json:"text"`
-	Status     Status    `json:"status"`
-	UserEdited bool      `json:"userEdited,omitempty"`
-	Sources    []Source  `json:"sources"`
-	Created    time.Time `json:"createdAt"`
-	Updated    time.Time `json:"updatedAt"`
+	Origin             string     `json:"originWorkspaceId,omitempty"`
+	Topic              string     `json:"topic"`
+	Kind               Kind       `json:"kind"`
+	Text               string     `json:"text"`
+	AppliesTo          string     `json:"appliesTo,omitempty"`
+	Keywords           []string   `json:"keywords,omitempty"`
+	EvidenceSeq        int64      `json:"-"`
+	VerifiedPreference bool       `json:"-"`
+	Profile            bool       `json:"profile,omitempty"`
+	UsageCount         int        `json:"-"`
+	LastUsedAt         *time.Time `json:"-"`
+	Status             Status     `json:"status"`
+	UserEdited         bool       `json:"userEdited,omitempty"`
+	Sources            []Source   `json:"sources"`
+	Created            time.Time  `json:"createdAt"`
+	Updated            time.Time  `json:"updatedAt"`
 }
 
 func (m Memory) Ref() conversation.MemoryRef {
-	return conversation.MemoryRef{ID: m.ID, Topic: m.Topic, Text: m.Text, Scope: string(m.Scope), WorkspaceID: m.Workspace}
+	text := m.Text
+	if m.AppliesTo != "" {
+		text = "[" + m.AppliesTo + "] " + text
+	}
+	return conversation.MemoryRef{ID: m.ID, Topic: m.Topic, Text: text, Scope: string(m.Scope), WorkspaceID: m.Workspace}
 }
 
 const maxTextRunes = 4000
@@ -99,6 +110,8 @@ func Edit(m Memory, text string, now time.Time) (Memory, error) {
 	if m.Status == Forgotten {
 		return Memory{}, fmt.Errorf("%w: a forgotten memory cannot be edited", ErrInvalidChange)
 	}
+	m.VerifiedPreference = false
+	m.AppliesTo, m.Keywords, m.Profile = "", nil, false
 	m.Text, m.UserEdited, m.Status, m.Updated = text, true, Active, now
 	return m, nil
 }
@@ -115,6 +128,7 @@ func Move(m Memory, there []Memory, now time.Time) (Memory, error) {
 	if to.Scope == Global {
 		origin = m.Workspace
 	}
+	m.Profile = false
 	m.Scope, m.Workspace, m.Origin, m.Updated = to.Scope, to.Workspace, origin, now
 	return m, nil
 }
@@ -127,6 +141,8 @@ func Destination(m Memory) Place {
 }
 
 func Forget(m Memory, now time.Time) Memory {
+	m.VerifiedPreference = false
+	m.AppliesTo, m.Keywords, m.Profile = "", nil, false
 	m.Status, m.Text, m.Updated = Forgotten, "", now
 	return m
 }

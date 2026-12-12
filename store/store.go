@@ -171,6 +171,8 @@ type MemoryReader interface {
 	Memories(user string, places ...memory.Place) ([]memory.Memory, error)
 	Memory(user, id string) (memory.Memory, error)
 	MemoryState(user string) (memory.State, error)
+	ReviewTurns(user string, through memory.Cursor) ([]memory.Cursor, error)
+	LearningView(thread, turn string, after int64) (conversation.View, error)
 	EndedTurns(user string, after memory.Cursor, limit int) ([]memory.Cursor, error)
 	PendingTurns(user string, after memory.Cursor) (int64, error)
 }
@@ -179,6 +181,7 @@ type MemoryReader interface {
 // the whole view of the store; this is one part of the writes Tx adds.
 type MemoryWriter interface {
 	PutMemory(m memory.Memory) error
+	UseMemories(user string, ids []string, at time.Time) error
 	SetMemoryState(user string, s memory.State) error
 }
 

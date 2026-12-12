@@ -48,7 +48,7 @@ func (m *model) Chat(_ context.Context, req llm.ChatRequest, _ func(llm.Delta)) 
 		return llm.ChatResponse{Message: llm.ChatMessage{Role: llm.RoleAssistant, Content: text, ToolCalls: calls}, FinishReason: "stop"}, nil
 	}
 	switch {
-	case system == memory.Instructions:
+	case system == memory.Instructions || system == memory.ReviewInstructions:
 		var source string
 		for _, part := range strings.Split(last.Content, `"item":"`)[1:] {
 			source = part[:strings.Index(part, `"`)]

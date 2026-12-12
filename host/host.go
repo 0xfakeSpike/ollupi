@@ -165,8 +165,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
 		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
-	h.extractor = extract.New(st, modelSet.memory,
-		func(user string, m llm.Model) (llm.Client, error) { return modelSet.Client(user, m) })
+	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient)
 	if cfg.Gateway != nil {
 		opts := *cfg.Gateway
 		opts.Devices = h.Devices

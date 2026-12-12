@@ -48,7 +48,7 @@ func compactUntilReady(t *testing.T, in Context, summarize func(Request) string)
 func TestCheckpointsCoverOnlyHistoryReadByTheSummarizer(t *testing.T) {
 	var in Context
 	var facts []string
-	for i := range 16 {
+	for i := range 19 {
 		turn := fmt.Sprintf("turn-%d", i)
 		fact := fmt.Sprintf("fact-%02d!", i)
 		facts = append(facts, fact)
@@ -150,7 +150,7 @@ func TestCheckpointBoundaryUsesTranscriptOrder(t *testing.T) {
 }
 
 func TestFreshAttachmentGoesToTheAgentIntact(t *testing.T) {
-	fresh := conversation.Item{Seq: 3, Turn: "now", Kind: conversation.ItemUserMessage, Text: "read this", Attachments: []conversation.Attachment{{Name: "data.txt", Tokens: 35_000}}}
+	fresh := conversation.Item{Seq: 3, Turn: "now", Kind: conversation.ItemUserMessage, Text: "read this", Attachments: []conversation.Attachment{{Name: "data.txt", Tokens: 41_000}}}
 	in := Context{Items: []conversation.Item{fresh}}
 	r, err := localWindow.Build(in)
 	if err != nil || r.NeedsCompaction || r.Stats.CalibratedTokens <= r.Stats.CompactAtTokens || len(r.Messages) != 1 || len(r.Messages[0].Parts) != 1 || r.Messages[0].Parts[0].TextBudget != 0 {
@@ -167,7 +167,7 @@ func TestFreshAttachmentGoesToTheAgentIntact(t *testing.T) {
 		}
 		return "earlier work"
 	})
-	if last := final.Messages[len(final.Messages)-1]; len(last.Parts) != 1 || last.Parts[0].Tokens != 35_000 || last.Parts[0].TextBudget != 0 {
+	if last := final.Messages[len(final.Messages)-1]; len(last.Parts) != 1 || last.Parts[0].Tokens != 41_000 || last.Parts[0].TextBudget != 0 {
 		t.Fatal("missing original attachment after compaction")
 	}
 }
@@ -230,8 +230,8 @@ func TestCalibrationOnlyUsesComparableRequests(t *testing.T) {
 func TestLatestParallelResultsRemainAnExchange(t *testing.T) {
 	in := Context{Items: []conversation.Item{
 		{Seq: 1, Turn: "t", Kind: conversation.ItemUserMessage, Text: "work"},
-		{Seq: 2, Turn: "t", Kind: conversation.ItemAgentMessage, Response: "old", Text: strings.Repeat("甲", 14_000)},
-		{Seq: 3, Turn: "t", Kind: conversation.ItemReasoning, Response: "pair", Text: strings.Repeat("乙", 8_000)},
+		{Seq: 2, Turn: "t", Kind: conversation.ItemAgentMessage, Response: "old", Text: strings.Repeat("甲", 18_000)},
+		{Seq: 3, Turn: "t", Kind: conversation.ItemReasoning, Response: "pair", Text: strings.Repeat("乙", 12_000)},
 	}}
 	for i, id := range []string{"a", "b"} {
 		in.Items = append(in.Items, conversation.Item{ID: id, Seq: int64(4 + i), Turn: "t", Response: "pair", Kind: conversation.ItemToolCall, Call: &conversation.ToolCall{Tool: "read_file", Call: id}, Result: &conversation.Result{Output: []byte(`"` + strings.Repeat("数", 5_500) + id + `"`)}})
@@ -250,7 +250,7 @@ func TestLatestParallelResultsRemainAnExchange(t *testing.T) {
 
 func TestOversizedPriorDoesNotBlockTheNextCheckpoint(t *testing.T) {
 	in := Context{Items: []conversation.Item{
-		{Seq: 1, Turn: "t", Kind: conversation.ItemCompaction, Text: strings.Repeat("早", 24_000)},
+		{Seq: 1, Turn: "t", Kind: conversation.ItemCompaction, Text: strings.Repeat("早", 28_000)},
 		{Seq: 2, Turn: "t", Kind: conversation.ItemAgentMessage, Response: "a", Text: "fact " + strings.Repeat("甲", 14_000)},
 		{Seq: 3, Turn: "t", Kind: conversation.ItemUserMessage, Text: "continue"},
 	}}

@@ -292,7 +292,7 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 		t.Errorf("after loading: %d sent", len(sent))
 	}
 	system := w.System(System{Role: mustRole(agent.FullMain), Agent: "Ollupi", Project: "/p"}, deferred)
-	for _, want := range []string{"You are Ollupi", "# DEFERRED TOOLS", "- github: github__tool0,", "# PROJECT\nThis conversation works in the project at /p"} {
+	for _, want := range []string{"You are Ollupi", "# DEFERRED TOOLS", "- github__tool0,", "# PROJECT\nThis conversation works in the project at /p"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the system prompt lacks %q", want)
 		}
@@ -356,5 +356,201 @@ func TestTheSummarizerIsGivenNoTools(t *testing.T) {
 	}
 	if withoutTools := w.stats("", nil, tools).ToolsTokens; c.Stats.ToolsTokens >= withoutTools {
 		t.Errorf("the compaction request counts %d tokens of tools, as if it were given the %d", c.Stats.ToolsTokens, withoutTools)
+	}
+}
+
+func TestCompactionThresholdUsesCalibratedInputBudget(t *testing.T) {
+	cases := []struct {
+		name   string
+		limits llm.Limits
+		at     int
+	}{
+		{"small", llm.Limits{Context: 8192, Output: 2048}, 4915},
+		{"64k", llm.Limits{Context: 65536, Output: 16384}, 39321},
+		{"large", llm.Limits{Context: 200000, Output: 8000}, 153600},
+		{"input cap", llm.Limits{Context: 200000, Output: 8000, MaxInput: 32000}, 25600},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := NewWindow("m", tc.limits)
+			in := Context{Items: []conversation.Item{{Turn: "prior", Kind: conversation.ItemUserMessage, Text: strings.Repeat("text", tc.limits.Input()*7/10)}, {Turn: "current", Kind: conversation.ItemUserMessage, Text: "next"}}}
+			r, err := w.Build(in)
+			if err != nil || r.NeedsCompaction || r.Stats.CompactAtTokens != tc.at {
+				t.Fatalf("70%% should fit: %+v, %v", r.Stats, err)
+			}
+			// The previous actual usage corrects the estimate without
+			// changing the text. Only crossing the threshold triggers a summary.
+			in.Responses = []conversation.Response{{Seq: 1, Stats: r.Stats}}
+			for _, used := range []int{tc.at, tc.at + 1} {
+				in.Responses[0].Usage.InputTokens = int64(used)
+				got, err := w.Build(in)
+				if err != nil || got.Stats.CalibratedTokens != used || got.NeedsCompaction != (used > tc.at) {
+					t.Fatalf("used %d: needs compaction %v, %+v, %v", used, got.NeedsCompaction, got.Stats, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPressureShortensOldResultsBeforeSummarizing(t *testing.T) {
+	l := &log{t: t}
+	l.add("t", "", conversation.TurnQueued{})
+	l.add("t", "m", conversation.UserMessage{Text: "compare the logs"})
+	addResult := func(i int) {
+		output, _ := json.Marshal(strings.Repeat("log ", 5600))
+		id := fmt.Sprint("call", i)
+		resp := fmt.Sprint("r", i)
+		l.add("t", "", conversation.ModelResponded{Response: resp})
+		l.add("t", id, conversation.ToolCall{Call: id, Tool: "read_file", Response: resp})
+		l.add("t", id, conversation.ToolResult{Output: output})
+	}
+	for i := range 5 {
+		addResult(i)
+	}
+	in := Context{Items: Transcript(l.v), Parts: []string{strings.Repeat("rules ", 4000)}}
+	w := NewWindow("m", llm.Limits{Context: 65536, Output: 16384})
+	roomy, err := w.Build(in)
+	if err != nil || roomy.NeedsCompaction || len(roomy.Messages) != 11 || strings.Contains(roomy.Messages[2].Content, agent.ReadOutputTool) {
+		t.Fatalf("shortened current-turn results with room to spare: %+v, %v", roomy.Stats, err)
+	}
+	addResult(5)
+	in.Items = Transcript(l.v)
+	r, err := w.Build(in)
+	if err != nil || r.NeedsCompaction || r.Stats.CalibratedTokens > r.Stats.CompactAtTokens {
+		t.Fatalf("expected to fit without a summary: %+v, %v", r.Stats, err)
+	}
+	full, err := wide.Build(in)
+	if err != nil || len(r.Messages) != 13 || len(full.Messages) != 13 || full.Stats.CalibratedTokens <= r.Stats.CompactAtTokens {
+		t.Fatalf("expected the same messages over the smaller threshold: %+v, %v", full.Stats, err)
+	}
+	if !strings.Contains(r.Messages[2].Content, `output_id "call0"`) || r.Messages[12].Content != full.Messages[12].Content {
+		t.Error("expected a readable older result and the latest result in full")
+	}
+	if strings.Contains(full.Messages[2].Content, agent.ReadOutputTool) {
+		t.Error("shortened a result with room to spare")
+	}
+	t.Logf("same history: %d tokens with room, %d under pressure", full.Stats.CalibratedTokens, r.Stats.CalibratedTokens)
+}
+
+func TestSummaryShortensReportsBeforeDroppingTheUserRequest(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 8192, Output: 2048})
+	output, _ := json.Marshal(strings.Repeat("log ", 2000))
+	items := []conversation.Item{{ID: "m", Turn: "t", Kind: conversation.ItemUserMessage, Text: "keep this requirement"}}
+	for i := range 4 {
+		items = append(items, conversation.Item{ID: fmt.Sprint("report", i), Turn: "t", Kind: conversation.ItemReport,
+			Task: "build", Status: conversation.Done, Result: &conversation.Result{Output: output}})
+	}
+	r, err := w.Compaction(Context{Items: items})
+	if err != nil || len(r.Messages) != 5 || !strings.Contains(r.Messages[0].Content, "keep this requirement") {
+		t.Fatalf("lost the user request or reports: %d messages, %v", len(r.Messages), err)
+	}
+	if !strings.Contains(r.Messages[1].Content, `output_id "report0"`) || r.Stats.CalibratedTokens > percentOf(w.inputTokens, compactionPercent) {
+		t.Errorf("reports weren't shortened to fit: %+v", r.Stats)
+	}
+}
+
+func TestLongTurnKeepsTheLastBatchTogether(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 8192, Output: 2048})
+	l := &log{t: t}
+	l.add("t", "", conversation.TurnQueued{})
+	l.add("t", "m", conversation.UserMessage{Text: "compare the logs"})
+	l.add("t", "", conversation.ModelResponded{Response: "before"})
+	l.add("t", "a", conversation.AgentMessage{Response: "before", Text: strings.Repeat("old ", 1600)})
+	through := l.v.Head
+	l.add("t", "", conversation.ModelResponded{Response: "latest"})
+	l.add("t", "a2", conversation.AgentMessage{Response: "latest", Text: "reading both"})
+	for _, id := range []string{"left", "right"} {
+		l.add("t", id, conversation.ToolCall{Call: id, Tool: "read_file", Response: "latest"})
+		l.add("t", id, conversation.ToolResult{Output: json.RawMessage(`"data"`)})
+	}
+	c, err := w.Compaction(Context{Items: Transcript(l.v)})
+	if err != nil || c.ThroughSeq != through {
+		t.Fatalf("cut at %d, wanted %d: %v", c.ThroughSeq, through, err)
+	}
+	l.add("t", "", conversation.ModelResponded{Response: "rc", Compaction: true})
+	l.add("t", "s", conversation.Compacted{Summary: "progress", ThroughSeq: c.ThroughSeq, Response: "rc"})
+	r := build(t, w, l.v)
+	if roles(r.Messages) != "user,assistant,tool,tool" || len(r.Messages[1].ToolCalls) != 2 || r.Messages[1].Content != "reading both" {
+		t.Fatalf("incomplete response after summary: %s", roles(r.Messages))
+	}
+}
+
+func TestSummaryCalibrationIsIndependentOfAgentCalls(t *testing.T) {
+	previous := conversation.Response{Seq: 1, Usage: conversation.Usage{InputTokens: 9000},
+		Stats: conversation.ContextStats{Model: "m", EstimatedTokens: 18000}}
+	r, err := wide.Compaction(Context{Items: []conversation.Item{{Kind: conversation.ItemUserMessage, Text: "hello"}}, Responses: []conversation.Response{previous}})
+	if err != nil || r.Stats.CalibratedTokens != r.Stats.EstimatedTokens || r.Stats.CalibratedTokens <= 0 {
+		t.Fatalf("inherited a correction from the agent: %+v, %v", r.Stats, err)
+	}
+}
+
+func TestCompactionRetiresIdleToolsAndKeepsRecentOnes(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 8192, Output: 2048})
+	core := []string{agent.ReadFileTool}
+	tools := []Tool{{Name: agent.LoadToolsTool}, {Name: agent.ReadFileTool}}
+	for _, name := range []string{"idle", "recent", "fresh"} {
+		tools = append(tools, Tool{Name: name, Description: strings.Repeat("description ", 90)})
+	}
+	load := func(seq int64, turn, names string) conversation.Item {
+		return conversation.Item{Seq: seq, Turn: turn, Kind: conversation.ItemToolCall, Status: conversation.Done,
+			Call: &conversation.ToolCall{Tool: agent.LoadToolsTool}, Result: &conversation.Result{Output: json.RawMessage(`{"loaded":` + names + `}`)}}
+	}
+	items := []conversation.Item{
+		load(1, "old", `["idle","recent"]`),
+		{Seq: 2, Turn: "kept", Kind: conversation.ItemToolCall, Status: conversation.Done,
+			Call: &conversation.ToolCall{Tool: "recent"}, Result: &conversation.Result{}},
+		load(3, "now", `["fresh"]`),
+		{Seq: 4, Turn: "now", Kind: conversation.ItemCompaction, ThroughSeq: 1},
+	}
+	sent, deferred := w.Offer(tools, core, items)
+	if len(sent) != 4 || len(deferred) != 1 || deferred[0].Name != "idle" {
+		t.Fatalf("after compaction: sent %d, deferred %v", len(sent), deferred)
+	}
+	items = append(items, load(5, "now", `["idle","idle"]`))
+	sent, deferred = w.Offer(tools, core, items)
+	if len(deferred) != 0 || len(sent) != 4 || slices.ContainsFunc(sent, func(t Tool) bool { return t.Name == agent.LoadToolsTool }) {
+		t.Fatalf("after reloading the last tool: sent %v, deferred %v", sent, deferred)
+	}
+	// The next checkpoint covers the new load before its first use.
+	items = append(items, conversation.Item{Seq: 6, Turn: "now", Kind: conversation.ItemCompaction, ThroughSeq: 5})
+	sent, deferred = w.Offer(tools, core, items)
+	if len(sent) != 3 || sent[2].Name != "idle" || len(deferred) != 2 {
+		t.Fatalf("lost a fresh load or kept stale tools: %v", sent)
+	}
+	// A legacy summary covers the whole preceding history.
+	items = append(items, conversation.Item{Seq: 7, Turn: "next", Kind: conversation.ItemCompaction})
+	if sent, deferred = w.Offer(tools, core, items); len(sent) != 2 || len(deferred) != 3 {
+		t.Fatalf("after a legacy summary: sent %d, deferred %d", len(sent), len(deferred))
+	}
+}
+
+func TestBrowserInstructionsFollowCallableTools(t *testing.T) {
+	browser := []Tool{{Name: "browser_tabs", Provider: agent.BrowserProvider}}
+	s := System{Role: mustRole(agent.FullMain)}
+	if directory := listDeferred(browser); !strings.HasSuffix(directory, "\n- browser_tabs") {
+		t.Errorf("the directory should list only loadable tool names: %q", directory)
+	}
+	if text := wide.System(s, browser); strings.Contains(text, agent.BrowserRules) || !strings.Contains(text, "# Safety") {
+		t.Error("expected the general safety rules while the browser is deferred")
+	}
+	s.Tools = browser
+	if strings.Count(wide.System(s, nil), agent.BrowserRules) != 1 {
+		t.Error("expected one set of browser instructions when the browser is callable")
+	}
+}
+
+func TestLargeSkillCatalogKeepsNamesAndOffersFullDescriptions(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 8192, Output: 2048})
+	catalog := []Skill{{Name: "first", Description: strings.Repeat("描述", 200)}, {Name: "last", Description: "Review code"}}
+	short := w.listSkills(catalog, true)
+	if !strings.Contains(short, "first") || !strings.Contains(short, "last") || !strings.Contains(short, agent.ListSkillsTool) ||
+		llm.EstimateTokens(short) > percentOf(w.inputTokens, skillPercent) {
+		t.Errorf("short catalog: %s", short)
+	}
+	if strings.Contains(w.listSkills(catalog, false), agent.ListSkillsTool) {
+		t.Error("suggested an unavailable tool")
+	}
+	if !strings.Contains(wide.listSkills(catalog, true), catalog[0].Description) {
+		t.Error("abbreviated a catalog that fit")
 	}
 }

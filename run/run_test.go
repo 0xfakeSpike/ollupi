@@ -725,7 +725,7 @@ func TestPartialCheckpointsResumeTheSameRunningTurn(t *testing.T) {
 		}
 		now := time.Now().UTC()
 		if err := tx.PutMemory(memory.Memory{ID: "pref", User: "u", Place: memory.GlobalPlace, Origin: th.Workspace,
-			Topic: "language", Kind: memory.Preference, Text: "Answers in Chinese.", Status: memory.Active, Created: now, Updated: now}); err != nil {
+			Topic: "language", Kind: memory.Preference, Profile: true, Text: "Answers in Chinese.", Status: memory.Active, Created: now, Updated: now}); err != nil {
 			return err
 		}
 		var entries []conversation.Entry
@@ -786,7 +786,7 @@ func TestInputArrivingDuringCompactionReachesAgent(t *testing.T) {
 	f.r.models = localWindowModels{models{f.m}}
 	f.update(func(tx store.Tx) error {
 		var entries []conversation.Entry
-		for i := range 10 {
+		for i := range 12 {
 			entries = append(entries, conversation.Entry{Turn: "t1", Item: "note-" + strconv.Itoa(i), Body: conversation.UserMessage{Text: strings.Repeat("乙", 3_500)}})
 		}
 		_, err := tx.Append("th", entries...)
@@ -812,5 +812,27 @@ func TestInputArrivingDuringCompactionReachesAgent(t *testing.T) {
 	v := f.view("th")
 	if checkpoints != 1 || agentCalls != 1 || v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
 		t.Fatalf("checkpoints=%d agent calls=%d turns=%+v", checkpoints, agentCalls, v.Turns)
+	}
+}
+
+func TestMemoryDoesNotLeakIntoANewRequestOrPastCompaction(t *testing.T) {
+	for _, checkpoint := range []bool{false, true} {
+		f := setup(t, nil)
+		f.ask("th", "web")
+		f.append("th", conversation.Entry{Turn: "t1", Item: "old", Body: conversation.Recalled{Text: "old preference", Memories: []conversation.MemoryRef{{ID: "old", Scope: "global", Text: "old preference"}}}})
+		var body conversation.Body = conversation.UserMessage{Text: "SwiftUI"}
+		if checkpoint {
+			body = conversation.Compacted{Summary: "new checkpoint", ThroughSeq: 2}
+		}
+		f.append("th", conversation.Entry{Turn: "t1", Item: "next", Body: body})
+		f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+			for _, m := range req.Messages {
+				if strings.Contains(m.Content, "old preference") {
+					t.Fatalf("stale memory after checkpoint=%v", checkpoint)
+				}
+			}
+			return answer("done")
+		}
+		f.run("th")
 	}
 }

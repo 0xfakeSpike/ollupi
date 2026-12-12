@@ -19,7 +19,7 @@ const compactionInstructions = `CONTEXT CHECKPOINT COMPACTION. Merge the earlier
 // reuses the rendered agent history and never consumes the last exchange.
 func (w Window) Compaction(in Context) (Request, error) {
 	start, checkpoint := historyStart(in.Items)
-	history, err := w.transcript(in, start, newObservations(in.Items, w.artifactBudget()), maxObservationTokens)
+	history, err := w.transcript(in, start, newObservations(in.Items, w.artifactBudget()), maxObservationTokens, true)
 	if err != nil {
 		return Request{}, err
 	}

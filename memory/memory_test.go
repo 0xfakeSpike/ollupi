@@ -26,6 +26,7 @@ func TestRecallShowsGlobalAndLocalNotesThatFit(t *testing.T) {
 		kept("l", w, "build", Fact, "Builds with make."),
 		{ID: "r", Place: Place{Scope: Workspace, Workspace: "w"}, Topic: "old", Text: "Retired.", Status: Retired},
 	}
+	memories[0].Profile = true
 	r := Recall(memories, 2000, "how does this build?")
 	if !strings.Contains(r.Text, "Global memories") || !strings.Contains(r.Text, "this conversation's workspace") || len(r.Memories) != 2 {
 		t.Fatalf("recalled %d: %s", len(r.Memories), r.Text)
@@ -51,6 +52,7 @@ func TestRecallPrefersTheCurrentRequestAndKeepsStablePreferences(t *testing.T) {
 		kept("y", GlobalPlace, "language", Preference, "Answers in Chinese."),
 		kept("z", w, "testing", Procedure, "Runs the Go race detector."),
 	}
+	memories[1].Profile = true
 	r := Recall(memories, 2000, "run the go tests")
 	if len(r.Memories) != 2 || r.Memories[0].ID != "y" || r.Memories[1].ID != "z" {
 		t.Fatalf("recalled %+v", r.Memories)
@@ -122,22 +124,23 @@ func TestATurnsEvidenceLeavesOutWhatAForgottenNoteWasLearnedFrom(t *testing.T) {
 
 func TestEvidenceIsSlicedToFitAndNotesAreShownBesideIt(t *testing.T) {
 	b := Gather("u", "th", "w", endedTurn(t, 6, 1500), "t", nil)
-	parts := Split(b, 2500)
-	if len(parts) < 2 {
-		t.Fatalf("%d slices", len(parts))
-	}
-	n := 0
-	for _, p := range parts {
-		n += len(p.Evidence)
-		if _, err := Prompt(p, 2500); err != nil {
-			t.Error(err)
+	count := 0
+	for len(b.Evidence) > 0 {
+		part := FirstSlice(b, 2500)
+		if len(part.Evidence) == 0 {
+			t.Fatal("no progress")
 		}
+		if _, _, err := Prompt(part, 2500); err != nil {
+			t.Fatal(err)
+		}
+		b.Evidence = b.Evidence[len(part.Evidence):]
+		count++
 	}
-	if n != len(b.Evidence) {
-		t.Errorf("%d pieces sliced of %d", n, len(b.Evidence))
+	if count < 2 {
+		t.Fatal("expected multiple slices")
 	}
 	small := Gather("u", "th", "w", endedTurn(t, 1, 10), "t", []Memory{kept("k", Local("w"), "build", Fact, "Builds with make.")})
-	payload, err := Prompt(small, 8000)
+	payload, _, err := Prompt(small, 8000)
 	if err != nil || !strings.Contains(payload, `"id":"k"`) {
 		t.Errorf("the note is not shown: %v %s", err, payload)
 	}
@@ -148,7 +151,7 @@ func TestParseKeepsScopesAndRefusesWhatItCannotTrust(t *testing.T) {
 	edited := kept("e", Local("w"), "style", Preference, "Short answers.")
 	edited.UserEdited = true
 	b := Batch{Place: Place{Scope: Workspace, Workspace: "w"}, Thread: "th", Turn: "t",
-		Evidence: []Evidence{{Source: Source{Thread: "th", Item: "i1"}, Data: []byte(`{}`)}}, Existing: []Memory{global, edited}}
+		Evidence: []Evidence{{Source: Source{Thread: "th", Item: "i1"}, Data: []byte(`{"type":"userMessage"}`)}}, Existing: []Memory{global, edited}}
 	op := func(fields, sources string) string {
 		return `{"operations":[{` + fields + `,"sources":[` + sources + `]}]}`
 	}
@@ -242,19 +245,89 @@ func TestTheUserMovesEditsAndForgetsNotes(t *testing.T) {
 
 func TestATurnThatKeepsFailingIsSkipped(t *testing.T) {
 	var s State
-	turn := Cursor{Seq: 3, Thread: "th", Turn: "t"}
+	j := Job{Turn: Cursor{Seq: 3, Thread: "th", Turn: "t"}}
 	for range MaxAttempts - 1 {
-		s = s.Failed(turn, Failure{Code: ModelRequest, Error: "down"}, base)
-		if s.Cursor == turn || s.Due(base) {
-			t.Fatalf("given up early: %+v", s)
+		s.Fail(j, Failure{Code: ModelRequest, Error: "down"}, base)
+		if s.Next(base) != -1 || len(s.Jobs) != 1 || s.Next(base.Add(time.Hour)) != 0 {
+			t.Fatalf("retry: %+v", s)
 		}
+		j, s.Jobs = s.Jobs[0], nil
 	}
-	s = s.Failed(turn, Failure{Code: ModelRequest, Error: "down"}, base)
-	if s.Cursor != turn || s.Skipped != 1 || s.LastSkip == nil || !s.Due(base) {
+	s.Fail(j, Failure{Code: ModelRequest, Error: "down"}, base)
+	if s.Next(base) != -1 || len(s.Jobs) != 0 || s.Skipped != 1 || s.LastSkip == nil || s.NextAttempt != nil {
 		t.Fatalf("not skipped: %+v", s)
 	}
-	s = s.Read(Cursor{Seq: 4}, base)
-	if s.Cursor.Seq != 4 || s.LastSuccess == nil || s.Attempts != 0 {
-		t.Errorf("after a success: %+v", s)
+}
+
+func TestTechnologyPreferenceRequiresRelevantTask(t *testing.T) {
+	m := kept("ts", GlobalPlace, "前端语言", Preference, "我更喜欢 TypeScript 而不是 JavaScript")
+	for _, withMetadata := range []bool{false, true} {
+		if withMetadata {
+			m.AppliesTo = "选择 Web 前端技术栈时，不适用于无关工作"
+			m.Keywords = []string{"typescript", "javascript", "前端", "语言选型", "技术栈"}
+		}
+		for _, query := range []string{"", "继续", "修复 ollupi-ios 项目的 SwiftUI 导航问题", "写一个 Swift 测试", "我更喜欢 Swift", "检查相关工作"} {
+			if r := Recall([]Memory{m}, 983, query); len(r.Memories) != 0 {
+				t.Errorf("unrelated %q: %s", query, r.Text)
+			}
+		}
+		if r := Recall([]Memory{m}, 983, "前端使用 TypeScript 吗"); len(r.Memories) != 1 {
+			t.Errorf("missed: %+v", m)
+		}
+	}
+	if len(Search([]Memory{m}, "JavaScript", 1)) != 1 {
+		t.Error("explicit search missed the note")
+	}
+}
+
+func TestUnmatchedWorkspaceTopicOnlyShowsItsTitle(t *testing.T) {
+	m := kept("build", Local("ios"), "Xcode signing", Procedure, "Run the special command.")
+	m.AppliesTo = "archive distribution"
+	r := Recall([]Memory{m}, 983, "add a view")
+	if len(r.Memories) != 1 || r.Memories[0].Text != "" || strings.Contains(r.Text, m.Text) || !strings.Contains(r.Text, m.Topic) {
+		t.Fatalf("topic index: %+v", r)
+	}
+	if got := Search([]Memory{m}, m.Topic, 1); len(got) != 1 || got[0].Text != m.Text {
+		t.Errorf("lookup: %+v", got)
+	}
+}
+
+func TestProfileRequiresRepeatedHumanEvidence(t *testing.T) {
+	b := Batch{Place: Local("w")}
+	makeNote := func(kind, item, condition string) []Memory {
+		t.Helper()
+		b.Evidence = []Evidence{{Source: Source{Thread: "th", Item: item}, Data: []byte(`{"type":"` + kind + `"}`)}}
+		content := `{"operations":[{"action":"add","scope":"global","profile":true,"topic":"reply","kind":"preference","text":"Short answers","appliesTo":"` + condition + `","sources":[{"thread":"th","item":"` + item + `"}]}]}`
+		ops, err := Parse(content, b, same)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Apply(b, ops, base, func() string { return "n" })
+	}
+	for _, k := range []string{"agentMessage", "toolCall", "delegated"} {
+		if ms := makeNote(k, "s", ""); len(ms) != 0 {
+			t.Errorf("learned from %s: %+v", k, ms)
+		}
+	}
+	b.Existing = makeNote("userMessage", "a", "")
+	if len(b.Existing) != 1 || b.Existing[0].Profile || makeNote("userMessage", "a", "")[0].Profile {
+		t.Fatal("one user message counted more than once")
+	}
+	if !makeNote("userMessage", "b", "")[0].Profile || makeNote("userMessage", "b", "frontend")[0].Profile {
+		t.Fatal("a profile needs repeated unconditional evidence")
+	}
+	b.Existing[0].VerifiedPreference = false
+	if makeNote("userMessage", "b", "")[0].Profile {
+		t.Fatal("trusted an unchecked historical source")
+	}
+}
+
+func TestDelayedEvidenceCannotOverwriteNewerDecision(t *testing.T) {
+	m := kept("build", Local("ios"), "build", Decision, "New choice")
+	m.EvidenceSeq = 12
+	b := Batch{Place: m.Place, Existing: []Memory{m}, EndedSeq: 10}
+	ops := []Operation{{Action: Add, Topic: m.Topic, Kind: m.Kind, Text: "Stale choice"}, {Action: Retire, ID: m.ID}}
+	if changed := Apply(b, ops, base, nil); len(changed) > 0 {
+		t.Fatalf("overwrote newer decision: %+v", changed)
 	}
 }

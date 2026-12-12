@@ -43,6 +43,7 @@ const (
 	AskTool               = "request_user_input"
 	ReadOutputTool        = "read_tool_output"
 	LoadToolsTool         = "load_tools"
+	ListSkillsTool        = "list_skills"
 	ListWorkspacesTool    = "list_workspaces"
 	StartConversationTool = "start_conversation"
 	SendMessageTool       = "send_message"
@@ -53,6 +54,7 @@ const (
 	AddTodoTool           = "add_todo"
 	UpdateTodoTool        = "update_todo"
 	ListTodosTool         = "list_todos"
+	LoaderProvider        = "deferred_tools"
 	BrowserProvider       = "browser"
 	WebProvider           = "web"
 	OutputsProvider       = "context"
@@ -119,10 +121,10 @@ var roles = map[Name]Role{
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider, HubProvider}}}, Limits: deep},
 	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true, Core: readCoreTools,
-		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider},
+		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
 			Settings: readOnly}}, Limits: deep},
 	VerifySub: {Name: VerifySub, Kind: ReportingKind, Rules: verifySubRules, Recalls: true, Core: readCoreTools,
-		Own: []policy.Layer{{Of: "the verify subagent's role", Providers: []string{WorkspaceProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider},
+		Own: []policy.Layer{{Of: "the verify subagent's role", Providers: []string{WorkspaceProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
 			Settings: readOnly}}, Limits: standard},
 }
 
@@ -286,7 +288,7 @@ func Launchable(visible []policy.Tool) []policy.Tool {
 			continue
 		}
 		workable := slices.ContainsFunc(visible, func(t policy.Tool) bool {
-			return t.Provider != OutputsProvider && policy.Kept(role.Own, t)
+			return t.Provider != OutputsProvider && t.Provider != LoaderProvider && policy.Kept(role.Own, t)
 		})
 		if !workable {
 			out = slices.DeleteFunc(out, func(t policy.Tool) bool { return t.Name == string(role.Name) })

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,10 +18,10 @@ import (
 )
 
 const (
-	extractionTokens    = 12000
+	extractionTokens    = 24000
 	minExtractionTokens = 8192
-	callTimeout         = 2 * time.Minute
-	skipTurns           = 256
+	callTimeout         = 10 * time.Minute
+	queuePage           = 256
 )
 
 type Extractor struct {
@@ -128,55 +129,89 @@ func earliest(retry map[string]time.Time) (time.Time, bool) {
 	return next, !next.IsZero()
 }
 
+// ErrBusy is an interruption for interactive work, not a failed attempt.
+var ErrBusy = errors.New("the model is serving a foreground request")
+
+// Do one bounded piece per wake so another user, thread, or retry can run.
 func (x *Extractor) readAll(ctx context.Context, user string) (time.Time, error) {
-	for {
-		var state memory.State
-		var settings account.Settings
-		var ended []memory.Cursor
-		err := x.st.Read(ctx, func(r store.Reader) (err error) {
-			if state, err = r.MemoryState(user); err != nil {
-				return err
-			}
-			if settings, err = r.Settings(user); err != nil {
-				return err
-			}
-			ended, err = r.EndedTurns(user, state.Cursor, skipTurns)
+	var state memory.State
+	var settings account.Settings
+	var ended, audit []memory.Cursor
+	var full bool
+	err := x.st.Read(ctx, func(r store.Reader) (err error) {
+		if state, err = r.MemoryState(user); err != nil {
 			return err
-		})
-		switch {
-		case err != nil:
-			return time.Time{}, err
-		case len(ended) == 0:
-			return time.Time{}, nil
-		case !state.Due(time.Now()):
-			return *state.NextAttempt, nil
 		}
-		if !settings.Memory || !settings.Learn {
-			state.Cursor = ended[len(ended)-1]
-			if err := x.st.Update(ctx, func(tx store.Tx) error { return tx.SetMemoryState(user, state) }); err != nil {
-				return time.Time{}, err
+		if settings, err = r.Settings(user); err != nil {
+			return err
+		}
+		if !state.Initialized && state.Cursor.Seq > 0 && settings.Memory && settings.Learn {
+			if audit, err = r.ReviewTurns(user, state.Cursor); err != nil {
+				return err
 			}
-			continue
 		}
-		turn := ended[0]
-		learned, err := x.learn(ctx, user, settings, turn)
+		full = len(state.Jobs) >= queuePage && settings.Memory && settings.Learn
+		if !full {
+			ended, err = r.EndedTurns(user, state.Cursor, queuePage)
+		}
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	enabled := settings.Memory && settings.Learn
+	changed := !state.Initialized || len(ended) > 0
+	state.Initialized = true
+	for _, turn := range ended {
+		state.Cursor = turn
+		state.Jobs = append(state.Jobs, memory.Job{Turn: turn})
+	}
+	for _, turn := range audit {
+		state.Jobs = append(state.Jobs, memory.Job{Turn: turn, Audit: true})
+	}
+	if !enabled && len(state.Jobs) > 0 {
+		changed = true
+		state.Jobs = nil
+	}
+	var l learned
+	if i := state.Next(time.Now()); i >= 0 {
+		job := state.Jobs[i]
+		l, err = x.learn(ctx, user, settings, job)
 		if ctx.Err() != nil {
 			return time.Time{}, ctx.Err()
 		}
+		if errors.Is(err, ErrBusy) {
+			return time.Now().Add(2 * time.Second), nil
+		}
+		state.Jobs = slices.Delete(state.Jobs, i, i+1)
+		changed = true
 		now := time.Now().UTC()
 		var f failure
 		switch {
 		case errors.As(err, &f):
-			state = state.Failed(turn, memory.Failure{Code: f.code, Error: f.Error()}, now)
+			state.Fail(job, memory.Failure{Code: f.code, Error: f.Error()}, now)
 		case err != nil:
 			return time.Time{}, err
 		default:
-			state = state.Read(turn, now)
+			state.LastSuccess = &now
+			if l.through > 0 {
+				state.Jobs = append(state.Jobs, memory.Job{Turn: job.Turn, Audit: job.Audit, AfterSeq: l.through})
+			}
 		}
-		if err := x.commit(ctx, user, learned, state); err != nil {
+	}
+	ready := state.Next(time.Now()) >= 0
+	if changed {
+		if err := x.commit(ctx, user, l, state); err != nil {
 			return time.Time{}, err
 		}
 	}
+	if ready || len(ended) == queuePage || full && len(state.Jobs) < queuePage {
+		return time.Now().Add(200 * time.Millisecond), nil
+	}
+	if state.NextAttempt != nil {
+		return *state.NextAttempt, nil
+	}
+	return time.Time{}, nil
 }
 
 type failure struct {
@@ -188,18 +223,22 @@ func (f failure) Error() string { return f.err.Error() }
 func (f failure) Unwrap() error { return f.err }
 
 type learned struct {
+	through int64
 	places  []memory.Place
 	changes []memory.Memory
 	read    map[string]time.Time
 }
 
-func (x *Extractor) learn(ctx context.Context, user string, settings account.Settings, turn memory.Cursor) (learned, error) {
-	b, places, err := x.batch(ctx, user, turn)
+func (x *Extractor) learn(ctx context.Context, user string, settings account.Settings, job memory.Job) (learned, error) {
+	b, places, err := x.batch(ctx, user, job)
 	if errors.Is(err, store.ErrNotFound) {
 		return learned{}, nil
 	}
 	if err != nil {
 		return learned{}, err
+	}
+	if len(b.Evidence) == 0 {
+		return learned{}, nil
 	}
 	out := learned{places: places, read: map[string]time.Time{}}
 	for _, m := range b.Existing {
@@ -222,46 +261,73 @@ func (x *Extractor) learn(ctx context.Context, user string, settings account.Set
 	if budget < minExtractionTokens {
 		return learned{}, failure{memory.ModelRequest, fmt.Errorf("the extraction model leaves %d tokens; it must leave at least %d so that one piece of evidence always fits", budget, minExtractionTokens)}
 	}
-	parts := memory.Split(b, budget)
-	if len(parts) == 0 {
-		return out, nil
+	// Reserve space for candidates and related notes during review.
+	part := memory.FirstSlice(b, budget*2/3)
+	if len(part.Evidence) < len(b.Evidence) {
+		out.through = part.Evidence[len(part.Evidence)-1].Seq
 	}
 	redactor := redact.New(settings.RedactionKey)
-	current := b.Existing
-	for _, part := range parts {
-		part.Existing = current
-		payload, err := memory.Prompt(part, budget)
+	analyze := func(system string) ([]memory.Operation, error) {
+		payload, shown, err := memory.Prompt(part, budget)
 		if err != nil {
-			return learned{}, failure{memory.BadEvidence, err}
+			return nil, failure{memory.BadEvidence, err}
+		}
+		if part.Audit && len(shown) == 0 {
+			return nil, nil
 		}
 		if settings.Redaction {
 			payload = redactor.Mask(payload)
 		}
-		content, err := x.ask(ctx, client, model, payload)
+		content, err := x.ask(ctx, client, model, system, payload)
+		if err != nil {
+			return nil, err
+		}
+		visible := part
+		visible.Existing = shown
+		ops, err := memory.Parse(content, visible, redactor.Restore)
+		if err != nil {
+			return nil, failure{memory.InvalidResponse, err}
+		}
+		return ops, nil
+	}
+	if !job.Audit {
+		part.Existing = nil
+		proposals, err := analyze(memory.Instructions)
 		if err != nil {
 			return learned{}, err
 		}
-		ops, err := memory.Parse(content, part, redactor.Restore)
-		if err != nil {
-			return learned{}, failure{memory.InvalidResponse, err}
+		if len(proposals) == 0 {
+			return out, nil
 		}
-		for _, m := range memory.Apply(part, ops, time.Now().UTC(), uuid.NewString) {
-			current = replace(current, m)
-			out.changes = replace(out.changes, m)
-		}
+		part.Candidates = proposals
 	}
+	part.Existing = b.Existing
+	ops, err := analyze(memory.ReviewInstructions)
+	if err != nil {
+		return learned{}, err
+	}
+	// Validate IDs against the visible subset, then enforce topic uniqueness
+	// and forgotten sources against the entire scope.
+	out.changes = memory.Apply(part, ops, time.Now().UTC(), uuid.NewString)
 	return out, nil
 }
 
-func (x *Extractor) batch(ctx context.Context, user string, turn memory.Cursor) (b memory.Batch, places []memory.Place, err error) {
+func (x *Extractor) batch(ctx context.Context, user string, job memory.Job) (b memory.Batch, places []memory.Place, err error) {
+	turn := job.Turn
 	err = x.st.Read(ctx, func(r store.Reader) error {
 		th, err := r.Thread(turn.Thread)
 		if err != nil {
 			return err
 		}
-		v, err := r.View(turn.Thread)
+		if th.Parent != "" || th.User != user {
+			return nil
+		}
+		v, err := r.LearningView(turn.Thread, turn.Turn, job.AfterSeq)
 		if err != nil {
 			return err
+		}
+		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" {
+			return nil
 		}
 		places = []memory.Place{memory.GlobalPlace, memory.Local(th.Workspace)}
 		existing, err := r.Memories(user, places...)
@@ -269,29 +335,33 @@ func (x *Extractor) batch(ctx context.Context, user string, turn memory.Cursor) 
 			return err
 		}
 		b = memory.Gather(user, turn.Thread, th.Workspace, v, turn.Turn, existing)
+		b.EndedSeq = turn.Seq
+		if job.Audit {
+			b.Audit = true
+			cited := map[memory.Source]bool{}
+			for _, m := range existing {
+				if m.UserEdited || m.Status != memory.Active {
+					continue
+				}
+				for _, s := range m.Sources {
+					cited[s] = true
+				}
+			}
+			b.Evidence = slices.DeleteFunc(b.Evidence, func(e memory.Evidence) bool { return !cited[e.Source] })
+		}
 		return nil
 	})
 	return b, places, err
 }
 
-func replace(memories []memory.Memory, m memory.Memory) []memory.Memory {
-	for i := range memories {
-		if memories[i].ID == m.ID {
-			memories[i] = m
-			return memories
-		}
-	}
-	return append(memories, m)
-}
-
-func (x *Extractor) ask(ctx context.Context, client llm.Client, model llm.Model, payload string) (string, error) {
+func (x *Extractor) ask(ctx context.Context, client llm.Client, model llm.Model, system, payload string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	resp, err := client.Chat(ctx, llm.ChatRequest{
 		Model:       model,
-		Messages:    []llm.ChatMessage{{Role: llm.RoleSystem, Content: memory.Instructions}, {Role: llm.RoleUser, Content: payload}},
+		Messages:    []llm.ChatMessage{{Role: llm.RoleSystem, Content: system}, {Role: llm.RoleUser, Content: payload}},
 		ToolChoice:  llm.ToolChoiceNone,
-		InputTokens: llm.EstimateTokens(memory.Instructions) + llm.EstimateTokens(payload),
+		InputTokens: llm.EstimateTokens(system) + llm.EstimateTokens(payload),
 	}, nil)
 	if err != nil {
 		return "", failure{memory.ModelRequest, fmt.Errorf("the extraction model request failed: %w", err)}
@@ -305,27 +375,28 @@ func (x *Extractor) ask(ctx context.Context, client llm.Client, model llm.Model,
 func (x *Extractor) commit(ctx context.Context, user string, l learned, state memory.State) error {
 	return x.st.Update(ctx, func(tx store.Tx) error {
 		if len(l.changes) > 0 {
+			settings, err := tx.Settings(user)
+			if err != nil {
+				return err
+			}
+			if !settings.Memory || !settings.Learn {
+				return tx.SetMemoryState(user, state)
+			}
 			now, err := tx.Memories(user, l.places...)
 			if err != nil {
 				return err
 			}
-			byID := map[string]memory.Memory{}
-			taken := map[memory.Place]map[string]bool{}
+			// A concurrent edit, move or deletion may invalidate even a new
+			// topic derived from the old evidence. Discard the whole result.
+			if len(now) != len(l.read) {
+				return tx.SetMemoryState(user, state)
+			}
 			for _, m := range now {
-				byID[m.ID] = m
-				if taken[m.Place] == nil {
-					taken[m.Place] = map[string]bool{}
+				if !m.Updated.Equal(l.read[m.ID]) {
+					return tx.SetMemoryState(user, state)
 				}
-				taken[m.Place][m.Topic] = true
 			}
 			for _, m := range l.changes {
-				before, wasRead := l.read[m.ID]
-				stored, kept := byID[m.ID]
-				changedMeanwhile := wasRead && (!kept || !stored.Updated.Equal(before))
-				topicTaken := !wasRead && taken[m.Place][m.Topic]
-				if changedMeanwhile || topicTaken {
-					continue
-				}
 				if err := tx.PutMemory(m); err != nil {
 					return err
 				}
