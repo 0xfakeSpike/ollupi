@@ -358,6 +358,8 @@ type InitializeResult struct {
 
 type ThreadStartParams struct {
 	// FirstMessage uses a fresh UUID v4 as its threadId. Repeat it to recover the same thread.
+	// A hub may already have a current conversation. Always use the returned
+	// thread ID: the message is queued there, keyed by the proposed UUID.
 	FirstMessage   *TurnStartParams `json:"firstMessage,omitempty"`
 	ApprovalPolicy string           `json:"approvalPolicy,omitempty"`
 	// WorkspaceID is the workspace to start in; omitted, the scratch

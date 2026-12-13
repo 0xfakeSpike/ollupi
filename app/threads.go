@@ -29,7 +29,7 @@ func (a *App) StartThread(ctx context.Context, user, workspace, environment, tit
 // newThread starts a conversation in a workspace: the one named, or the
 // scratch workspace of the environment named, or of the user's first.
 func newThread(tx store.Tx, user, workspace, environment, title string) (store.Thread, error) {
-	return createThread(tx, user, workspace, environment, title, uuid.NewString())
+	return createThread(tx, user, workspace, environment, title, uuid.NewString(), false)
 }
 
 // StartWithMessage commits the permissions and first turn together. The browser
@@ -69,12 +69,16 @@ func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment
 		if !errors.Is(e, store.ErrNotFound) {
 			return e
 		}
-		if attachErr != nil {
-			return attachErr
-		}
-		th, e = createThread(tx, user, workspace, environment, title, id)
+		th, e = createThread(tx, user, workspace, environment, title, id, true)
 		if e != nil {
 			return e
+		}
+		// A concurrent hub start won. Never overwrite its permissions.
+		if th.ID != id {
+			return nil
+		}
+		if attachErr != nil {
+			return attachErr
 		}
 		if approval != "" {
 			if e = a.permitThread(tx, box, &th, policy.Settings{ApprovalPolicy: approval}); e != nil {
@@ -88,13 +92,29 @@ func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment
 		created = e == nil
 		return e
 	})
-	if err != nil || !created {
+	if err == nil && th.ID != id {
+		// The proposed UUID is the retry key even if the uploads have
+		// already been consumed. Keep file I/O outside the writer.
+		if len(atts) != 0 {
+			atts, attachErr = a.moveAttachments(ctx, th.ID, atts)
+		}
+		turnID, _ := submissionID(th.ID, "hub:"+id)
+		_, _, err = a.sendAttached(ctx, user, th.ID, in, turnID, atts, attachErr)
+	} else if err != nil || !created {
 		a.detach(ctx, atts)
 	}
 	return th, err
 }
 
-func createThread(tx store.Tx, user, workspace, environment, title, id string) (store.Thread, error) {
+func currentHubThread(tx store.Tx, user, workspace string) (store.Thread, error) {
+	rows, _, err := tx.Threads(user, store.ThreadFilter{Workspace: &workspace, Limit: 1})
+	if err != nil || len(rows) == 0 {
+		return store.Thread{}, err
+	}
+	return rows[0], nil
+}
+
+func createThread(tx store.Tx, user, workspace, environment, title, id string, first bool) (store.Thread, error) {
 	if workspace == "" {
 		env, err := environmentOf(tx, user, environment)
 		if err != nil {
@@ -119,6 +139,32 @@ func createThread(tx store.Tx, user, workspace, environment, title, id string) (
 	}
 	now := time.Now().UTC()
 	th := store.Thread{User: user, Thread: account.Thread{ID: id, Title: title, Workspace: w.ID, Environment: env.ID, Created: now, Updated: now}}
+	if w.Kind == account.HubWorkspace {
+		current, err := currentHubThread(tx, user, w.ID)
+		if err != nil {
+			return store.Thread{}, err
+		}
+		if first {
+			bound, err := tx.BindHubStart(user, id, current.ID)
+			if err != nil {
+				return store.Thread{}, err
+			}
+			if bound != "" && bound != current.ID {
+				original, err := thread(tx, user, bound)
+				if err != nil {
+					return store.Thread{}, err
+				}
+				if original.Workspace != w.ID {
+					return store.Thread{}, ErrInvalidMessage
+				}
+				return original, nil
+			}
+		}
+		if current.ID != "" {
+			return current, nil
+		}
+		th.HubCurrent = new(true)
+	}
 	if err := tx.CreateThread(th); err != nil {
 		return store.Thread{}, err
 	}
@@ -228,7 +274,18 @@ func (a *App) MarkThreadRead(ctx context.Context, user, id string) (store.Thread
 }
 
 func (a *App) ArchiveThread(ctx context.Context, user, id string, archived bool) (store.Thread, error) {
-	return a.changeThread(ctx, user, id, func(_ store.Tx, th *store.Thread) error {
+	return a.changeThread(ctx, user, id, func(tx store.Tx, th *store.Thread) error {
+		if th.HubCurrent != nil && (th.Archived != nil) != archived {
+			if archived {
+				th.HubCurrent = new(false)
+			} else {
+				current, err := currentHubThread(tx, user, th.Workspace)
+				if err != nil {
+					return err
+				}
+				th.HubCurrent = new(current.ID == "")
+			}
+		}
 		th.Archived = nil
 		if !archived {
 			return nil

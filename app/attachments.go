@@ -231,3 +231,25 @@ func (a *App) ReadAttachment(ctx context.Context, user, threadID, id string) (co
 	}
 	return *att, data, nil
 }
+
+// moveAttachments rehomes uploads when a hub start resolves to an existing
+// conversation. Deleting that conversation must also remove these files.
+func (a *App) moveAttachments(ctx context.Context, thread string, atts []conversation.Attachment) ([]conversation.Attachment, error) {
+	defer a.detach(ctx, atts)
+	ctx, cancel := context.WithTimeout(ctx, attachmentTimeout)
+	defer cancel()
+	var moved []conversation.Attachment
+	for _, att := range atts {
+		data, err := a.attachments.Get(ctx, att.File)
+		att.File = thread + "/" + filepath.Base(att.File)
+		if err == nil {
+			err = a.attachments.Put(ctx, att.File, data)
+		}
+		if err != nil {
+			a.detach(ctx, moved)
+			return nil, err
+		}
+		moved = append(moved, att)
+	}
+	return moved, nil
+}

@@ -16,6 +16,7 @@ import (
 )
 
 type ThreadRow struct {
+	HubHistory     bool                      `json:"hubHistory,omitempty"`
 	NextConnection string                    `json:"nextConnection,omitempty"`
 	ID             string                    `json:"id"`
 	WorkspaceID    string                    `json:"workspaceId"`
@@ -35,7 +36,8 @@ type ThreadRow struct {
 
 func threadRow(t store.Thread) ThreadRow {
 	return ThreadRow{
-		ID: t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings,
+		HubHistory: t.HubCurrent != nil && !*t.HubCurrent,
+		ID:         t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings,
 		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.Name(t.Role), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
 		ArchivedAt: t.Archived, RepliedAt: t.Replied, ReadAt: t.Read,
 	}

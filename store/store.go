@@ -131,6 +131,9 @@ type ConversationReader interface {
 // conversations. Reader and Tx are the whole view of the store; this is one
 // part of the writes Tx adds.
 type ConversationWriter interface {
+	// BindHubStart remembers the current conversation that accepted another
+	// device's first message. A retry returns the original binding.
+	BindHubStart(user, request, current string) (string, error)
 	CreateThread(t Thread) error
 	UpdateThread(t Thread) error
 	Append(thread string, entries ...conversation.Entry) (conversation.View, error)
@@ -354,10 +357,11 @@ type Prompt struct {
 
 type Thread struct {
 	account.Thread
-	User     string
-	Head     int64
-	Status   conversation.ThreadStatus
-	Runnable bool
+	HubCurrent *bool // nil outside top-level hub conversations
+	User       string
+	Head       int64
+	Status     conversation.ThreadStatus
+	Runnable   bool
 }
 
 type Page struct {

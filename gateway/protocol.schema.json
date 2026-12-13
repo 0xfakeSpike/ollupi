@@ -4672,6 +4672,9 @@
     "ThreadRow": {
       "type": "object",
       "properties": {
+        "hubHistory": {
+          "type": "boolean"
+        },
         "nextConnection": {
           "type": "string"
         },

@@ -21,6 +21,7 @@ type reader struct {
 }
 
 type threadRow struct {
+	HubCurrent    *bool
 	ID            string
 	UserID        string
 	Title         string
@@ -50,7 +51,7 @@ func (r threadRow) thread() (store.Thread, error) {
 	t := store.Thread{
 		Thread: account.Thread{ID: r.ID, NextConnection: r.NextConnection, Title: r.Title, Settings: settings, Workspace: r.WorkspaceID, Environment: r.EnvironmentID,
 			Parent: deref(r.ParentID), ParentItem: r.ParentItem, Role: r.Role, Created: r.CreatedAt, Updated: r.UpdatedAt, Archived: r.ArchivedAt, Replied: r.RepliedAt, Read: r.ReadAt},
-		User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
+		HubCurrent: r.HubCurrent, User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
 	}
 	return t, nil
 }
@@ -262,9 +263,9 @@ func (t *tx) pendingFor(thread, owner string) *pending {
 
 func (t *tx) CreateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
-	err := t.g.Exec(`INSERT INTO threads(id, user_id, title, settings, workspace_id, environment_id, parent_id, parent_item, role, created_at, updated_at, next_connection)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, th.ID, th.User, th.Title, string(settings), th.Workspace, orNull(th.Environment), orNull(th.Parent),
-		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection).Error
+	err := t.g.Exec(`INSERT INTO threads(id, user_id, title, settings, workspace_id, environment_id, parent_id, parent_item, role, created_at, updated_at, next_connection, hub_current)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, th.ID, th.User, th.Title, string(settings), th.Workspace, orNull(th.Environment), orNull(th.Parent),
+		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection, th.HubCurrent).Error
 	if err != nil {
 		return fmt.Errorf("store: create thread %s: %w", th.ID, err)
 	}
@@ -274,8 +275,8 @@ func (t *tx) CreateThread(th store.Thread) error {
 
 func (t *tx) UpdateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
-	res := t.g.Exec(`UPDATE threads SET title = ?, settings = ?, workspace_id = ?, updated_at = ?, archived_at = ?, read_at = ?, next_connection = ? WHERE id = ?`,
-		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.ID)
+	res := t.g.Exec(`UPDATE threads SET title = ?, settings = ?, workspace_id = ?, updated_at = ?, archived_at = ?, read_at = ?, next_connection = ?, hub_current = ? WHERE id = ?`,
+		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.HubCurrent, th.ID)
 	if res.Error != nil {
 		return fmt.Errorf("store: update thread %s: %w", th.ID, res.Error)
 	}
@@ -518,4 +519,16 @@ func (t *tx) events() ([]store.Event, error) {
 		out = append(out, store.Event{User: p.user, Thread: thread, Change: &change})
 	}
 	return append(out, t.owned...), nil
+}
+
+func (t *tx) BindHubStart(user, request, current string) (string, error) {
+	if current != "" {
+		if err := t.g.Exec(`INSERT INTO hub_starts(user_id, request_id, thread_id) VALUES (?, ?, ?)
+			ON CONFLICT(user_id, request_id) DO NOTHING`, user, request, current).Error; err != nil {
+			return "", err
+		}
+	}
+	var id string
+	err := t.g.Raw("SELECT thread_id FROM hub_starts WHERE user_id = ? AND request_id = ?", user, request).Scan(&id).Error
+	return id, err
 }

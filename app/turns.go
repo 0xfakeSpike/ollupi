@@ -44,6 +44,10 @@ func (a *App) Send(ctx context.Context, user, id string, in Input) (turn convers
 		return turn, false, err
 	}
 	atts, attachErr := a.attach(ctx, user, id, in.Attachments)
+	return a.sendAttached(ctx, user, id, in, turnID, atts, attachErr)
+}
+
+func (a *App) sendAttached(ctx context.Context, user, id string, in Input, turnID string, atts []conversation.Attachment, attachErr error) (turn conversation.Turn, inProgress bool, err error) {
 	var duplicate bool
 	err = a.st.Update(ctx, func(tx store.Tx) error {
 		th, err := thread(tx, user, id)

@@ -275,7 +275,7 @@ func (r reader) Threads(owner string, f store.ThreadFilter) ([]store.Thread, boo
 	if f.Archived {
 		query += " AND archived_at IS NOT NULL"
 	} else {
-		query += " AND archived_at IS NULL"
+		query += " AND archived_at IS NULL AND hub_current IS NOT 0"
 	}
 	out, err := threads(r.g, query+" ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT ?", append(args, f.Limit+1)...)
 	if err != nil || len(out) <= f.Limit {
