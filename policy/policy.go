@@ -73,6 +73,7 @@ type Layer struct {
 	Of        string
 	Settings  Settings
 	Shared    bool
+	OnlyTools []string
 	Providers []string
 	Without   []string
 }
@@ -88,7 +89,7 @@ func Kept(layers []Layer, t Tool) bool {
 
 func (l Layer) Keeps(t Tool) bool {
 	deny, _ := parseList("deny", l.Settings.Rules.Deny)
-	return (l.Providers == nil || slices.Contains(l.Providers, t.Provider)) && !slices.Contains(l.Without, t.Provider) &&
+	return (l.OnlyTools == nil || slices.Contains(l.OnlyTools, t.Name)) && (l.Providers == nil || slices.Contains(l.Providers, t.Provider)) && !slices.Contains(l.Without, t.Provider) &&
 		!ruleSet{deny: deny}.removes(t.Name)
 }
 

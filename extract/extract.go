@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
@@ -326,7 +327,7 @@ func (x *Extractor) batch(ctx context.Context, user string, job memory.Job) (b m
 		if err != nil {
 			return err
 		}
-		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" {
+		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" || t.Role == string(agent.RadarMain) || v.RadarReview(turn.Turn) {
 			return nil
 		}
 		places = []memory.Place{memory.GlobalPlace, memory.Local(th.Workspace)}

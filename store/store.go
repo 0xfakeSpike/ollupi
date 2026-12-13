@@ -78,6 +78,8 @@ type EnvironmentWriter interface {
 // WorkspaceReader reads a user's workspaces, the scratch one included. Reader
 // and Tx are the whole view of the store; this is one part of it.
 type WorkspaceReader interface {
+	RadarItem(owner, id string) (account.RadarItem, error)
+	RadarLog(owner string) ([]account.RadarItem, error)
 	Workspaces(user string) ([]account.Workspace, error)
 	Workspace(user, id string) (account.Workspace, error)
 	// Scratch is the scratch workspace of one of the user's environments.
@@ -87,6 +89,7 @@ type WorkspaceReader interface {
 // WorkspaceWriter writes workspaces. Reader and Tx are the whole view of the
 // store; this is one part of the writes Tx adds.
 type WorkspaceWriter interface {
+	PutRadarItem(owner string, item account.RadarItem) error
 	PutWorkspace(user string, w account.Workspace) error
 }
 

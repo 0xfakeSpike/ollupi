@@ -141,6 +141,15 @@ type HandedOff struct {
 	Todo       *account.Todo
 }
 
+func (a *App) startProjectTurn(tx store.Tx, user, workspace, title, connection string, msg conversation.UserMessage) (store.Thread, conversation.Turn, bool, error) {
+	th, err := newThread(tx, user, workspace, "", title)
+	if err != nil {
+		return th, conversation.Turn{}, false, err
+	}
+	turn, inProgress, err := a.queue(tx, th, msg, connection, "", "", "")
+	return th, turn, inProgress, err
+}
+
 func (a *App) HandOff(ctx context.Context, user string, h HandOff) (HandedOff, error) {
 	title, err := account.Title(h.Title, false)
 	if err != nil {
@@ -158,11 +167,7 @@ func (a *App) HandOff(ctx context.Context, user string, h HandOff) (HandedOff, e
 		if err != nil {
 			return err
 		}
-		th, err := newThread(tx, user, h.Workspace, "", title)
-		if err != nil {
-			return err
-		}
-		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, h.Connection, "", "", "")
+		th, turn, inProgress, err := a.startProjectTurn(tx, user, h.Workspace, title, h.Connection, conversation.UserMessage{Text: h.Message, From: from})
 		if err != nil {
 			return err
 		}

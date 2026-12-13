@@ -35,6 +35,7 @@ import (
 	memorytool "github.com/0xfakeSpike/ollupi/tool/builtin/memory"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/outputs"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
+	"github.com/0xfakeSpike/ollupi/tool/builtin/radar"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/skills"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/web"
@@ -137,8 +138,9 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	}
 	files := blob.Dir(filepath.Join(cfg.Home, "attachments"))
 	h := &Host{Store: st, models: modelSet, envs: envs, cal: cron.NewCalendar(cmp.Or(cfg.Location, time.Local))}
+	radarTools := &radar.Provider{}
 	hubTools := &hub.Provider{St: st}
-	builtins := append(slices.Clone(cfg.Tools), commands, plan.Provider{}, ask.Provider{}, loader.Provider{}, subagent.Provider{},
+	builtins := append(slices.Clone(cfg.Tools), commands, radarTools, plan.Provider{}, ask.Provider{}, loader.Provider{}, subagent.Provider{},
 		outputs.New(st), memorytool.New(st), web.New(envs.In), skills.New(st, envs.In), conversations.New(st))
 	if cfg.Hub {
 		builtins = append(builtins, hubTools)
@@ -152,6 +154,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	}
 	h.usage = usage.New(st)
 	hubTools.App = h.App
+	radarTools.App = h.App
 	hist := history.New(st, envs.In)
 	lifecycle := turnLifecycle{rec: hist}
 	ending := &turnEnd{st: st, lifecycle: lifecycle, prepare: h.App.PrepareWorkspace}

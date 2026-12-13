@@ -80,6 +80,7 @@ type UserMessage struct {
 
 // Sender is a hub conversation that sent a message on the user's behalf, with its title when it sent it.
 type Sender struct {
+	Radar  bool `json:"radar,omitempty"`
 	Thread string
 	Title  string
 }
@@ -184,10 +185,11 @@ type Answered struct {
 }
 
 type ToolResult struct {
-	Output    json.RawMessage
-	Artifacts []Artifact
-	Error     string
-	Declined  bool
+	Attachments []Attachment `json:",omitempty"`
+	Output      json.RawMessage
+	Artifacts   []Artifact
+	Error       string
+	Declined    bool
 }
 
 type ChildLaunched struct {

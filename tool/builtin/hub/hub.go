@@ -408,6 +408,9 @@ func (p *Provider) start(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
+	if w.Kind == account.RadarWorkspace {
+		return kit.Result{}, fmt.Errorf("Radar is not a project")
+	}
 	if w.Kind == account.HubWorkspace {
 		return kit.Result{}, fmt.Errorf("workspace %s is a hub; hand work only to a project workspace", w.Name)
 	}
@@ -439,6 +442,9 @@ func (p *Provider) send(ctx context.Context, c tool.Call) (kit.Result, error) {
 	})
 	if err != nil {
 		return kit.Result{}, err
+	}
+	if w.Kind == account.RadarWorkspace {
+		return kit.Result{}, fmt.Errorf("Radar is not a project")
 	}
 	if w.Kind == account.HubWorkspace {
 		return kit.Result{}, fmt.Errorf("conversation %s is in the hub workspace %s; write only to conversations in project workspaces", to.ID, w.Name)

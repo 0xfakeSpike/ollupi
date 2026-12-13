@@ -29,6 +29,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
+	"github.com/0xfakeSpike/ollupi/tool/builtin/radar"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/workspace"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -64,6 +65,8 @@ type toolSchemas struct {
 }
 
 var builtinTools = map[string]struct{ arguments, output reflect.Type }{
+	"radar_projects":              {arguments: reflect.TypeFor[radar.Projects]()},
+	"radar_decide":                {arguments: reflect.TypeFor[radar.Decisions]()},
 	agent.PlanTool:                {arguments: reflect.TypeFor[plan.Plan]()},
 	string(agent.GeneralSub):      {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
 	string(agent.ExploreSub):      {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
@@ -89,7 +92,7 @@ var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 
 var preparedExecution = reflect.TypeFor[workspace.Prepared]()
 
-var providers = []string{agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
+var providers = []string{agent.RadarProvider, agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
 
 var enums = []any{
 	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions, conversation.ClientStages,

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/run"
@@ -119,6 +120,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	}
 	var it conversation.Item
 	var th store.Thread
+	var turn conversation.Turn
 	err := a.st.Read(ctx, func(r store.Reader) error {
 		v, err := view(r, user, thread)
 		if err != nil {
@@ -128,6 +130,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 			return err
 		}
 		it, err = deviceRequest(v, item, device, stages...)
+		turn, _ = v.TurnOf(it.Turn)
 		return err
 	})
 	if err != nil {
@@ -136,7 +139,27 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	body := conversation.ToolResult{Error: res.Error}
 	if res.Error == "" {
 		output := res.Output
-		if len(res.Files) > 0 {
+		photo := it.Call.Tool == "browser_x_photo" && it.Call.Server == "browser"
+		if photo {
+			switch {
+			case !turn.Model.Images:
+				body.Error = "Image input is disabled on this connection. Enable images for your vision model."
+			case len(res.Files) != 1 || len(res.Files[0].Data) > MaxDeviceFileBytes:
+				body.Error = "Expected one bounded browser image."
+			default:
+				file := res.Files[0]
+				att, e := describe(file.Data, attachmentName(file.Name), file.MimeType)
+				if e != nil || att.Kind != imageKind {
+					body.Error = "Invalid browser image."
+				} else {
+					att.File = thread + "/" + att.File
+					if err := a.attachments.Put(ctx, att.File, file.Data); err != nil {
+						return err
+					}
+					body.Attachments = []conversation.Attachment{att}
+				}
+			}
+		} else if len(res.Files) > 0 && turn.Role != string(agent.RadarMain) {
 			saved, err := a.saveDeviceFiles(ctx, th, it.Call.Server, res.Files)
 			if err != nil {
 				body.Error = fmt.Sprintf("the call ran, but what it made was not saved: %v", err)
@@ -151,7 +174,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 			body.Output, _ = json.Marshal(clipOutput(output))
 		}
 	}
-	return a.st.Update(ctx, func(tx store.Tx) error {
+	err = a.st.Update(ctx, func(tx store.Tx) error {
 		v, err := view(tx, user, thread)
 		if err != nil {
 			return err
@@ -159,9 +182,23 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 		if it, err = deviceRequest(v, item, device, stages...); err != nil {
 			return err
 		}
+		if body.Error == "" && it.Call.Tool == "browser_x_feed" && it.Call.Server == "browser" && turn.Role == string(agent.RadarMain) {
+			pending, e := ingestFeed(tx, user, res.Output)
+			if errors.Is(e, errFeed) {
+				body = conversation.ToolResult{Error: e.Error()}
+			} else if e != nil {
+				return e
+			} else {
+				body.Output, _ = json.Marshal(pending)
+			}
+		}
 		_, err = tx.Append(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: body})
 		return err
 	})
+	if err != nil {
+		a.detach(ctx, body.Attachments)
+	}
+	return err
 }
 
 func clipOutput(text string) string {

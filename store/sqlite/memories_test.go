@@ -126,6 +126,9 @@ func TestPendingTurnsCountArchivedConversations(t *testing.T) {
 // Tests that restore an old user_version must also restore the table shape.
 func downgradeToV36(t *testing.T, s *Store) {
 	t.Helper()
+	if err := s.g.Exec("DROP TABLE radar_items").Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := s.g.Exec("ALTER TABLE threads DROP COLUMN next_connection").Error; err != nil {
 		t.Fatal(err)
 	}

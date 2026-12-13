@@ -75,6 +75,8 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 	}
 	root := w.Root
 	switch {
+	case w.Kind == account.RadarWorkspace:
+		return place{}, fmt.Errorf("Radar has no project folder")
 	case w.Kind == account.HubWorkspace && root == "":
 		root, err = a.prepareHubFolder(ctx, user, w, box)
 	case w.RepositoryProject() && use == prepareCheckout:
@@ -143,7 +145,7 @@ func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (acc
 	if err != nil {
 		return account.Workspace{}, err
 	}
-	if w.Kind != account.HubWorkspace && (w.Root == "" || w.Environment != env.ID) {
+	if w.Kind != account.RadarWorkspace && w.Kind != account.HubWorkspace && (w.Root == "" || w.Environment != env.ID) {
 		w.Root = a.envs.Root(user, env)
 		if w.RepositoryProject() && w.Root != "" {
 			w.Root, err = repositoryPath(w.Root, account.GitHubRepositoryKey(w.GitHubURL))

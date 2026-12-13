@@ -138,6 +138,7 @@ type ItemRow struct {
 	TaskID            string                     `json:"taskId,omitempty"`
 	LaunchItemID      string                     `json:"launchItemId,omitempty"`
 	Attachments       []conversation.Attachment  `json:"attachments,omitempty"`
+	FromRadar         bool                       `json:"fromRadar,omitempty"`
 	SentByThreadID    string                     `json:"sentByThreadId,omitempty"`
 	ContextStats      *conversation.ContextStats `json:"contextStats,omitempty"`
 	Memory            []conversation.MemoryRef   `json:"memory,omitempty"`
@@ -159,6 +160,7 @@ func itemRow(it conversation.Item) ItemRow {
 	}
 	if it.From != nil {
 		row.SentByThreadID = it.From.Thread
+		row.FromRadar = it.From.Radar
 	}
 	if a := it.Approval; a != nil {
 		row.Approval = &Approval{ApprovalID: a.Approval, Reason: a.Reason, Rule: a.Rule, Content: a.Content, SuggestedRules: a.Suggested,

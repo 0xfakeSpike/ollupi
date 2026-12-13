@@ -245,6 +245,12 @@ func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, err
 	if !a.hubEnabled {
 		return account.Workspace{}, ErrNoHub
 	}
+	return a.startSystem(ctx, user, account.HubWorkspace, HubName)
+}
+func (a *App) StartRadar(ctx context.Context, user string) (account.Workspace, error) {
+	return a.startSystem(ctx, user, account.RadarWorkspace, "Radar")
+}
+func (a *App) startSystem(ctx context.Context, user string, kind account.WorkspaceKind, name string) (account.Workspace, error) {
 	var hub account.Workspace
 	err := a.st.Update(ctx, func(tx store.Tx) error {
 		all, err := tx.Workspaces(user)
@@ -253,7 +259,7 @@ func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, err
 		}
 		now := time.Now().UTC()
 		for _, w := range all {
-			if w.Kind == account.HubWorkspace {
+			if w.Kind == kind {
 				hub = w
 				if hub.Archived == nil {
 					return nil
@@ -266,7 +272,7 @@ func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, err
 		if err != nil {
 			return err
 		}
-		hub = account.Workspace{ID: uuid.NewString(), Name: HubName, Environment: env.ID, Kind: account.HubWorkspace, Created: now, Updated: now}
+		hub = account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Kind: kind, Created: now, Updated: now}
 		return tx.PutWorkspace(user, hub)
 	})
 	return hub, err

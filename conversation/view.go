@@ -227,6 +227,7 @@ func (v *View) Apply(e Entry) {
 				it.Error = b.Error
 			default:
 				it.finish(Done, e.At)
+				it.Attachments = b.Attachments
 				it.Result = &Result{Output: b.Output, Artifacts: b.Artifacts}
 			}
 		})
@@ -303,6 +304,15 @@ func (v View) TurnOf(id string) (Turn, bool) {
 
 func (v View) ItemOf(id string) (Item, bool) {
 	return find(v.Items, func(it Item) bool { return it.ID == id })
+}
+
+func (v View) RadarReview(turn string) bool {
+	for _, it := range v.Items {
+		if it.Turn == turn && it.From != nil && it.From.Radar {
+			return true
+		}
+	}
+	return false
 }
 
 func (v View) Active() (Turn, bool) {

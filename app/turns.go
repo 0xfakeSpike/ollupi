@@ -120,7 +120,7 @@ func (a *App) SetConversationModel(ctx context.Context, user, id, connection str
 		if err != nil {
 			return err
 		}
-		if w.Kind == account.HubWorkspace || th.Parent != "" {
+		if w.Kind == account.RadarWorkspace || w.Kind == account.HubWorkspace || th.Parent != "" {
 			return fmt.Errorf("%w: choose a project conversation, not a hub or subagent", ErrInvalidMessage)
 		}
 		model, err := a.pickModel(tx, user, connection)
@@ -162,6 +162,12 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if connection == "" {
 		connection = InheritedConnection(th, v)
 	}
+	if w.Kind == account.RadarWorkspace {
+		connection, err = a.radarConnection()
+		if err != nil {
+			return conversation.Turn{}, false, err
+		}
+	}
 	model, err := a.pickModel(tx, th.User, connection)
 	if err != nil {
 		return conversation.Turn{}, false, err
@@ -175,6 +181,8 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	switch {
 	case th.Role != "":
 		role = th.Role
+	case w.Kind == account.RadarWorkspace:
+		role = string(agent.RadarMain)
 	case inHub:
 		role = string(agent.HubMain)
 	}
@@ -337,7 +345,7 @@ func (a *App) fits(model llm.Model, v conversation.View, text string, atts []con
 		return llm.Limits{}, fmt.Errorf("%w: model %s does not accept images; pick a model that does", ErrInvalidMessage, model.Name)
 	}
 	for _, it := range v.Items {
-		if slices.ContainsFunc(it.Attachments, isImage) {
+		if it.Kind == conversation.ItemUserMessage && slices.ContainsFunc(it.Attachments, isImage) {
 			return llm.Limits{}, fmt.Errorf("%w: this conversation shows the model images, and model %s does not accept them; pick a model that does", ErrInvalidMessage, model.Name)
 		}
 	}

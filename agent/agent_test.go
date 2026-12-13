@@ -179,6 +179,7 @@ func offers(tools []policy.Tool, name string) bool {
 
 func TestOnlyTheHubHandsOutWork(t *testing.T) {
 	box := policy.Toolbox{Tools: []policy.Tool{
+		{Name: "radar_decide", Provider: RadarProvider},
 		{Name: StartConversationTool, Provider: HubProvider},
 		{Name: SendMessageTool, Provider: HubProvider},
 		{Name: ListModelsTool, Provider: HubProvider},
@@ -272,8 +273,8 @@ func TestHavingNamesTheRolesThatKeepATool(t *testing.T) {
 		{SubagentsProvider, []Name{FullMain, CompactMain}},
 		{"github", []Name{FullMain, CompactMain, GeneralSub, HubMain}},
 		{WebProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, HubMain}},
-		{WorkspaceProvider, Names},
-		{LoaderProvider, Names},
+		{WorkspaceProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub, HubMain}},
+		{LoaderProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub, HubMain}},
 	}
 	for _, c := range cases {
 		if got := Having(policy.Tool{Name: "x", Provider: c.provider}); !slices.Equal(got, c.want) {
