@@ -10,7 +10,7 @@
 
 `deployment.sqlite` 还保存启动时读取的沙箱连接（`sandbox_endpoints`）。它们是部署配置，不经会话 feed；独立服务在下次启动时装配对应的 Provider。数据库中的模型 API key 和沙箱 token 都是明文，因此文件必须是普通文件且权限不能宽于 `0600`。
 
-本页和同目录的两篇都按当前代码写，面向贡献者：事件谁写谁听、一轮怎么走、约定见 [event-flow.md](event-flow.md)；工作区、会话、轮次、条目的状态见 [lifecycle.md](lifecycle.md)。对外的完整文档在 [ollupi-docs](https://github.com/0xfakeSpike/ollupi-docs)。
+[开发地图](README.md)按排查问题列出了入口。事件谁写谁听、一轮怎么走、约定见 [event-flow.md](event-flow.md)；工作区、会话、轮次、条目的状态见 [lifecycle.md](lifecycle.md)。使用、部署与接入请看[文档站](https://0xfakespike.github.io/ollupi-docs/zh/)。
 
 ## 工作在哪里排队
 

@@ -7,112 +7,48 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-Ollupi is a Go runtime for durable, multi-tenant agents. It provides crash recovery for agent sessions: conversation state is persisted to SQLite, and runnable turns are reconstructed and resumed after a process restarts. In a sharded deployment, a standby process can also take over a shard through its lease. Tool calls can run asynchronously in a dedicated tool pool with independent concurrency limits, so long-running work does not occupy a conversation slot.
+**Ollupi is a Go runtime for large-scale cloud agent services.** Conversations can last days. Execution slots are assigned while work can advance. Users on a shard share a pool that schedules conversations, subagents and scheduled turns together.
 
-## What you can build
+[Runtime design](https://0xfakespike.github.io/ollupi-docs/intro/why) · [Multi-user lab](https://0xfakespike.github.io/ollupi-docs/app/experiment) · [Engineering journal](https://0xfakespike.github.io/ollupi-docs/journal/) · [Desktop and iOS applications](https://0xfakespike.github.io/ollupi-docs/app/clients)
 
-- **A local coding agent.** Give it a project folder, code-editing and command tools, approvals, memory, and specialized subagents.
-- **A multi-user agent backend.** Serve many users from one shard, isolate each user's sandboxes, quotas, settings, and stored history, and let each user select from an operator-managed model catalog.
-- **Durable long-running work.** Queue chats, background commands, subagents, and scheduled jobs without tying each task to a process or VM.
+## Three problems in a shared service
 
-The same engine runs a desktop-scale deployment and a sharded server. [ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) is the desktop client built on it.
+- **Long-lived state.** SQLite logs retain conversations. Approval and report waits release slots. The loop shares a process while a sandbox handles files and commands.
+- **Contention.** Conversations, in-flight model requests and background tools have independent limits. Per-user caps leave room for other users while a heavy account queues for its own model permits.
+- **Side effects during failure.** Calls record their start before execution. Recovery surfaces unknown outcomes. Leases and transactional epoch checks fence stale writers after shard takeover.
 
-![Ollupi architecture](docs/images/architecture.svg)
+In [single-machine simulations](bench/results/v0.35.19/README.md), 50,000 sessions waiting for users held 68.3 MiB of process RSS. A separate 4,096-session run reached 94 turns/s. Both used v0.35.19 on an eight-core Apple M1 with 16 GiB, one run per workload. Live providers, history length and execution environments affect results.
 
-## Core capabilities
+## Choose an integration
 
-| Area | What Ollupi provides |
-|---|---|
-| Crash recovery | Append-only conversation logs; after a process restart, the scheduler reconstructs and resumes runnable turns |
-| Asynchronous tools | Tools that support background execution run outside the turn in a dedicated pool with global and per-user concurrency limits; their reports return to the originating turn |
-| Scheduling | Session execution is pooled with per-user limits, time limits, and fair ordering; sharded deployments can fail over to a standby process |
-| Models | Operator-managed OpenAI-compatible, Anthropic, and Gemini catalog; per-connection concurrency and retries; per-user default and learning-model selection; optional host-supplied per-user client routing |
-| Tools and context | File/read/command tools, MCP servers, skills, memory recall and extraction, compaction, and attachments |
-| Agent workflows | Specialized subagents, a hub for coordinating projects, todos, scheduled jobs, plans, and user questions |
-| Isolation and policy | Per-user sandboxed commands and files, layered permission rules, approvals, and full-access escalation |
-| Serving | Authenticated WebSocket protocol, multiple devices, reconnect guidance, usage and presence queries |
-| Scale-out | SQLite shards, leases, failover epochs, catalogs, load-aware placement, and an Envoy external processor |
-
-## Why pooled agents
-
-| | One VM or container per agent | Ollupi |
+| Goal | Start here | Verify |
 |---|---|---|
-| One process hosts | One session | All sessions |
-| Inactive sessions | Process stays up, or is rebuilt with a cold start | Database records only |
-| Waiting on a user or approval | Process sits suspended, still holding memory | Gives its slot back; only database records remain |
-| Session state | Process memory | SQLite |
-| After a restart | In-progress work is interrupted | Continues from where it stopped |
-| Long tool call | Holds the process or slot until it returns | Runs in the background tool pool; the session's slot is free |
-| Process failure with a standby | Depends on the surrounding orchestration | A standby acquires the shard lease and takes over |
-| Call cut off by a crash | Redone or lost | Marked possibly applied, never re-run |
-| Subagents | Special mechanism or child process | Ordinary sessions, queued in the session pool |
-| Scheduled jobs | External cron starts a process | A message to the session when due, queued in the session pool |
+| Run a server | [Connect a sandbox and start the gateway](https://0xfakespike.github.io/ollupi-docs/operate/server) | Desktop can connect, call a model and read a workspace file |
+| Embed in Go | [Runnable example](examples/quickstart/main.go) · [Host guide](https://0xfakespike.github.io/ollupi-docs/integrate/embed) | Receive a feed event and read back a completed turn |
+| Change the runtime | [Contributor map in Chinese](docs/README.md) | Relevant packages and gateway contract tests pass |
 
-![Per-agent isolation compared with Ollupi](docs/images/cli-vs-ollupi.svg)
+## Follow a message
 
-## Evidence
+1. **Submit.** The gateway passes the request to `app`. A new thread, approval policy and first turn can commit together. Reuse request keys when retrying subsequent messages and steering.
+2. **Run.** Schedulers read runnable work from the database. Conversation slots, per-model concurrency and background tool slots have separate limits. Schedules message existing threads. Subagents run in their own threads.
+3. **Wait.** Approvals, questions, device calls and background reports can release conversation slots. A connected device supplies the browser. The selected environment’s sandbox handles files and commands.
+4. **Recover.** After restart the runtime scans for runnable work. A started tool with no recorded result may already have changed external state. Ollupi reports the interruption and skips automatic replay. Inspect effects before retrying.
 
-Ollupi v0.35.19 ran 27 native benchmarks on 5 December 2026 on an 8-core M1 with 16 GiB RAM, once per workload, with simulated models and tools.
+![Ollupi persistence and scheduling](docs/images/architecture.svg)
 
-| Workload | Measured result |
-|---|---|
-| 4,096 sessions running three turns each | p50 40.7 s, p99 48.0 s, 94.0 turns/s |
-| 3,000 turns submitted at once, provider quota 256 | 182.3 s, 0 HTTP 429s, 0 failed turns including probes |
-| 50,000 sessions waiting for user input | 68.3 MiB RSS, 393.8 MiB on disk |
-| 30 kills while 500 sessions ran | 600 completed turns, 0 duplicate tool executions, 29 ms median restart |
+## Verify from source
 
-[Raw data and full report](bench/results/v0.35.19/README.md) · [Reproduction and historical v0.18.0 cross-harness comparison](bench/README.md)
-
-## Execution model
-
-There are two schedulers. The session pool runs turns from users, subagents, and scheduled jobs on a fixed number of slots. Tools that support asynchronous execution, such as `run_command` and `claude` with `background: true`, run in a separate tool pool with their own global and per-user concurrency limits. When the call finishes, its report returns to the originating turn. Model concurrency is limited per provider connection and is separate from tool execution. A turn waiting for a user, approval, subagent, or background report releases its slot.
-
-Each session is an append-only log. Before a tool runs, its intent is written to SQLite; model responses and tool results are appended as they finish. A process restart reconstructs schedulable work from the database. A tool that started but never recorded a result is surfaced as cut off and is never automatically run twice. One change feed drives clients, scheduling, and memory extraction.
-
-More detail: [workspace, conversation, turn, and item lifecycle](docs/lifecycle.md).
-
-## Multi-user deployment and shards
-
-One SQLite database is one shard. Users share a shard but remain isolated by user, and a shard process holds a renewable lease in a separate catalog. When a process exits, a standby acquires the shard lease and recovers its session work from the database. This is the cross-process failover path that complements agent-level crash recovery. Lease epochs prevent a stalled former holder from writing after a new holder starts. A router places users on accepting shards and publishes the selected shard to an Envoy external processor when one is used.
-
-Commands, files, and MCP servers are reached through `sandbox.Box`. A deployment offers sandboxes as providers (`sandbox.Provider` in `host.Config.Sandboxes`): the Mac runner and Cloudflare use that interface, with remote machines available through `sandbox.Remote`. Each environment a user has is one sandbox of a provider, made the first time a conversation needs it and found again after a restart from the state the provider keeps. Every user starts with one environment of the first provider. Scratch and hub workspaces stay in one environment; a GitHub project workspace can have a managed checkout in several environments. A conversation records the environment it started in and uses that checkout throughout. The standalone server uses the deployment's shared model catalog; an embedding host can optionally route a catalog connection to a per-user client with `host.Config.ClientFor`. Attachments are stored under the host's `attachments` directory.
-
-## Serving
-
-The desktop app is one client of the engine, not the only one:
+Use the Go toolchain in [go.mod](go.mod), CGO and a C compiler. SQLite requires FTS5. These checks need no model credentials.
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
-export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
-export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
-ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777
+go test -tags sqlite_fts5 ./cmd/ollupi ./app ./gateway ./prompt
+go build -tags sqlite_fts5 -o ./ollupi-server ./cmd/ollupi
 ```
 
-A connection's token is the gateway's secret, a dot and a profile (`<secret>.<profile>`); with the operator's secret it can also change the catalog and make profiles. The desktop app registers the address and token as one of its servers. Allowed hosts and origins, TLS, and the data layout are in [Serving a server](docs/serve.md).
+Standalone startup also requires an external sandbox. A new catalog is empty. An operator can add models from Desktop. **Gateway secret holders can select existing profiles.** Authenticate individual users in the host or router for deployments spanning trust boundaries. Restrict access to the deployment database, which contains plaintext API keys and sandbox tokens.
 
-## Security and operating limits
+## Evaluation
 
-- Full access is available only when the provider supports it. Treat permission to run commands on the Desktop Mac runner as access to that machine.
-- Under the `never` approval policy, an escalated command runs without asking. Do not offer that policy to untrusted users.
-- A repository's `.git` is writable inside the sandbox. Hooks written by a command may later run outside those limits when the user invokes Git.
-- Each shard has four SQLite read connections and a serialized write queue. See the [measurements](bench/results/v0.35.19/README.md) for high concurrency and long histories.
-- Capacity figures come from one M1. Run the same workload on the deployment hardware to size a shard.
+[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. [v0.35.19 results](bench/results/v0.35.19/README.md) document the hardware and workload. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
 
-## Documentation
-
-- [Benchmarks and reproduction](bench/README.md)
-- [Terminal-Bench evaluation workflow](eval/README.md)
-- [Workspace, conversation, turn, and item lifecycle](docs/lifecycle.md)
-- [Serving a server](docs/serve.md)
-- [WebSocket protocol schema](gateway/protocol.schema.json)
-- [Full user and deployment documentation](https://github.com/0xfakeSpike/ollupi-docs)
-
-Build and test with SQLite FTS5:
-
-```bash
-go test -tags sqlite_fts5 ./...
-```
-
-## License
-
-[MIT](LICENSE)
+[Documentation](https://0xfakespike.github.io/ollupi-docs/) · [MIT](LICENSE)

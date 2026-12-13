@@ -14,7 +14,7 @@
 
 ## 一轮对话
 
-从用户发消息到轮次结束，中间等一次审批。
+下图从已有会话的 `turn/start` 开始，中间等一次审批。草稿的首条消息可由 `thread/start` 一次提交，区别见[首条消息和断线恢复](lifecycle.md#首条消息和断线恢复)。
 
 ```mermaid
 sequenceDiagram

@@ -6,15 +6,25 @@ Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbo
 
 ## 启动
 
-独立启动需要至少一个沙箱。使用 Cloudflare bridge 时，先在 Desktop 的「设置 → 环境 → Sandbox 服务」保存连接，再将 `data/deployment.sqlite` 复制到服务器对应的 Ollupi 数据目录。下面假设该文件已放在 `~/.ollupi/data/`。
+先选一个独立运行的执行服务。只启动网关、没有提供者时会报 `configure an external sandbox`。下面以同机 Mac runner 为例。用普通账户运行，确保 runner 已启用 `manageWorkspaces`，并禁止读取引擎数据目录。具体配置见 [Mac mini 示例](https://github.com/0xfakeSpike/ollupi-desktop/blob/main/docs/remote-mac-mini.md)。
+
+### 首次启动
+
+在当前 shell 设置 `OLLUPI_SANDBOX_TOKEN` 为 runner 使用的密钥。先验证 runner 返回 200。准备 Go、C 编译器、OpenSSL 并将 Go 安装目录加入 PATH。网关和运营者密钥各生成一次，执行最后一行前私密保存，后续启动复用。
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
+go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.39
+export OLLUPI_MAC_SANDBOX_TOKEN="${OLLUPI_SANDBOX_TOKEN:?Set the runner token}"
+export OLLUPI_MAC_SANDBOX_URL=http://127.0.0.1:59191
+export OLLUPI_MAC_SANDBOX_MODE=workspace
+curl -i -H "Authorization: Bearer $OLLUPI_MAC_SANDBOX_TOKEN" "$OLLUPI_MAC_SANDBOX_URL/health"
 
-export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
-export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
-ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777 --allow-origin ollupi
+export OLLUPI_GATEWAY_TOKEN="$(openssl rand -hex 32)"
+export OLLUPI_OPERATOR_TOKEN="$(openssl rand -hex 32)"
+ollupi serve --home "$HOME/.ollupi-server" --listen 127.0.0.1:7777 --allow-origin ollupi
 ```
+
+使用 Cloudflare bridge 时，跳过 Mac 变量及健康检查。先在 Desktop 保存 bridge 连接，停止源服务后将部署库复制到新目录的 `data/deployment.sqlite`，保留私有权限。不要覆盖已有部署库。NAS、launchd 和直接 TLS 示例都需要先满足提供者与密钥前提。下文路径相对于选定的 `--home`。
 
 启动后打印：
 
@@ -25,12 +35,16 @@ ollupi serve
   tokens    a gateway token, a dot and a profile, e.g. <secret>.admin
 ```
 
+另开终端运行 `curl -i http://127.0.0.1:7777/healthz`，预期 200。用 Desktop 连接并添加模型后，在默认工作区请求只读列目录，核对工具结果。仅网关健康无法验证沙箱和模型。
+
 token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OPERATOR_TOKEN`。一个连接的 token 是「密钥.身份」：点前面是密钥，点后面是库里已有的身份；密钥里不能有点。
 
 - 网关 token：以普通用户身份连接。能用模型、会话、工作区，不能改所有身份共用的模型目录，也不能新建身份。
 - 运营者 token：同时是运营者，可以改模型、新建和命名身份。只给完全信任的桌面端。
 
 服务器第一次启动、库里还没有身份时，会初始化一个 `admin` 身份（显示名 Admin）。用运营者 token 连 `<operator-token>.admin` 就是管理员。注意管理员权限来自运营者 token，不是这个身份：同一个 `admin` 用普通 token 连，就只是普通用户。之后别的身份由运营者在桌面端的「设置 → 身份」里新建，id 是新的 uuid；token 只认库里已有的身份。
+
+同一密钥可以搭配不同的已有身份。不要把共享密钥当成个人账号凭据发给互不信任的人。需要独立用户认证时在宿主接入自己的认证逻辑。
 
 ## NAS Docker
 
@@ -67,7 +81,7 @@ docker run -d --name ollupi --restart unless-stopped \
 
 ## 在本机常驻：launchd
 
-在 Mac 上让 `ollupi serve` 开机就跑、崩了自动重启，用 launchd。[`examples/launchd`](../examples/launchd) 里有一份 plist 和步骤：token 写在 plist 的 `EnvironmentVariables` 里（文件权限设成 600），日志写到 `~/Library/Logs/ollupi`。桌面端的服务器列表里加一项 `ws://127.0.0.1:7777`，token 填 `<operator-token>.<身份>`。
+在 Mac 上让 `ollupi serve` 用户登录后启动、崩了自动重启，用 launchd。[`examples/launchd`](../examples/launchd) 里有一份 plist 和步骤：token 写在 plist 的 `EnvironmentVariables` 里（文件权限设成 600），日志写到 `~/Library/Logs/ollupi`。桌面端的服务器列表里加一项 `ws://127.0.0.1:7777`，token 填 `<operator-token>.<身份>`。
 
 ## 设备的工具
 

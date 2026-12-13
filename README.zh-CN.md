@@ -7,112 +7,48 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-Ollupi 是一个用 Go 编写、面向持久化与多租户场景的 Agent runtime，支持 Agent 会话的宕机恢复：会话状态持久化到 SQLite，进程重启后会重建并继续执行可运行的轮次。在分片部署中，备份进程还可以通过分片租约接管原分片。工具调用支持异步执行，并由独立的工具池控制全局与单用户并发，因此长时间任务不会占用会话执行槽位。
+**Ollupi 是面向大规模云端 Agent 服务的 Go 运行时。** 会话可以持续数天，执行槽位只在推进工作时分配。一个分片上的用户共享执行池，各自的会话、子 Agent 和定时任务按同一套规则调度。
 
-## 可以用它做什么
+[运行时设计](https://0xfakespike.github.io/ollupi-docs/zh/intro/why) · [多用户实验](https://0xfakespike.github.io/ollupi-docs/zh/app/experiment) · [工程手记](https://0xfakespike.github.io/ollupi-docs/zh/journal/) · [Desktop 与 iOS 应用案例](https://0xfakespike.github.io/ollupi-docs/zh/app/clients)
 
-- **本地编程 Agent。** 为它配置工作区、文件与命令工具、审批、记忆和不同类型的子 Agent。
-- **多租户 Agent 后端。** 在一个分片中服务多个用户，隔离每个用户的沙箱、额度、设置和历史记录，并让每个用户从运营者管理的模型目录中选择模型。
-- **长时间、可恢复的任务。** 统一排队对话、后台命令、子 Agent 和定时任务，不再让每个任务绑定一个进程或 VM。
+## 云服务要解决的三个问题
 
-同一套引擎既适合单机桌面产品，也适合多分片服务。[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) 就是基于 Ollupi 构建的桌面客户端。
+- **长期会话的成本。** 会话日志存在 SQLite，等待审批或报告时归还槽位。引擎共享进程，命令和文件交给沙箱。
+- **多用户争用。** 会话、在途模型请求和后台工具分别设限。一个用户的模型请求排队时，单用户槽位上限能给其他用户留下执行空间。
+- **故障期间的副作用。** 先记录调用，再执行。恢复时明确报告结果未知的操作。分片接管用租约和写事务中的代次校验挡住旧持有者。
 
-![Ollupi 架构](docs/images/architecture.svg)
+[单机模拟实验](bench/results/v0.35.19/README.md)中，50,000 个等待用户的会话对应 68.3 MiB 进程驻留内存。另一组 4,096 并发会话实验每秒完成 94 轮。两组均为 v0.35.19、8 核 Apple M1、16 GiB，每种负载一次。真实模型、历史长度和执行环境会改变结果。
 
-## 核心能力
+## 选择接入方式
 
-| 能力 | Ollupi 提供什么 |
-|---|---|
-| 宕机恢复 | 使用只追加的对话日志；进程重启后，调度器会重建并继续执行可运行的轮次 |
-| 工具异步执行 | 支持后台执行的工具会脱离当前轮次，在独立工具池中运行；工具池分别限制全局和单用户并发，完成后把报告送回原轮次 |
-| 调度 | 会话执行采用池化调度，支持单用户上限、时限和公平排序；分片部署还可由备份进程接管 |
-| 模型 | 运营者统一管理 OpenAI 兼容、Anthropic 和 Gemini 目录；每个连接独立控制并发与重试；用户各自选择默认模型和学习模型；宿主可选按用户路由客户端 |
-| 工具与上下文 | 文件、读取、命令工具，MCP Server，Skills，记忆召回与抽取，上下文压缩和附件 |
-| Agent 工作流 | 专用子 Agent、用于协调项目的中枢、待办、定时任务、计划和用户提问 |
-| 隔离与权限 | 按用户隔离的命令与文件沙箱、分层权限规则、审批和提权 |
-| 服务接入 | 带认证的 WebSocket 协议、多设备连接、重连指引、用量和在线时长查询 |
-| 水平扩展 | SQLite 分片、租约、故障转移 epoch、目录服务、按负载放置用户和 Envoy 外部处理器 |
-
-## 为什么采用池化 Agent
-
-| | 每个 Agent 一个 VM 或容器 | Ollupi |
+| 目标 | 从这里开始 | 完成标志 |
 |---|---|---|
-| 一个进程承载 | 一个会话 | 所有会话 |
-| 空闲会话 | 进程常驻，或恢复时冷启动 | 只保留数据库记录 |
-| 等待用户或审批 | 进程挂起并继续占用内存 | 释放槽位，只保留数据库记录 |
-| 会话状态 | 进程内存 | SQLite |
-| 重启之后 | 进行中的工作被中断 | 从停止的位置继续 |
-| 长时间工具调用 | 调用返回前一直占着进程或槽位 | 进入后台工具池，会话槽位恢复可用 |
-| 配置备份进程时发生故障 | 是否恢复取决于外部编排 | 备份进程取得分片租约并接管 |
-| 调用在崩溃时被切断 | 重做或丢失 | 标记为可能已经执行，绝不自动重跑 |
-| 子 Agent | 特殊机制或子进程 | 普通会话，进入会话池排队 |
-| 定时任务 | 外部 cron 启动进程 | 到期后向会话写入消息，进入会话池排队 |
+| 自己运行一台服务器 | [配置外部沙箱并启动网关](docs/serve.md) | Desktop 能连接、调用模型并读取工作区文件 |
+| 在 Go 服务里管理 agent | [可运行示例](examples/quickstart/main.go) · [宿主指南](https://0xfakespike.github.io/ollupi-docs/zh/integrate/embed) | 从变更流收到唤醒，读回已结束的轮次 |
+| 修改运行时 | [开发地图](docs/README.md) | 相关包和网关契约测试通过 |
 
-![逐 Agent 隔离与 Ollupi 对比](docs/images/cli-vs-ollupi.svg)
+## 一条消息怎样变成工作
 
-## 效果与评测
+1. **提交**。网关将请求交给 `app`。新会话可同时保存审批策略和首轮消息。后续发送和插话可带请求键，断线重试时复用。
+2. **执行**。调度器从数据库读出可运行的会话。会话槽位、各模型的并发名额、后台工具池分别计数。定时任务到期向已有会话发消息，子 agent 在自己的会话里运行。
+3. **等待**。审批、回答、设备调用和后台报告都能让出会话槽位。浏览器由连接的设备提供，文件和命令交给会话环境的沙箱。
+4. **恢复**。重启后重新扫描可运行的工作。已开始却缺失结果的工具可能已经改变外部状态，引擎报告中断，不自动重放。重试前先检查实际结果。
 
-Ollupi v0.35.19 的 27 项原生基准测于 2026-12-05，8 核 M1、16 GiB 内存，每项一次。模型与工具使用模拟负载。
+![Ollupi 的写入、调度与执行路径](docs/images/architecture.svg)
 
-| 负载 | 实测结果 |
-|---|---|
-| 4,096 个会话各连续发三轮 | p50 40.7 秒，p99 48.0 秒，每秒 94.0 轮 |
-| 3,000 轮突发提交，服务商配额 256 | 182.3 秒，0 次 429，0 轮失败（含探针） |
-| 50,000 个会话停放等待用户 | RSS 68.3 MiB，数据库文件合计 393.8 MiB |
-| 500 个会话运行中杀进程 30 次 | 600 轮全部完成，工具重复执行 0 次，重启 p50 29 毫秒 |
+## 从源码验证
 
-[原始数据与完整报告](bench/results/v0.35.19/README.md) · [复现方法与 v0.18.0 跨框架对比](bench/README.md)
-
-## 执行模型
-
-引擎有两个调度器。会话池用固定数量的槽位执行来自用户、子 Agent 和定时任务的轮次；支持异步执行的工具（例如带 `background: true` 的 `run_command` 和 `claude`）进入独立工具池，并分别受全局与单用户并发限制。调用完成后，工具会向发起它的轮次送回报告。模型并发按 Provider 连接限制，与工具执行分开计算。等待用户、审批、子 Agent 或后台报告的轮次会释放槽位。
-
-每个会话都是一份只追加的日志。工具开始执行前，执行意图先写入 SQLite；模型响应和工具结果在完成后追加。进程重启后，从数据库重新构造可调度的工作。已经开始、但没有留下结果的工具会以“被切断”告知模型和用户，不会自动再执行一次。客户端的更新、调度器的唤醒和记忆抽取都从同一个变更流获得通知。
-
-更多细节见[工作区、会话、轮次和条目生命周期](docs/lifecycle.md)。
-
-## 多用户部署与分片
-
-一个 SQLite 数据库就是一个分片。分片中的用户共享表，但数据按用户隔离。分片进程从独立目录服务取得可续租的租约；当前进程退出后，备份进程取得该分片的租约，并从数据库恢复会话工作。这是与 Agent 级宕机恢复互补的跨进程故障转移路径。租约 epoch 防止已经失效的旧进程在新进程启动后继续写入。Router 把用户放到可接受流量的分片，并在使用 Envoy 时把选中的分片告诉外部处理器。
-
-命令、文件和本地 MCP Server 都通过 `sandbox.Box` 访问。部署通过 `host.Config.Sandboxes` 提供一组 `sandbox.Provider`；Mac runner 和 Cloudflare 都实现这套接口，远程机器可以通过 `sandbox.Remote` 接入。用户的每个执行环境是某个 Provider 的一个沙箱，在第一次被会话使用时创建，并由 Provider 保存的状态在重启后找回。每个用户从默认 Provider 的一个环境开始。临时工作区和中枢工作区固定在一个环境；GitHub 项目工作区可以在多个环境中分别拥有受管检出。会话会记录它启动时选择的环境，并始终使用那个环境中的检出。独立服务默认使用部署共享的模型目录；嵌入式宿主可选用 `host.Config.ClientFor` 把目录中的连接按用户路由到不同客户端。附件保存在 Host 的 `attachments` 目录中。
-
-## 跑成一个服务器
-
-桌面端只是引擎的一个客户端，不是唯一的：
+需要 [go.mod](go.mod) 指定的 Go 工具链、CGO 和 C 编译器。SQLite 必须启用 FTS5。以下检查不需要模型密钥。
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.14
-export OLLUPI_GATEWAY_TOKEN=$(openssl rand -hex 32)
-export OLLUPI_OPERATOR_TOKEN=$(openssl rand -hex 32)
-ollupi serve --home ~/.ollupi --listen 127.0.0.1:7777
+go test -tags sqlite_fts5 ./cmd/ollupi ./app ./gateway ./prompt
+go build -tags sqlite_fts5 -o ./ollupi-server ./cmd/ollupi
 ```
 
-一个连接的 token 是「网关密钥.身份」（`<secret>.<profile>`）；用运营者密钥连接时还能改模型目录、新建身份。桌面端把这个地址和 token 注册成自己的一个服务器。允许的 Host 和 Origin、TLS、数据布局见 [把 ollupi 跑成一个服务器](docs/serve.md)。
+启动独立服务还需要至少一个外部沙箱。模型目录初始为空，运营者可从 Desktop 添加模型。**持有网关密钥的人可以选择已有身份**。面向互不信任的用户时，在宿主或路由层做用户认证。部署库中的 API 密钥和沙箱 token 是明文，需限制读取权限。
 
-## 安全与运行边界
+## 评估与边界
 
-- 完全权限只在 Provider 支持时可用。允许 Agent 在 Desktop 的 Mac runner 上执行命令，应视为允许它访问那台机器。
-- 在 `never` 审批策略下，提权命令不会询问用户。不要向不受信任的用户提供该策略。
-- 仓库的 `.git` 在沙箱内可写。命令写入的 Git hook 之后可能在沙箱限制之外执行。
-- 每个分片有四个 SQLite 读连接和一条串行写队列。高并发与长历史的轮次延迟见[基准数据](bench/results/v0.35.19/README.md)。
-- 本次数据来自一台 M1，容量估算可用相同负载在部署机器上复测。
+[容量实验](bench/README.md)用模拟模型和工具测调度、资源和恢复。[v0.35.19 原始数据](bench/results/v0.35.19/README.md)记录当次机器与负载。评估真实任务完成情况看 [Terminal-Bench](eval/README.md)。从自身轨迹学习的 [RSI](docs/rsi.md) 属于实验工具。
 
-## 文档
-
-- [Bench 方法、结果与复现](bench/README.md)
-- [Terminal-Bench 评测流程](eval/README.md)
-- [工作区、会话、轮次和条目生命周期](docs/lifecycle.md)
-- [把 ollupi 跑成一个服务器](docs/serve.md)
-- [WebSocket 协议 schema](gateway/protocol.schema.json)
-- [完整的用户与部署文档](https://github.com/0xfakeSpike/ollupi-docs)
-
-使用 SQLite FTS5 构建和测试：
-
-```bash
-go test -tags sqlite_fts5 ./...
-```
-
-## License
-
-[MIT](LICENSE)
+[文档站](https://0xfakespike.github.io/ollupi-docs/zh/) · [MIT](LICENSE)
