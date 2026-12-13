@@ -159,6 +159,7 @@ var protocol = struct {
 		"memory/status":                read(handle((*conn).memoryStatus)),
 		"memory/update":                handle((*conn).memoryUpdate),
 		"memory/move":                  handle((*conn).memoryMove),
+		"memory/review":                handle((*conn).memoryReview),
 		"memory/forget":                handle((*conn).memoryForget),
 		"skill/list":                   read(handle((*conn).skillList)),
 		"skill/read":                   read(handle((*conn).skillRead)),

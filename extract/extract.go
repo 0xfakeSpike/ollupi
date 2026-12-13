@@ -86,6 +86,9 @@ func (x *Extractor) Run(ctx context.Context) error {
 }
 
 func (x *Extractor) hear(e store.Event) {
+	if e.Owned != nil && e.Owned.Settings != nil {
+		x.markDirty(e.User)
+	}
 	if e.Change == nil {
 		return
 	}
@@ -170,14 +173,22 @@ func (x *Extractor) readAll(ctx context.Context, user string) (time.Time, error)
 	for _, turn := range audit {
 		state.Jobs = append(state.Jobs, memory.Job{Turn: turn, Audit: true})
 	}
-	if !enabled && len(state.Jobs) > 0 {
+	if !enabled && (len(state.Jobs) > 0 || state.ReviewRequested) {
+		if state.PendingReviews() > 0 {
+			state.ReviewSince = time.Time{}
+		}
+		state.ReviewRequested = false
 		changed = true
 		state.Jobs = nil
 	}
 	var l learned
 	if i := state.Next(time.Now()); i >= 0 {
 		job := state.Jobs[i]
-		l, err = x.learn(ctx, user, settings, job)
+		if len(job.Review) > 0 {
+			l, err = x.compare(ctx, user, settings, job.Review)
+		} else {
+			l, err = x.learn(ctx, user, settings, job)
+		}
 		if ctx.Err() != nil {
 			return time.Time{}, ctx.Err()
 		}
@@ -209,8 +220,17 @@ func (x *Extractor) readAll(ctx context.Context, user string) (time.Time, error)
 	if ready || len(ended) == queuePage || full && len(state.Jobs) < queuePage {
 		return time.Now().Add(200 * time.Millisecond), nil
 	}
+	if enabled && (state.ReviewRequested || state.PendingReviews() == 0 && !time.Now().Before(state.ReviewSince.Add(reviewInterval))) {
+		next, err := x.scheduleReview(ctx, user, time.Now().UTC())
+		if err != nil || !next.IsZero() && (state.NextAttempt == nil || next.Before(*state.NextAttempt)) {
+			return next, err
+		}
+	}
 	if state.NextAttempt != nil {
 		return *state.NextAttempt, nil
+	}
+	if enabled && time.Now().Before(state.ReviewSince.Add(reviewInterval)) {
+		return state.ReviewSince.Add(reviewInterval), nil
 	}
 	return time.Time{}, nil
 }
@@ -224,6 +244,7 @@ func (f failure) Error() string { return f.err.Error() }
 func (f failure) Unwrap() error { return f.err }
 
 type learned struct {
+	review  bool
 	through int64
 	places  []memory.Place
 	changes []memory.Memory
@@ -375,6 +396,14 @@ func (x *Extractor) ask(ctx context.Context, client llm.Client, model llm.Model,
 
 func (x *Extractor) commit(ctx context.Context, user string, l learned, state memory.State) error {
 	return x.st.Update(ctx, func(tx store.Tx) error {
+		// A manual request may arrive while a model call is in flight.
+		latest, err := tx.MemoryState(user)
+		if err != nil {
+			return err
+		}
+		if latest.ReviewRequested {
+			state.ReviewRequested = true
+		}
 		if len(l.changes) > 0 {
 			settings, err := tx.Settings(user)
 			if err != nil {
@@ -396,6 +425,9 @@ func (x *Extractor) commit(ctx context.Context, user string, l learned, state me
 				if !m.Updated.Equal(l.read[m.ID]) {
 					return tx.SetMemoryState(user, state)
 				}
+			}
+			if l.review {
+				state.ReviewRetired += len(l.changes)
 			}
 			for _, m := range l.changes {
 				if err := tx.PutMemory(m); err != nil {

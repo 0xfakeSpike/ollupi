@@ -299,8 +299,12 @@ func (c *conn) memoryStatus(ctx context.Context, _ Empty) (MemoryStatus, error) 
 		return MemoryStatus{}, err
 	}
 	settings, _, err := c.s.app.Settings(ctx, c.user)
-	return MemoryStatus{Enabled: settings.Memory, PendingTurns: s.PendingTurns, Active: s.Active, Attempts: s.Attempts, NextAttempt: s.NextAttempt,
+	return MemoryStatus{Enabled: settings.Memory, PendingTurns: s.PendingTurns, PendingReviews: s.PendingReviews(), ReviewRetired: s.ReviewRetired, Active: s.Active, Attempts: s.Attempts, NextAttempt: s.NextAttempt,
 		Skipped: s.Skipped, LastSuccess: s.LastSuccess, LastFailure: s.LastFailure, LastSkip: s.LastSkip}, err
+}
+
+func (c *conn) memoryReview(ctx context.Context, _ Empty) (Empty, error) {
+	return Empty{}, c.s.app.ReviewMemories(ctx, c.user)
 }
 
 func (c *conn) memoryUpdate(ctx context.Context, p MemoryUpdateParams) (MemoryResult, error) {

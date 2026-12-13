@@ -34,6 +34,7 @@ type Skip struct {
 // A job contains references only. Re-read the source and forgotten records
 // on every attempt, even after interruption or restart.
 type Job struct {
+	Review   []string  `json:"review,omitempty"`
 	Turn     Cursor    `json:"turn"`
 	Audit    bool      `json:"audit,omitempty"`
 	AfterSeq int64     `json:"afterSeq,omitempty"`
@@ -43,6 +44,10 @@ type Job struct {
 }
 
 type State struct {
+	ReviewRequested bool      `json:"reviewRequested,omitempty"`
+	ReviewSince     time.Time `json:"reviewSince,omitzero"`
+	ReviewRetired   int       `json:"reviewRetired,omitempty"`
+
 	// Cursor covers enqueued turns. Jobs and cursor are committed atomically.
 	Initialized bool       `json:"initialized,omitempty"`
 	Jobs        []Job      `json:"jobs,omitempty"`
@@ -53,6 +58,19 @@ type State struct {
 	LastSuccess *time.Time `json:"lastSuccess,omitempty"`
 	LastFailure *Failure   `json:"lastFailure,omitempty"`
 	LastSkip    *Skip      `json:"lastSkip,omitempty"`
+}
+
+func (s State) PendingReviews() int {
+	n := 0
+	for _, j := range s.Jobs {
+		if len(j.Review) > 0 {
+			n++
+		}
+	}
+	if s.ReviewRequested {
+		n++
+	}
+	return n
 }
 
 const MaxAttempts = 10
@@ -75,7 +93,7 @@ func (s *State) Next(now time.Time) int {
 	s.Attempts, s.NextAttempt, s.LastFailure = 0, nil, nil
 	ready := -1
 	for i, j := range s.Jobs {
-		if !j.RetryAt.After(now) && ready < 0 {
+		if !j.RetryAt.After(now) && (ready < 0 || len(s.Jobs[ready].Review) > 0 && len(j.Review) == 0) {
 			ready = i
 		}
 		if j.Failure != nil && (s.NextAttempt == nil || j.RetryAt.Before(*s.NextAttempt)) {

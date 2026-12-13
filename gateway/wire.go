@@ -291,15 +291,17 @@ func memoryRow(m memory.Memory) MemoryRow {
 // the extraction queue: ended turns the extractor has not reached yet, those of
 // archived conversations included, since those are learned from too.
 type MemoryStatus struct {
-	Enabled      bool            `json:"enabled"`
-	PendingTurns int64           `json:"pendingTurns"`
-	Active       int             `json:"active"`
-	Attempts     int             `json:"attempts,omitempty"`
-	NextAttempt  *time.Time      `json:"nextAttempt,omitempty"`
-	Skipped      int64           `json:"skipped"`
-	LastSuccess  *time.Time      `json:"lastSuccess,omitempty"`
-	LastFailure  *memory.Failure `json:"lastFailure,omitempty"`
-	LastSkip     *memory.Skip    `json:"lastSkip,omitempty"`
+	PendingReviews int             `json:"pendingReviews,omitempty"`
+	ReviewRetired  int             `json:"reviewRetired,omitempty"`
+	Enabled        bool            `json:"enabled"`
+	PendingTurns   int64           `json:"pendingTurns"`
+	Active         int             `json:"active"`
+	Attempts       int             `json:"attempts,omitempty"`
+	NextAttempt    *time.Time      `json:"nextAttempt,omitempty"`
+	Skipped        int64           `json:"skipped"`
+	LastSuccess    *time.Time      `json:"lastSuccess,omitempty"`
+	LastFailure    *memory.Failure `json:"lastFailure,omitempty"`
+	LastSkip       *memory.Skip    `json:"lastSkip,omitempty"`
 }
 
 type SettingsRow struct {

@@ -113,7 +113,13 @@ func recallScore(m Memory, query []string) int {
 		context = m.AppliesTo
 	}
 	if context == "" {
-		context = m.Topic + " " + m.Text
+		// A legacy inventory can mention dozens of unrelated tools.
+		// Keep its full text searchable, but require a topic match for
+		// automatic inclusion of long, unclassified notes.
+		context = m.Topic
+		if m.UserEdited || len([]rune(m.Text)) <= 256 {
+			context += " " + m.Text
+		}
 	}
 	score := recallRelevance(context, query)
 	if score == 0 {

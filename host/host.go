@@ -169,6 +169,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
 		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
 	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient)
+	h.App.SetMemoryReviewer(h.extractor.RequestReview)
 	if cfg.Gateway != nil {
 		opts := *cfg.Gateway
 		opts.Devices = h.Devices

@@ -57,19 +57,20 @@ type Attachments interface {
 }
 
 type App struct {
-	st          store.Store
-	catalog     Catalog
-	tools       tool.Tools
-	statuses    Statuses
-	envs        *environment.Boxes
-	attachments Attachments
-	uploads     uploads
-	terms       terminals
-	cal         cron.Calendar
-	deployment  policy.Settings
-	hubEnabled  bool
-	checkouts   singleflight.Group
-	beforeEnd   BeforeEnd
+	st             store.Store
+	catalog        Catalog
+	tools          tool.Tools
+	statuses       Statuses
+	envs           *environment.Boxes
+	attachments    Attachments
+	uploads        uploads
+	terms          terminals
+	cal            cron.Calendar
+	deployment     policy.Settings
+	hubEnabled     bool
+	checkouts      singleflight.Group
+	beforeEnd      BeforeEnd
+	reviewMemories func(context.Context, string) error
 }
 
 // BeforeEnd is told that a turn is about to end outside the runner, as an

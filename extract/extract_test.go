@@ -361,3 +361,84 @@ func TestLongTurnResumesAfterCommittedSlice(t *testing.T) {
 		t.Fatalf("resume: %v, %v, calls=%d", due, err, m.calls)
 	}
 }
+
+func TestMemoryReviewWithoutNewTurnsAndManualRestart(t *testing.T) {
+	m := &model{answer: func(payload string) (string, error) {
+		if !strings.Contains(payload, "8GB") || !strings.Contains(payload, "32GB") || strings.Contains(payload, "I use vim") {
+			t.Fatalf("unexpected comparison: %s", payload)
+		}
+		return `{"retire":[{"old":2,"keep":1}]}`, nil
+	}}
+	x, st := setup(t, m)
+	converse(t, st, "u", "th")
+	ctx := t.Context()
+	state := func() memory.State {
+		return read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
+	}
+	step := func() {
+		t.Helper()
+		if _, err := x.readAll(ctx, "u"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(t, st, func(tx store.Tx) error {
+		turns, err := tx.EndedTurns("u", memory.Cursor{}, 1)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetMemoryState("u", memory.State{Initialized: true, Cursor: turns[0]}); err != nil {
+			return err
+		}
+		ws, err := scratchOf(tx, "u")
+		if err != nil {
+			return err
+		}
+		for i, text := range []string{"8GB", "32GB"} {
+			now := time.Now().UTC().Add(time.Duration(i-2) * time.Hour)
+			if err := tx.PutMemory(memory.Memory{User: "u", Place: memory.GlobalPlace, Origin: ws, ID: text, Text: text, Topic: text, Kind: memory.Fact, Status: memory.Active, Created: now, Updated: now, Sources: []memory.Source{{Thread: "th", Item: "m1"}}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	step()
+	if state().PendingReviews() != 1 {
+		t.Fatal(state())
+	}
+	x = New(st, x.memory, x.client)
+	step()
+	step()
+	if state().PendingReviews() != 0 || state().ReviewRetired != 1 || m.calls != 1 {
+		t.Fatal(state(), m.calls)
+	}
+	old := read(t, st, func(r store.Reader) (memory.Memory, error) { return r.Memory("u", "8GB") })
+	if old.Status != memory.Retired || old.Text != "8GB" {
+		t.Fatal(old)
+	}
+	old.Status = memory.Active
+	update(t, st, func(tx store.Tx) error { return tx.PutMemory(old) })
+	for range 2 {
+		if err := x.RequestReview(ctx, "u"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state().PendingReviews() != 1 {
+		t.Fatal("duplicate requests")
+	}
+	step()
+	m.answer = func(string) (string, error) {
+		update(t, st, func(tx store.Tx) error {
+			edited, err := memory.Edit(old, "my edit", time.Now().UTC())
+			if err != nil {
+				return err
+			}
+			return tx.PutMemory(edited)
+		})
+		return `{"retire":[{"old":2,"keep":1}]}`, nil
+	}
+	step()
+	old = read(t, st, func(r store.Reader) (memory.Memory, error) { return r.Memory("u", "8GB") })
+	if old.Status != memory.Active || old.Text != "my edit" || state().ReviewRetired != 0 {
+		t.Fatal(old, state())
+	}
+}

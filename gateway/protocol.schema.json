@@ -2828,6 +2828,12 @@
     "MemoryStatus": {
       "type": "object",
       "properties": {
+        "pendingReviews": {
+          "type": "integer"
+        },
+        "reviewRetired": {
+          "type": "integer"
+        },
         "enabled": {
           "type": "boolean"
         },
@@ -6374,6 +6380,14 @@
       },
       "result": {
         "$ref": "#/$defs/MemoryResult"
+      }
+    },
+    "memory/review": {
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "memory/status": {

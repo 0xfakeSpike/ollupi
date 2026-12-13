@@ -45,7 +45,7 @@ func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, erro
 			return err
 		}
 		for _, job := range s.Jobs {
-			if !job.Audit {
+			if !job.Audit && len(job.Review) == 0 {
 				s.PendingTurns++
 			}
 		}
@@ -58,6 +58,15 @@ func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, erro
 		return err
 	})
 	return s, err
+}
+
+func (a *App) SetMemoryReviewer(fn func(context.Context, string) error) { a.reviewMemories = fn }
+
+func (a *App) ReviewMemories(ctx context.Context, user string) error {
+	if a.reviewMemories == nil {
+		return errors.New("memory review is unavailable")
+	}
+	return a.reviewMemories(ctx, user)
 }
 
 func (a *App) EditMemory(ctx context.Context, user, id, text string) (memory.Memory, error) {
