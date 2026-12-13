@@ -115,7 +115,13 @@ var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, R
 var hubCoreTools = []string{StartConversationTool, SendMessageTool, ListModelsTool, SetModelTool, FindConversationsTool, ReadTraceTool,
 	PlanTool, AskTool}
 
-var radarTools = []string{"browser_x_feed", "browser_x_photo", "radar_projects", "radar_decide"}
+// Explicitly opt in to reading tools. New browser actions must not silently
+// acquire access to an unattended account.
+var radarTools = []string{
+	"browser_x_feed", "browser_x_photo", "radar_projects", "radar_decide",
+	"browser_tabs", "browser_snapshot", "browser_scroll", "browser_screenshot",
+	"browser_navigate", "browser_open", "browser_back",
+}
 var roles = map[Name]Role{
 	RadarMain: {Name: RadarMain, Kind: MainKind, Rules: radarRules, Core: radarTools, Own: []policy.Layer{{Of: "Radar", Providers: []string{RadarProvider, BrowserProvider}, OnlyTools: radarTools, Settings: policy.Settings{Rules: policy.Rules{Allow: []string{"radar_decide"}}}}}, Limits: Limits{MaxModelCalls: 36, MaxToolCalls: 65, MaxConsecutiveFailures: 3}},
 	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,

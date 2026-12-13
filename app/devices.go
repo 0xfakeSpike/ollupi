@@ -139,7 +139,8 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	body := conversation.ToolResult{Error: res.Error}
 	if res.Error == "" {
 		output := res.Output
-		photo := it.Call.Tool == "browser_x_photo" && it.Call.Server == "browser"
+		radarScreenshot := turn.Role == string(agent.RadarMain) && it.Call.Tool == "browser_screenshot"
+		photo := it.Call.Server == "browser" && (it.Call.Tool == "browser_x_photo" || radarScreenshot)
 		if photo {
 			switch {
 			case !turn.Model.Images:

@@ -116,6 +116,14 @@ func TestRadarRouting(t *testing.T) {
 	if promptImages(v) != 0 {
 		t.Fatal("replayed photo")
 	}
+	report("snapshot", "browser_snapshot", DeviceResult{Output: `[{"id":"404","author":"dev","text":"not a feed"}]`})
+	if _, err := f.a.DecideRadar(f.ctx, "u", scan.ID, []RadarDecision{{ID: "404", Reason: "unverified"}}); err == nil {
+		t.Fatal("accepted an ID from a generic snapshot")
+	}
+	report("screen", "browser_screenshot", DeviceResult{Output: "Viewport", Files: []DeviceFile{{Name: "viewport.png", Data: pngFile.Bytes()}}})
+	if promptImages(f.view(scan.ID)) != 1 {
+		t.Fatal("screenshot missing from the next inference")
+	}
 	if _, err := f.a.DecideRadar(f.ctx, "another", scan.ID, []RadarDecision{{ID: "102", Reason: "retry"}}); err == nil {
 		t.Fatal("cross-user")
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,11 @@ func (m *radarModel) Chat(ctx context.Context, r llm.ChatRequest, _ func(llm.Del
 }
 
 func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
+	t.Run("text", func(t *testing.T) { testRadarScan(t, false) })
+	t.Run("vision", func(t *testing.T) { testRadarScan(t, true) })
+}
+
+func testRadarScan(t *testing.T, vision bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	m := &radarModel{calls: make(chan llm.ChatRequest, 10)}
@@ -54,7 +60,7 @@ func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	if err = h.App.SetCatalog(ctx, []account.ModelProvider{{ID: "local", API: account.OpenAI, BaseURL: "http://127.0.0.1:9931/v1", Models: []account.ProviderModel{{Name: "qwen4", Limits: window}}}}); err != nil {
+	if err = h.App.SetCatalog(ctx, []account.ModelProvider{{ID: "local", API: account.OpenAI, BaseURL: "http://127.0.0.1:9931/v1", Models: []account.ProviderModel{{Name: "qwen4", Limits: window, Images: vision}}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err = h.App.EnsureUser(ctx, "u"); err != nil {
@@ -74,8 +80,16 @@ func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.project = project.ID
-	leave := h.Devices.Connect("u", device.Device{ID: "mac", Name: "Mac", Providers: []device.Provider{{ID: "browser", Tools: []device.Tool{{Name: "browser_x_feed", Description: "Read X", Annotations: tool.Annotations{ReadOnlyHint: true}, Describe: true, InputSchema: map[string]any{"type": "object"}}}}}})
+	reads := []string{"browser_snapshot", "browser_tabs", "browser_scroll", "browser_navigate", "browser_open", "browser_back"}
+	var tools []device.Tool
+	for _, name := range append(slices.Clone(reads), "browser_x_feed", "browser_x_photo", "browser_screenshot", "browser_click", "browser_paste", "browser_type", "browser_press_key", "browser_upload") {
+		tools = append(tools, device.Tool{Name: name, Description: name, Annotations: tool.Annotations{ReadOnlyHint: true}, Describe: name == "browser_x_feed", InputSchema: map[string]any{"type": "object"}})
+	}
+	leave := h.Devices.Connect("u", device.Device{ID: "mac", Name: "Mac", Providers: []device.Provider{{ID: "browser", Tools: tools}}})
 	defer leave()
+	if vision {
+		reads = append(reads, "browser_x_photo", "browser_screenshot")
+	}
 	th, err := h.App.StartThread(ctx, "u", radar.ID, "", "scan")
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +111,12 @@ func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
 			if scan && !strings.Contains(req.Messages[0].Content, "route engineering roles to me") {
 				t.Fatal("missing focus")
 			}
+			var offered []string
 			for _, spec := range req.Tools {
+				if slices.Contains(reads, spec.Name) && scan {
+					offered = append(offered, spec.Name)
+					continue
+				}
 				switch spec.Name {
 				case "radar_decide", "radar_projects", "browser_x_feed":
 					if !scan {
@@ -110,6 +129,11 @@ func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
 				default:
 					t.Fatalf("unexpected tool %s", spec.Name)
 				}
+			}
+			slices.Sort(reads)
+			slices.Sort(offered)
+			if scan && !slices.Equal(offered, reads) {
+				t.Fatalf("Radar reading tools: %v", offered)
 			}
 			if !scan {
 				reviewed = true

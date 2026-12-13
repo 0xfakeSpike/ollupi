@@ -277,11 +277,16 @@ func (s *step) prepare(r *Runner, set tool.Set) error {
 	}
 	var visible []prompt.Tool
 	for _, t := range agent.Launchable(checker.Tools()) {
-		if t.Name == "browser_x_photo" && !s.turn.Model.Images {
+		radarScreenshot := s.role.Name == agent.RadarMain && t.Name == "browser_screenshot"
+		if !s.turn.Model.Images && (t.Name == "browser_x_photo" || radarScreenshot) {
 			continue
 		}
 		spec := s.specs[t.Name]
-		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: spec.Description, Schema: spec.Schema})
+		description := spec.Description
+		if radarScreenshot {
+			description = "View the current browser tab as an image for the next inference. Prefer a text snapshot for reading."
+		}
+		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: description, Schema: spec.Schema})
 	}
 	s.set, s.checker = set, checker
 	s.sent, s.deferred = s.window.Offer(visible, s.role.Core, s.items)
