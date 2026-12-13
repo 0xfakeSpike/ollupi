@@ -168,6 +168,25 @@ func (c *conn) workspaceStartRadar(ctx context.Context, _ Empty) (WorkspaceResul
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
+// Manual routing uses the same ownership, saved evidence and deduplication
+// checks as the tool. No caller-supplied prompt or model is accepted.
+type RadarRouteParams struct {
+	ThreadID    string `json:"threadId"`
+	PostID      string `json:"postId"`
+	WorkspaceID string `json:"workspaceId"`
+}
+
+type RadarRouteResult struct {
+	Targets []account.RadarTarget `json:"targets"`
+}
+
+func (c *conn) radarRoute(ctx context.Context, p RadarRouteParams) (RadarRouteResult, error) {
+	targets, err := c.s.app.DecideRadar(ctx, c.user, p.ThreadID, []app.RadarDecision{{
+		ID: p.PostID, Workspaces: []string{p.WorkspaceID}, Reason: "手动派发，结合项目资料独立核实原帖及配图，未查看的内容请注明。",
+	}})
+	return RadarRouteResult{Targets: nonNil(targets)}, err
+}
+
 type RadarLogResult struct {
 	Items      []account.RadarItem `json:"items"`
 	Connection string              `json:"connection"`

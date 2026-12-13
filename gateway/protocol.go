@@ -126,6 +126,7 @@ var protocol = struct {
 		"workspace/rename":             handle((*conn).workspaceRename),
 		"workspace/archive":            handle((*conn).workspaceArchive),
 		"workspace/startRadar":         handle((*conn).workspaceStartRadar),
+		"radar/route":                  handle((*conn).radarRoute),
 		"radar/log":                    handle((*conn).radarLog),
 		"workspace/startHub":           handle((*conn).workspaceStartHub),
 		"workspace/updatePermissions":  handle((*conn).workspacePermissions),

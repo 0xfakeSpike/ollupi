@@ -116,6 +116,28 @@ func TestRadarRouting(t *testing.T) {
 	if promptImages(v) != 0 {
 		t.Fatal("replayed photo")
 	}
+	report("more", "browser_x_feed", DeviceResult{Output: `[{"id":"102","author":"dev","photos":2},{"id":"103","author":"dev","photos":3}]`})
+	v = f.view(scan.ID)
+	if got := string(v.Items[len(v.Items)-1].Result.Output); strings.Contains(got, "102") || !strings.Contains(got, "103") || !strings.Contains(got, "repeat") {
+		t.Fatal(got)
+	}
+	retry := []RadarDecision{{ID: "103", Workspaces: []string{me.ID}, Reason: "new evidence"}}
+	routed := must[[]account.RadarTarget](t)(f.a.DecideRadar(f.ctx, "u", scan.ID, retry))
+	if len(routed) != 1 || !strings.Contains(f.view(routed[0].ThreadID).Items[0].Text, "https://x.com/dev/status/103/photo/3") {
+		t.Fatal(routed)
+	}
+	if again := must[[]account.RadarTarget](t)(f.a.DecideRadar(f.ctx, "u", scan.ID, retry)); len(again) != 0 {
+		t.Fatal("duplicate re-evaluation")
+	}
+	items, _, err = f.a.RadarLog(f.ctx, "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.Post.ID == "103" && item.Reason != "new evidence" {
+			t.Fatal(item)
+		}
+	}
 	report("snapshot", "browser_snapshot", DeviceResult{Output: `[{"id":"404","author":"dev","text":"not a feed"}]`})
 	if _, err := f.a.DecideRadar(f.ctx, "u", scan.ID, []RadarDecision{{ID: "404", Reason: "unverified"}}); err == nil {
 		t.Fatal("accepted an ID from a generic snapshot")

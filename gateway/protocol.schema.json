@@ -3498,6 +3498,44 @@
       ],
       "additionalProperties": false
     },
+    "RadarRouteParams": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "postId": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "postId",
+        "workspaceId"
+      ],
+      "additionalProperties": false
+    },
+    "RadarRouteResult": {
+      "type": "object",
+      "properties": {
+        "targets": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "$ref": "#/$defs/RadarTarget"
+          }
+        }
+      },
+      "required": [
+        "targets"
+      ],
+      "additionalProperties": false
+    },
     "RadarTarget": {
       "type": "object",
       "properties": {
@@ -6381,6 +6419,14 @@
       },
       "result": {
         "$ref": "#/$defs/RadarLogResult"
+      }
+    },
+    "radar/route": {
+      "params": {
+        "$ref": "#/$defs/RadarRouteParams"
+      },
+      "result": {
+        "$ref": "#/$defs/RadarRouteResult"
       }
     },
     "search": {
