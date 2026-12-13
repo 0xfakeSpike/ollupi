@@ -126,11 +126,12 @@ func createThread(tx store.Tx, user, workspace, environment, title, id string) (
 }
 
 type HandOff struct {
-	Workspace string
-	Title     string
-	Message   string
-	From      string
-	Todo      int64
+	Connection string
+	Workspace  string
+	Title      string
+	Message    string
+	From       string
+	Todo       int64
 }
 
 type HandedOff struct {
@@ -161,7 +162,7 @@ func (a *App) HandOff(ctx context.Context, user string, h HandOff) (HandedOff, e
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, "", "", "", "")
+		turn, inProgress, err := a.queue(tx, th, conversation.UserMessage{Text: h.Message, From: from}, h.Connection, "", "", "")
 		if err != nil {
 			return err
 		}

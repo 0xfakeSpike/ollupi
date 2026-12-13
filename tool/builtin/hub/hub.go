@@ -11,6 +11,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -51,14 +52,31 @@ type Readme struct {
 	Content string `json:"content"`
 }
 
+type Models struct {
+	Models  []llm.Model `json:"models"`
+	Default string      `json:"default"`
+}
+
+type SetModelArgs struct {
+	Conversation string `json:"conversation" jsonschema:"Id of the project conversation."`
+	Connection   string `json:"connection" jsonschema:"Exact provider/model connection from list_models."`
+}
+
+func (SetModelArgs) Constrain(s *jsonschema.Schema) {
+	s.Properties["conversation"].MinLength = jsonschema.Ptr(1)
+	s.Properties["connection"].MinLength = jsonschema.Ptr(1)
+}
+
 type StartArgs struct {
-	Workspace string `json:"workspace" jsonschema:"Id of the project workspace the conversation works in."`
-	Title     string `json:"title" jsonschema:"A short title for the conversation, shown to the user."`
-	Message   string `json:"message" jsonschema:"The first message, complete on its own: the conversation knows nothing of this one."`
-	Todo      int64  `json:"todo,omitempty" jsonschema:"Id of the user's todo this conversation works on; it is linked to the conversation and marked handed."`
+	Connection string `json:"connection,omitempty" jsonschema:"Exact provider/model connection from list_models. Omit for the user's default."`
+	Workspace  string `json:"workspace" jsonschema:"Id of the project workspace the conversation works in."`
+	Title      string `json:"title" jsonschema:"A short title for the conversation, shown to the user."`
+	Message    string `json:"message" jsonschema:"The first message, complete on its own: the conversation knows nothing of this one."`
+	Todo       int64  `json:"todo,omitempty" jsonschema:"Id of the user's todo this conversation works on; it is linked to the conversation and marked handed."`
 }
 
 func (StartArgs) Constrain(s *jsonschema.Schema) {
+	s.Properties["connection"].MinLength = jsonschema.Ptr(1)
 	s.Properties["workspace"].MinLength = jsonschema.Ptr(1)
 	s.Properties["title"].MinLength, s.Properties["title"].MaxLength = jsonschema.Ptr(1), jsonschema.Ptr(120)
 	s.Properties["message"].MinLength = jsonschema.Ptr(1)
@@ -66,11 +84,13 @@ func (StartArgs) Constrain(s *jsonschema.Schema) {
 }
 
 type SendArgs struct {
+	Connection   string `json:"connection,omitempty" jsonschema:"Exact provider/model connection from list_models for this and subsequent turns. Omit to continue with the conversation's model."`
 	Conversation string `json:"conversation" jsonschema:"Id of the conversation to write to."`
 	Message      string `json:"message"`
 }
 
 func (SendArgs) Constrain(s *jsonschema.Schema) {
+	s.Properties["connection"].MinLength = jsonschema.Ptr(1)
 	s.Properties["conversation"].MinLength = jsonschema.Ptr(1)
 	s.Properties["message"].MinLength = jsonschema.Ptr(1)
 }
@@ -159,6 +179,7 @@ type Turns struct {
 }
 
 type Started struct {
+	Connection   string `json:"connection,omitempty"`
 	Conversation string `json:"conversation"`
 	Turn         string `json:"turn"`
 	Queued       bool   `json:"queued"`
@@ -195,6 +216,7 @@ type Todos struct {
 }
 
 type Status struct {
+	Connection string                    `json:"connection,omitempty" jsonschema:"Model inherited by the next message, or omitted for the user default."`
 	ID         string                    `json:"id"`
 	Title      string                    `json:"title"`
 	Workspace  string                    `json:"workspace,omitempty"`
@@ -208,10 +230,11 @@ type Status struct {
 }
 
 type Turn struct {
-	ID       string    `json:"id"`
-	Queued   string    `json:"queued"`
-	Ended    *Ended    `json:"ended,omitempty"`
-	Messages []Message `json:"messages"`
+	Connection string    `json:"connection,omitempty"`
+	ID         string    `json:"id"`
+	Queued     string    `json:"queued"`
+	Ended      *Ended    `json:"ended,omitempty"`
+	Messages   []Message `json:"messages"`
 }
 
 type Ended struct {
@@ -235,6 +258,18 @@ type Message struct {
 
 func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{
+		{
+			Name:        agent.ListModelsTool,
+			Description: "Lists available model connections and the default for new conversations. Use the exact connection to select a model.",
+			InputSchema: kit.InputSchema[struct{}](),
+			Annotations: tool.Annotations{Title: "List models", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		},
+		{
+			Name:        agent.SetModelTool,
+			Description: "Selects the model for future messages in one project conversation without sending a message. Running and already queued turns keep their models.",
+			InputSchema: kit.InputSchema[SetModelArgs](),
+			Annotations: tool.Annotations{Title: "Set conversation model", IdempotentHint: true, OpenWorldHint: new(false)},
+		},
 		{
 			Name:        agent.ListWorkspacesTool,
 			Description: "Lists the user's workspaces with their ids, names, folders and kinds. Work can be handed only to a project workspace, never to a hub.",
@@ -308,6 +343,24 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 			return kit.Result{}, err
 		}
 		return kit.Result{Output: Readme{Content: content}}, nil
+	case agent.ListModelsTool:
+		models, first, _, err := p.App.Models(ctx, c.User)
+		if err != nil {
+			return kit.Result{}, err
+		}
+		if models == nil {
+			models = []llm.Model{}
+		}
+		return kit.Result{Output: Models{Models: models, Default: first}}, nil
+	case agent.SetModelTool:
+		args, err := kit.DecodeArguments[SetModelArgs](c.Arguments)
+		if err != nil {
+			return kit.Result{}, err
+		}
+		if err := p.App.SetConversationModel(ctx, c.User, args.Conversation, args.Connection); err != nil {
+			return kit.Result{}, err
+		}
+		return kit.Result{Output: args}, nil
 	case agent.ListWorkspacesTool:
 		return p.workspaces(ctx, c)
 	case agent.StartConversationTool:
@@ -358,11 +411,11 @@ func (p *Provider) start(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if w.Kind == account.HubWorkspace {
 		return kit.Result{}, fmt.Errorf("workspace %s is a hub; hand work only to a project workspace", w.Name)
 	}
-	handed, err := p.App.HandOff(ctx, c.User, app.HandOff{Workspace: w.ID, Title: args.Title, Message: args.Message, From: c.Thread, Todo: args.Todo})
+	handed, err := p.App.HandOff(ctx, c.User, app.HandOff{Connection: args.Connection, Workspace: w.ID, Title: args.Title, Message: args.Message, From: c.Thread, Todo: args.Todo})
 	if err != nil {
 		return kit.Result{}, err
 	}
-	out := Started{Conversation: handed.Thread.ID, Turn: handed.Turn.ID, Queued: !handed.InProgress}
+	out := Started{Connection: handed.Turn.Model.Connection, Conversation: handed.Thread.ID, Turn: handed.Turn.ID, Queued: !handed.InProgress}
 	if handed.Todo != nil {
 		linked := todoOf(*handed.Todo)
 		out.Todo = &linked
@@ -390,11 +443,11 @@ func (p *Provider) send(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if w.Kind == account.HubWorkspace {
 		return kit.Result{}, fmt.Errorf("conversation %s is in the hub workspace %s; write only to conversations in project workspaces", to.ID, w.Name)
 	}
-	turn, inProgress, err := p.App.Send(ctx, c.User, to.ID, app.Input{Text: args.Message, From: c.Thread})
+	turn, inProgress, err := p.App.Send(ctx, c.User, to.ID, app.Input{Connection: args.Connection, Text: args.Message, From: c.Thread})
 	if err != nil {
 		return kit.Result{}, err
 	}
-	return kit.Result{Output: Started{Conversation: to.ID, Turn: turn.ID, Queued: !inProgress}}, nil
+	return kit.Result{Output: Started{Connection: turn.Model.Connection, Conversation: to.ID, Turn: turn.ID, Queued: !inProgress}}, nil
 }
 
 func (p *Provider) list(ctx context.Context, c tool.Call) (kit.Result, error) {
@@ -461,7 +514,7 @@ func status(r store.Reader, user, id string) (Status, error) {
 		return Status{}, err
 	}
 	unread := th.Replied != nil && (th.Read == nil || th.Read.Before(*th.Replied))
-	st := Status{ID: th.ID, Title: th.Title, Workspace: th.Workspace, Status: th.Status, Queued: len(v.Queued()),
+	st := Status{Connection: app.InheritedConnection(th, v), ID: th.ID, Title: th.Title, Workspace: th.Workspace, Status: th.Status, Queued: len(v.Queued()),
 		Updated: th.Updated.Format(minute), Unread: unread, Archived: th.Archived != nil}
 	if n := len(v.Turns); n > 0 {
 		st.LastTurn = ended(v.Turns[n-1].Ended)
@@ -497,7 +550,7 @@ func (p *Provider) read(ctx context.Context, c tool.Call) (kit.Result, error) {
 	}
 	out := Turns{Turns: []Turn{}}
 	for _, t := range v.Turns[max(0, len(v.Turns)-n):] {
-		turn := Turn{ID: t.ID, Queued: t.QueuedAt.Format(minute), Ended: ended(t.Ended), Messages: []Message{}}
+		turn := Turn{Connection: t.Model.Connection, ID: t.ID, Queued: t.QueuedAt.Format(minute), Ended: ended(t.Ended), Messages: []Message{}}
 		for _, it := range v.ItemsOf(t.ID) {
 			text := it.Text
 			switch {

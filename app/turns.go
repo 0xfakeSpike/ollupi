@@ -97,6 +97,49 @@ func sender(r store.Reader, user, id string) (*conversation.Sender, error) {
 	return &conversation.Sender{Thread: th.ID, Title: th.Title}, nil
 }
 
+// InheritedConnection is the model a send without a choice will use.
+// Empty means the user's default.
+func InheritedConnection(th store.Thread, v conversation.View) string {
+	if th.NextConnection != "" || len(v.Turns) == 0 {
+		return th.NextConnection
+	}
+	return v.Turns[len(v.Turns)-1].Model.Connection
+}
+
+// SetConversationModel changes a project conversation without starting a turn
+// or modifying the model snapshots of running or queued turns.
+func (a *App) SetConversationModel(ctx context.Context, user, id, connection string) error {
+	if connection == "" {
+		return fmt.Errorf("%w: choose a model connection", ErrInvalidMessage)
+	}
+	_, err := a.changeThread(ctx, user, id, func(tx store.Tx, th *store.Thread) error {
+		if th.Archived != nil {
+			return ErrThreadArchived
+		}
+		w, err := a.usableWorkspace(tx, *th)
+		if err != nil {
+			return err
+		}
+		if w.Kind == account.HubWorkspace || th.Parent != "" {
+			return fmt.Errorf("%w: choose a project conversation, not a hub or subagent", ErrInvalidMessage)
+		}
+		model, err := a.pickModel(tx, user, connection)
+		if err != nil {
+			return err
+		}
+		v, err := tx.View(id)
+		if err != nil {
+			return err
+		}
+		if _, err := a.fits(model, v, "", nil); err != nil {
+			return err
+		}
+		th.NextConnection = model.Connection
+		return nil
+	})
+	return err
+}
+
 func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job, id string) (conversation.Turn, bool, error) {
 	text, err := message(msg.Text, len(msg.Attachments))
 	if err != nil {
@@ -116,11 +159,10 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if len(v.Queued()) >= maxQueued {
 		return conversation.Turn{}, false, ErrQueueFull
 	}
-	var last *llm.Model
-	if n := len(v.Turns); n > 0 {
-		last = &v.Turns[n-1].Model
+	if connection == "" {
+		connection = InheritedConnection(th, v)
 	}
-	model, err := a.pickModel(tx, th.User, connection, last)
+	model, err := a.pickModel(tx, th.User, connection)
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
@@ -138,6 +180,13 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	}
 	if id == "" {
 		id = uuid.NewString()
+	}
+	// After this commit the new turn itself supplies the inherited model.
+	if th.NextConnection != "" {
+		th.NextConnection = ""
+		if err := tx.UpdateThread(th); err != nil {
+			return conversation.Turn{}, false, err
+		}
 	}
 	msg.Text = text
 	v, err = tx.Append(th.ID,

@@ -75,6 +75,7 @@ func (set) Specs() []tool.Spec {
 	return []tool.Spec{
 		{Name: agent.StartConversationTool, Provider: agent.HubProvider, Schema: schema},
 		{Name: agent.SendMessageTool, Provider: agent.HubProvider, Schema: schema},
+		{Name: agent.SetModelTool, Provider: agent.HubProvider, Schema: schema},
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true},
 			Background: tool.BackgroundOptional},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Schema: schema, Content: true},

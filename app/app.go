@@ -125,7 +125,7 @@ func (a *App) Tools(ctx context.Context, user string) ([]tool.Spec, error) {
 	return set.Specs(), nil
 }
 
-func (a *App) pickModel(r store.Reader, user, connection string, last *llm.Model) (llm.Model, error) {
+func (a *App) pickModel(r store.Reader, user, connection string) (llm.Model, error) {
 	s, err := r.Settings(user)
 	if err != nil {
 		return llm.Model{}, err
@@ -133,9 +133,6 @@ func (a *App) pickModel(r store.Reader, user, connection string, last *llm.Model
 	models, first := account.Models(a.catalog.Providers(), s)
 	if len(models) == 0 {
 		return llm.Model{}, fmt.Errorf("%w: there are no models to run; the deployment serves none", ErrInvalidMessage)
-	}
-	if connection == "" && last != nil {
-		connection = last.Connection
 	}
 	if connection == "" {
 		connection = first

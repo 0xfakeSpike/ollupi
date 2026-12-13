@@ -512,6 +512,39 @@ func TestAClientSeesWhichHubConversationSentAMessage(t *testing.T) {
 	}
 }
 
+func TestConversationModelChangeReachesOtherClients(t *testing.T) {
+	st, dial := serve(t)
+	desktop := dial("secret")
+	var started ThreadResult
+	desktop.call("thread/start", ThreadStartParams{Title: "review"}, &started)
+	id := started.Thread.ID
+	phone := dial("secret")
+	a := app.New(st, catalog(served), nil, nil, nil, nil, cron.NewCalendar(time.UTC), policy.Settings{}, true)
+	if err := a.SetConversationModel(t.Context(), "u", id, "main/m"); err != nil {
+		t.Fatal(err)
+	}
+	var changed ThreadChangedNotification
+	if err := json.Unmarshal(phone.until(notifyThreadChanged).Params, &changed); err != nil || changed.Thread == nil || changed.Thread.ID != id || changed.Thread.NextConnection != "main/m" {
+		t.Fatalf("model notification %+v, %v", changed, err)
+	}
+	var page ThreadPageResult
+	desktop.call("thread/resume", ThreadPageParams{ThreadID: id}, &page)
+	if page.Thread.NextConnection != "main/m" || len(page.Turns) != 0 || len(page.Items) != 0 {
+		t.Fatalf("model-only update %+v", page)
+	}
+	var turn TurnResult
+	desktop.call("turn/start", TurnStartParams{ThreadID: id, Input: []UserInput{{Type: "text", Text: "review"}}}, &turn)
+	// Decode into a fresh row: the cleared, optional field is omitted.
+	var cleared ThreadChangedNotification
+	if err := json.Unmarshal(phone.until(notifyThreadChanged).Params, &cleared); err != nil || cleared.Thread == nil || cleared.Thread.NextConnection != "" || cleared.Seq <= changed.Seq {
+		t.Fatalf("after send %+v, %v", cleared, err)
+	}
+	var queued TurnChangedNotification
+	if err := json.Unmarshal(phone.until(notifyTurnChanged).Params, &queued); err != nil || queued.Turn.Model.Connection != "main/m" || queued.Turn.ID != turn.Turn.ID || queued.Seq != cleared.Seq {
+		t.Fatalf("new turn %+v, %v", queued, err)
+	}
+}
+
 func TestAUserChoosesAmongTheDeploymentsModels(t *testing.T) {
 	_, c := connect(t)
 	var models ModelListResult

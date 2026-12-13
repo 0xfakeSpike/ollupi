@@ -1,0 +1,1 @@
+ALTER TABLE threads ADD COLUMN next_connection TEXT NOT NULL DEFAULT '';

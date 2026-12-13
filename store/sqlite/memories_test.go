@@ -124,8 +124,11 @@ func TestPendingTurnsCountArchivedConversations(t *testing.T) {
 }
 
 // Tests that restore an old user_version must also restore the table shape.
-func downgradeMemorySchema(t *testing.T, s *Store) {
+func downgradeToV36(t *testing.T, s *Store) {
 	t.Helper()
+	if err := s.g.Exec("ALTER TABLE threads DROP COLUMN next_connection").Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, col := range []string{"applies_to", "keywords", "evidence_seq", "verified_preference", "profile", "usage_count", "last_used_at"} {
 		if err := s.g.Exec("ALTER TABLE memories DROP COLUMN " + col).Error; err != nil {
 			t.Fatal(err)
@@ -154,7 +157,7 @@ func TestMemoryUpgradePreservesUserChangesAndRetiresToolOnlyPreferences(t *testi
 		}
 		return nil
 	})
-	downgradeMemorySchema(t, s)
+	downgradeToV36(t, s)
 	if err := s.g.Exec("PRAGMA user_version=36").Error; err != nil {
 		t.Fatal(err)
 	}

@@ -222,6 +222,9 @@ type Thread struct {
 	Archived    *time.Time
 	Replied     *time.Time
 	Read        *time.Time
+
+	// NextConnection overrides the last turn's model until the next turn is queued.
+	NextConnection string
 }
 
 func (t Thread) Layer() policy.Layer {

@@ -181,6 +181,8 @@ func TestOnlyTheHubHandsOutWork(t *testing.T) {
 	box := policy.Toolbox{Tools: []policy.Tool{
 		{Name: StartConversationTool, Provider: HubProvider},
 		{Name: SendMessageTool, Provider: HubProvider},
+		{Name: ListModelsTool, Provider: HubProvider},
+		{Name: SetModelTool, Provider: HubProvider},
 		{Name: AddTodoTool, Provider: HubProvider},
 		{Name: UpdateTodoTool, Provider: HubProvider},
 		{Name: ListTodosTool, Provider: HubProvider},
@@ -201,12 +203,13 @@ func TestOnlyTheHubHandsOutWork(t *testing.T) {
 		for _, tl := range checker.Tools() {
 			visible = append(visible, tl.Name)
 		}
-		hands := slices.Contains(visible, StartConversationTool)
-		if hands != (name == HubMain) {
-			t.Errorf("%s sees %q", name, visible)
+		for _, tool := range []string{StartConversationTool, SendMessageTool, ListModelsTool, SetModelTool} {
+			if slices.Contains(visible, tool) != (name == HubMain) {
+				t.Errorf("%s: wrong visibility for %s in %q", name, tool, visible)
+			}
 		}
 		if name == HubMain {
-			for _, free := range []string{SendMessageTool} {
+			for _, free := range []string{SendMessageTool, SetModelTool} {
 				if d := checker.Decide(policy.Call{Tool: free}, conversation.View{}); d.Verdict != policy.Run {
 					t.Errorf("the hub's %s: %+v", free, d)
 				}

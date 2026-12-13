@@ -45,6 +45,8 @@ const (
 	LoadToolsTool           = "load_tools"
 	ListSkillsTool          = "list_skills"
 	ReadWorkspaceReadmeTool = "read_workspace_readme"
+	ListModelsTool          = "list_models"
+	SetModelTool            = "set_conversation_model"
 	ListWorkspacesTool      = "list_workspaces"
 	StartConversationTool   = "start_conversation"
 	SendMessageTool         = "send_message"
@@ -108,7 +110,7 @@ var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, R
 
 // hubCoreTools is what the hub keeps: the conversations it starts and answers,
 // what it reads of them, and the plan and questions it shares with a main agent.
-var hubCoreTools = []string{StartConversationTool, SendMessageTool, FindConversationsTool, ReadTraceTool,
+var hubCoreTools = []string{StartConversationTool, SendMessageTool, ListModelsTool, SetModelTool, FindConversationsTool, ReadTraceTool,
 	PlanTool, AskTool}
 
 var roles = map[Name]Role{
@@ -118,7 +120,7 @@ var roles = map[Name]Role{
 		Own: []policy.Layer{{Of: "the main agent's role", Without: []string{HubProvider}}}, Limits: standard},
 	HubMain: {Name: HubMain, Kind: MainKind, Rules: hubMainRules, Recalls: true, Core: hubCoreTools,
 		Own: []policy.Layer{{Of: "the hub's role", Without: []string{SubagentsProvider, BrowserProvider},
-			Settings: policy.Settings{Rules: policy.Rules{Allow: []string{StartConversationTool, SendMessageTool}}}}}, Limits: standard},
+			Settings: policy.Settings{Rules: policy.Rules{Allow: []string{StartConversationTool, SendMessageTool, SetModelTool}}}}}, Limits: standard},
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider, HubProvider}}}, Limits: deep},
 	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true, Core: readCoreTools,

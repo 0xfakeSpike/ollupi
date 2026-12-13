@@ -60,7 +60,14 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(func() { st.Close() })
 	p := &Provider{St: st}
 	tools := func(ctx context.Context, _ string) (tool.Set, error) { return kit.New(ctx, nil, p) }
-	a := app.New(st, catalog{{ID: "main", API: account.OpenAI, Models: []account.ProviderModel{{Name: "big", Limits: llm.Limits{Context: 200_000, Output: 8_000}}}}}, tools, noStatuses, here(t, st), blob.Dir(t.TempDir()), cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, true)
+	models := catalog{{ID: "main", API: account.OpenAI, APIKey: "private-key", Models: []account.ProviderModel{
+		{Name: "big", Limits: llm.Limits{Context: 200_000, Output: 8_000}},
+		{Name: "small", Limits: llm.Limits{Context: 16_000, Output: 2_000}},
+	}}}
+	a := app.New(st, models, tools, noStatuses, here(t, st), blob.Dir(t.TempDir()), cron.NewCalendar(time.UTC), policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, true)
+	if err := a.SetCatalog(t.Context(), models); err != nil {
+		t.Fatal(err)
+	}
 	p.App = a
 	f := &fixture{t: t, ctx: context.Background(), st: st, a: a, p: p}
 	if err := a.EnsureUser(f.ctx, "u"); err != nil {
@@ -202,7 +209,7 @@ func TestTheHubKeepsItsTodosInTheApp(t *testing.T) {
 			}
 		}
 	}
-	want := []string{agent.ListWorkspacesTool, agent.ReadWorkspaceReadmeTool, agent.StartConversationTool, agent.SendMessageTool,
+	want := []string{agent.ListModelsTool, agent.SetModelTool, agent.ListWorkspacesTool, agent.ReadWorkspaceReadmeTool, agent.StartConversationTool, agent.SendMessageTool,
 		agent.ListConversationsTool, agent.ReadConversationTool, agent.AddTodoTool, agent.UpdateTodoTool, agent.ListTodosTool}
 	for _, name := range want {
 		if !slices.Contains(names, name) {
@@ -243,6 +250,9 @@ func TestAHandOffStartsLinksAndSendsTogetherOrNotAtAll(t *testing.T) {
 	}
 	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": " ", "todo": todo.ID}); err == nil {
 		t.Fatal("a hand-off with a blank message was taken")
+	}
+	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": "write", "todo": todo.ID, "connection": "missing/model"}); err == nil {
+		t.Fatal("hand-off with an unavailable model was accepted")
 	}
 	if left, _ := f.a.Todo(f.ctx, "u", todo.ID); len(inDocs()) != 0 || left.Status != account.TodoOpen || left.Thread != "" {
 		t.Fatalf("a refused hand-off left %d conversations and the todo %+v", len(inDocs()), left)
@@ -296,5 +306,90 @@ func TestWorkspaceReadme(t *testing.T) {
 		if _, err := read(id); err == nil {
 			t.Fatalf("unexpected access: %s", id)
 		}
+	}
+}
+
+func TestHubSelectsModelsPerConversation(t *testing.T) {
+	f := setup(t)
+	w := f.workspace("project")
+	home, err := f.a.StartHub(f.ctx, "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub, err := f.a.StartThread(f.ctx, "u", home.ID, "", "plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(name string, args map[string]any, result any) {
+		t.Helper()
+		raw, err := f.call(hub.ID, name, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, result); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "private-key") {
+			t.Fatal("provider credential exposed")
+		}
+	}
+	var models Models
+	call(agent.ListModelsTool, map[string]any{}, &models)
+	if models.Default != "main/big" || len(models.Models) != 2 || models.Models[1].Connection != "main/small" {
+		t.Fatalf("available models %+v", models)
+	}
+	var first, second, sent Started
+	call(agent.StartConversationTool, map[string]any{"workspace": w.ID, "title": "one", "message": "plan", "connection": "main/small"}, &first)
+	call(agent.StartConversationTool, map[string]any{"workspace": w.ID, "title": "two", "message": "plan"}, &second)
+	if first.Connection != "main/small" || second.Connection != models.Default {
+		t.Fatalf("starts %+v %+v", first, second)
+	}
+	id := first.Conversation
+	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "review"}, &sent)
+	if !sent.Queued || sent.Connection != first.Connection {
+		t.Fatalf("follow up %+v", sent)
+	}
+	var choice SetModelArgs
+	call(agent.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
+	if choice.Conversation != id || choice.Connection != "main/big" {
+		t.Fatalf("choice %+v", choice)
+	}
+	for _, bad := range []map[string]any{
+		{"conversation": hub.ID, "connection": "main/big"},
+		{"conversation": id, "connection": "missing/model"},
+		{"conversation": id, "connection": ""},
+	} {
+		if _, err := f.call(hub.ID, agent.SetModelTool, bad); err == nil {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
+	if err := f.a.SetConversationModel(f.ctx, "other", id, "main/small"); err == nil {
+		t.Fatal("modified another user's conversation")
+	}
+	if _, err := f.call(hub.ID, agent.SendMessageTool, map[string]any{"conversation": id, "message": "bad", "connection": "missing/model"}); err == nil {
+		t.Fatal("accepted missing model")
+	}
+	var status Conversations
+	call(agent.ListConversationsTool, map[string]any{"conversations": []string{id, second.Conversation}}, &status)
+	if len(status.Conversations) != 2 || status.Conversations[0].Connection != "main/big" || status.Conversations[1].Connection != second.Connection {
+		t.Fatalf("status %+v", status)
+	}
+	var history Turns
+	call(agent.ReadConversationTool, map[string]any{"conversation": id}, &history)
+	if len(history.Turns) != 2 || history.Turns[0].Connection != first.Connection || history.Turns[1].Connection != first.Connection {
+		t.Fatalf("changed existing turns %+v", history)
+	}
+	turn, _, err := f.a.Send(f.ctx, "u", id, app.Input{Text: "continue"})
+	if err != nil || turn.Model.Connection != "main/big" {
+		t.Fatalf("client send %+v %v", turn, err)
+	}
+	call(agent.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
+	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "finish", "connection": "main/small"}, &sent)
+	if sent.Connection != "main/small" {
+		t.Fatalf("explicit switch %+v", sent)
+	}
+	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "again"}, &sent)
+	if sent.Connection != "main/small" {
+		t.Fatalf("stale model %+v", sent)
 	}
 }
