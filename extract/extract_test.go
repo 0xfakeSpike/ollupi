@@ -86,6 +86,22 @@ func read[T any](t *testing.T, st store.Store, fn func(store.Reader) (T, error))
 	return out
 }
 
+func TestRadarHandoffUsesNormalProjectLearning(t *testing.T) {
+	x, st := setup(t, &model{})
+	converse(t, st, "u", "th")
+	update(t, st, func(tx store.Tx) error {
+		_, err := tx.Append("th",
+			conversation.Entry{Turn: "routed", Body: conversation.TurnQueued{Role: "full-main-agent"}},
+			conversation.Entry{Turn: "routed", Item: "lead", Body: conversation.UserMessage{Text: "research lead", From: &conversation.Sender{Thread: "source", Radar: true}}},
+			conversation.Entry{Turn: "routed", Body: conversation.TurnEnded{Status: conversation.Completed}})
+		return err
+	})
+	b, _, err := x.batch(t.Context(), "u", memory.Job{Turn: memory.Cursor{Thread: "th", Turn: "routed"}})
+	if err != nil || len(b.Evidence) != 1 || !strings.Contains(string(b.Evidence[0].Data), "delegated") {
+		t.Fatalf("expected delegated evidence, got %+v, %v", b.Evidence, err)
+	}
+}
+
 func TestATurnTeachesANoteAndIsReadOnce(t *testing.T) {
 	m := &model{answer: func(payload string) (string, error) {
 		if !strings.Contains(payload, "I use vim") {

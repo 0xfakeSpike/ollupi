@@ -90,6 +90,32 @@ func testRadarScan(t *testing.T, vision bool) {
 	if vision {
 		reads = append(reads, "browser_x_photo", "browser_screenshot")
 	}
+	done := make(chan error, 1)
+	go func() { done <- h.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	// Use a real first turn in the same project as the baseline. The model
+	// may see tools directly or through the deferred tools list.
+	ordinary, err := h.App.StartThread(ctx, "u", project.ID, "", "ordinary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = h.App.Send(ctx, "u", ordinary.ID, app.Input{Text: "research", Connection: "local/qwen4"}); err != nil {
+		t.Fatal(err)
+	}
+	var baseline llm.ChatRequest
+	select {
+	case baseline = <-m.calls:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	toolNames := func(req llm.ChatRequest) []string {
+		var names []string
+		for _, spec := range req.Tools {
+			names = append(names, spec.Name)
+		}
+		slices.Sort(names)
+		return names
+	}
 	th, err := h.App.StartThread(ctx, "u", radar.ID, "", "scan")
 	if err != nil {
 		t.Fatal(err)
@@ -97,9 +123,6 @@ func testRadarScan(t *testing.T, vision bool) {
 	if _, _, err = h.App.Send(ctx, "u", th.ID, app.Input{Text: "scan", Device: "mac"}); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- h.Run(ctx) }()
-	defer func() { cancel(); <-done }()
 	reviewed := false
 	for ctx.Err() == nil {
 		select {
@@ -111,32 +134,27 @@ func testRadarScan(t *testing.T, vision bool) {
 			if scan && !strings.Contains(req.Messages[0].Content, "route engineering roles to me") {
 				t.Fatal("missing focus")
 			}
-			var offered []string
-			for _, spec := range req.Tools {
-				if slices.Contains(reads, spec.Name) && scan {
-					offered = append(offered, spec.Name)
-					continue
-				}
-				switch spec.Name {
-				case "radar_decide", "radar_projects", "browser_x_feed":
-					if !scan {
-						t.Fatal(spec.Name)
-					}
-				case "read_file", "glob", "grep", "read_tool_output", "load_tools":
-					if scan {
-						t.Fatal(spec.Name)
-					}
-				default:
-					t.Fatalf("unexpected tool %s", spec.Name)
-				}
-			}
-			slices.Sort(reads)
-			slices.Sort(offered)
-			if scan && !slices.Equal(offered, reads) {
-				t.Fatalf("Radar reading tools: %v", offered)
-			}
 			if !scan {
+				got, want := toolNames(req), toolNames(baseline)
+				if !slices.Equal(got, want) {
+					t.Fatalf("project tools %v, ordinary tools %v", got, want)
+				}
+				system := req.Messages[0].Content
+				for _, name := range []string{"web_fetch", "browser_snapshot", "run_command", "write_file"} {
+					if !slices.Contains(got, name) && !strings.Contains(system, name) {
+						t.Fatalf("missing project tool %s", name)
+					}
+				}
+				if strings.Contains(system, "Use only relevant project files") {
+					t.Fatal("unexpected read-only instructions")
+				}
 				reviewed = true
+				continue
+			}
+			want := append(slices.Clone(reads), "radar_decide", "radar_projects", "browser_x_feed")
+			slices.Sort(want)
+			if got := toolNames(req); !slices.Equal(got, want) {
+				t.Fatalf("Radar tools %v, want %v", got, want)
 			}
 		case <-time.After(10 * time.Millisecond):
 			calls, err := h.App.DeviceRequests(ctx, "u", "mac")

@@ -101,7 +101,7 @@ func TestRadarRouting(t *testing.T) {
 	}
 	for _, d := range dispatched {
 		dst := f.view(d.ThreadID)
-		if len(dst.Turns) != 1 || dst.Turns[0].Model.Connection != "test/qwen4" || !dst.RadarReview(dst.Turns[0].ID) || !strings.Contains(dst.Items[0].Text, "https://x.com/dev/status/102") {
+		if len(dst.Turns) != 1 || dst.Turns[0].Model.Connection != "test/qwen4" || len(dst.Items) == 0 || dst.Items[0].From == nil || !dst.Items[0].From.Radar || !strings.Contains(dst.Items[0].Text, "https://x.com/dev/status/102") {
 			t.Fatal(dst)
 		}
 	}

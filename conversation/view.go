@@ -306,15 +306,6 @@ func (v View) ItemOf(id string) (Item, bool) {
 	return find(v.Items, func(it Item) bool { return it.ID == id })
 }
 
-func (v View) RadarReview(turn string) bool {
-	for _, it := range v.Items {
-		if it.Turn == turn && it.From != nil && it.From.Radar {
-			return true
-		}
-	}
-	return false
-}
-
 func (v View) Active() (Turn, bool) {
 	return find(v.Turns, func(t Turn) bool { return t.Ended == nil })
 }

@@ -327,7 +327,7 @@ func (x *Extractor) batch(ctx context.Context, user string, job memory.Job) (b m
 		if err != nil {
 			return err
 		}
-		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" || t.Role == string(agent.RadarMain) || v.RadarReview(turn.Turn) {
+		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" || t.Role == string(agent.RadarMain) {
 			return nil
 		}
 		places = []memory.Place{memory.GlobalPlace, memory.Local(th.Workspace)}
