@@ -26,7 +26,11 @@ class Ollupi(BaseInstalledAgent):
     @override
     async def install(self, environment: BaseEnvironment) -> None:
         machine = (await environment.exec(command="uname -m")).stdout.strip()
-        binary = BUILD_DIR / f"ollupi-eval-linux-{ARCHES.get(machine, machine)}"
+        # A static native agent can run inside an emulated task image on Linux.
+        arch = os.environ.get("OLLUPI_EVAL_ARCH") or ARCHES.get(machine)
+        if arch not in ("amd64", "arm64"):
+            raise ValueError(f"ollupi: unsupported eval architecture {arch or machine}")
+        binary = BUILD_DIR / f"ollupi-eval-linux-{arch}"
         if not binary.is_file():
             raise RuntimeError(f"ollupi: {binary} is missing; run eval/build.sh for a {machine} container")
         await environment.upload_file(binary, BINARY)
@@ -41,7 +45,12 @@ class Ollupi(BaseInstalledAgent):
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
         if not self.model_name:
             raise ValueError("ollupi: pass the model with -m")
-        env = {name: value for name, value in os.environ.items() if name.startswith("OLLUPI_")}
+        forward = ("OLLUPI_API_KEY", "OLLUPI_API", "OLLUPI_BASE_URL", "OLLUPI_CONTEXT", "OLLUPI_OUTPUT")
+        env = {name: os.environ[name] for name in forward if name in os.environ}
+        if proxy := os.environ.get("OLLUPI_EVAL_PROXY"):
+            local = "127.0.0.1,localhost,host.docker.internal,host.lima.internal"
+            env.update(http_proxy=proxy, https_proxy=proxy, HTTP_PROXY=proxy, HTTPS_PROXY=proxy,
+                       NO_PROXY=local, no_proxy=local)
         env |= {"OLLUPI_INSTRUCTION": instruction, "OLLUPI_MODEL": self.model_name.split("/", 1)[-1]}
         await self.exec_as_agent(
             environment,

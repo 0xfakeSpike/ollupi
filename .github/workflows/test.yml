@@ -32,6 +32,11 @@ jobs:
             exit 1
           fi
 
+      - name: Benchmark and eval reporting
+        run: |
+          python3 -B -m unittest discover -s bench
+          python3 -B -m unittest discover -s eval
+
       - run: go vet ./...
 
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...

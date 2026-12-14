@@ -1,0 +1,602 @@
+{
+  "dataset": "terminal-bench@2.0",
+  "commit": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+  "model": "local/qwen4",
+  "agent": "ollupi",
+  "build": {
+    "head": "b5bb32752b55a455a466d38218e5966a81129077",
+    "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+    "source_sha256": "2bc9cdd400a26dc7603996178af0766e5545ab443389a1d8c7e2c893018b5c53",
+    "go": "go version go1.27.5 darwin/arm64",
+    "eval_patch_sha256": "7c5ec90d338c92d2a71e79d00f5714eaca2c7cffeccf37ceac42cb5b5a2abaf5",
+    "binary_sha256": "de56fa49a0b0107c7245f8c929b7414b8f6ea92176f44539f34f2a638c09f3a3"
+  },
+  "updated": "2026-12-14T16:46:44+08:00",
+  "baseline_pass": 27,
+  "excluded": 8,
+  "planned": 54,
+  "status": {
+    "fail": 9,
+    "ready": 12,
+    "pass": 3,
+    "pending": 26,
+    "unverified": 4
+  },
+  "tasks": {
+    "adaptive-rejection-sampler": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-13__22-45-41-tb-adaptive-rejection-sampler",
+      "status": "fail",
+      "job": "2026-12-14__13-46-45-tb2-adaptive-rejection-sampler",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.05,
+      "responses": 5,
+      "calls": 5,
+      "failed": 1,
+      "input": 66547,
+      "cached": 35424,
+      "output": 28465,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 9,
+      "passed_checks": 8
+    },
+    "build-cython-ext": {
+      "baseline": "fail",
+      "previous_job": "2026-12-13__23-05-44-tb-build-cython-ext",
+      "status": "ready"
+    },
+    "build-pmars": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-13__22-49-42-tb-build-pmars",
+      "status": "pass",
+      "job": "2026-12-14__13-46-50-tb2-build-pmars",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.12,
+      "responses": 10,
+      "calls": 12,
+      "failed": 0,
+      "input": 106960,
+      "cached": 100512,
+      "output": 2858,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 4,
+      "passed_checks": 4
+    },
+    "caffe-cifar-10": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__02-29-42-tb-caffe-cifar-10",
+      "status": "pending"
+    },
+    "chess-best-move": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-13__23-24-00-tb-chess-best-move",
+      "status": "fail",
+      "job": "2026-12-14__15-53-23-tb2-chess-best-move",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.49,
+      "responses": 43,
+      "calls": 46,
+      "failed": 3,
+      "input": 1519095,
+      "cached": 1453248,
+      "output": 40960,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 1,
+      "passed_checks": 0
+    },
+    "circuit-fibsqrt": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__07-43-07-tb-circuit-fibsqrt",
+      "status": "ready"
+    },
+    "cobol-modernization": {
+      "status": "fail",
+      "baseline": "unfinished",
+      "previous_job": "2026-12-13__18-01-36-tb-cobol-modernization",
+      "setup_failure": "2026-12-14__13-28-19-tb2-cobol-modernization",
+      "job": "2026-12-14__13-30-48-tb2-cobol-modernization",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.04,
+      "responses": 26,
+      "calls": 33,
+      "failed": 1,
+      "input": 738489,
+      "cached": 681312,
+      "output": 40137,
+      "read_lines": 164,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 3,
+      "passed_checks": 1
+    },
+    "code-from-image": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__02-40-13-tb-code-from-image",
+      "status": "pending"
+    },
+    "compile-compcert": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__09-48-27-tb-compile-compcert",
+      "status": "pending"
+    },
+    "configure-git-webserver": {
+      "baseline": "fail",
+      "previous_job": "2026-12-13__23-05-28-tb-configure-git-webserver",
+      "status": "pending"
+    },
+    "count-dataset-tokens": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__00-06-05-tb-count-dataset-tokens",
+      "status": "pending"
+    },
+    "custom-memory-heap-crash": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__03-06-18-tb-custom-memory-heap-crash",
+      "status": "pending"
+    },
+    "extract-moves-from-video": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__03-31-19-tb-extract-moves-from-video",
+      "status": "pending"
+    },
+    "feal-differential-cryptanalysis": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__04-25-05-tb-feal-differential-cryptanalysis",
+      "status": "pending",
+      "interrupted_job": "2026-12-14__16-33-38-tb2-feal-differential-cryptanalysis",
+      "interrupted_at": "2026-12-14T16:46:44+08:00"
+    },
+    "feal-linear-cryptanalysis": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__04-33-05-tb-feal-linear-cryptanalysis",
+      "status": "ready"
+    },
+    "filter-js-from-html": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__04-47-44-tb-filter-js-from-html",
+      "status": "fail",
+      "job": "2026-12-14__15-38-17-tb2-filter-js-from-html",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": null,
+      "verified": true,
+      "agent_seconds": 299.43,
+      "responses": 11,
+      "calls": 10,
+      "failed": 2,
+      "input": 220561,
+      "cached": 201920,
+      "output": 15792,
+      "read_lines": 54,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 2,
+      "passed_checks": 1
+    },
+    "fix-ocaml-gc": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__07-53-44-tb-fix-ocaml-gc",
+      "status": "ready"
+    },
+    "gcode-to-text": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__00-08-41-tb-gcode-to-text",
+      "status": "pending"
+    },
+    "gpt2-codegolf": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__09-12-25-tb-gpt2-codegolf",
+      "status": "pending"
+    },
+    "hf-model-inference": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__03-58-33-tb-hf-model-inference",
+      "status": "fail",
+      "job": "2026-12-14__14-03-33-tb2-hf-model-inference",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.04,
+      "responses": 4,
+      "calls": 5,
+      "failed": 2,
+      "input": 35271,
+      "cached": 33152,
+      "output": 635,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 4,
+      "passed_checks": 1
+    },
+    "install-windows-3.11": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__12-06-44-tb-install-windows-3.11",
+      "status": "fail",
+      "job": "2026-12-14__15-14-08-tb2-install-windows-3.11",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 3600.02,
+      "responses": 70,
+      "calls": 71,
+      "failed": 2,
+      "input": 2235481,
+      "cached": 2179776,
+      "output": 32085,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 4,
+      "passed_checks": 2
+    },
+    "kv-store-grpc": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__00-39-51-tb-kv-store-grpc",
+      "status": "pending"
+    },
+    "large-scale-text-editing": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__02-53-40-tb-large-scale-text-editing",
+      "status": "pending"
+    },
+    "largest-eigenval": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__00-45-15-tb-largest-eigenval",
+      "status": "pending"
+    },
+    "llm-inference-batching-scheduler": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__04-53-21-tb-llm-inference-batching-scheduler",
+      "status": "pending"
+    },
+    "mailman": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__05-24-24-tb-mailman",
+      "status": "pending"
+    },
+    "make-doom-for-mips": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__00-58-38-tb-make-doom-for-mips",
+      "status": "pending"
+    },
+    "make-mips-interpreter": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__05-25-44-tb-make-mips-interpreter",
+      "status": "pending"
+    },
+    "mcmc-sampling-stan": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__13-04-10-tb-mcmc-sampling-stan",
+      "status": "pending"
+    },
+    "mteb-leaderboard": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__10-01-18-tb-mteb-leaderboard",
+      "status": "ready"
+    },
+    "mteb-retrieve": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__06-05-15-tb-mteb-retrieve",
+      "status": "ready"
+    },
+    "multi-source-data-merger": {
+      "status": "pass",
+      "baseline": "unfinished",
+      "previous_job": "2026-12-13__18-13-35-tb-multi-source-data-merger",
+      "setup_failure": "2026-12-14__13-28-25-tb2-multi-source-data-merger",
+      "job": "2026-12-14__13-30-53-tb2-multi-source-data-merger",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": null,
+      "verified": true,
+      "agent_seconds": 119.45,
+      "responses": 6,
+      "calls": 6,
+      "failed": 0,
+      "input": 64455,
+      "cached": 59392,
+      "output": 2804,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 3,
+      "passed_checks": 3
+    },
+    "overfull-hbox": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-13__17-37-34-tb-overfull-hbox",
+      "status": "pass",
+      "job": "2026-12-14__15-15-23-tb2-overfull-hbox",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": null,
+      "verified": true,
+      "agent_seconds": 621.03,
+      "responses": 18,
+      "calls": 19,
+      "failed": 1,
+      "input": 531785,
+      "cached": 481856,
+      "output": 31847,
+      "read_lines": 146,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 4,
+      "passed_checks": 4
+    },
+    "path-tracing": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__06-07-31-tb-path-tracing",
+      "status": "ready"
+    },
+    "path-tracing-reverse": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__06-38-20-tb-path-tracing-reverse",
+      "status": "ready"
+    },
+    "polyglot-c-py": {
+      "baseline": "fail",
+      "previous_job": "2026-12-13__23-35-21-tb-polyglot-c-py",
+      "status": "pending"
+    },
+    "polyglot-rust-c": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__00-02-04-tb-polyglot-rust-c",
+      "status": "fail",
+      "job": "2026-12-14__16-09-06-tb2-polyglot-rust-c",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": null,
+      "verified": true,
+      "agent_seconds": 446.36,
+      "responses": 5,
+      "calls": 4,
+      "failed": 0,
+      "input": 140426,
+      "cached": 114592,
+      "output": 25677,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 1,
+      "passed_checks": 0
+    },
+    "pytorch-model-cli": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__02-09-45-tb-pytorch-model-cli",
+      "status": "unverified",
+      "job": "2026-12-14__14-11-13-tb2-pytorch-model-cli",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": false,
+      "agent_seconds": 900.04,
+      "responses": 16,
+      "calls": 18,
+      "failed": 0,
+      "input": 197733,
+      "cached": 186656,
+      "output": 6532,
+      "read_lines": 27,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      }
+    },
+    "qemu-alpine-ssh": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__09-29-11-tb-qemu-alpine-ssh",
+      "status": "fail",
+      "job": "2026-12-14__14-21-46-tb2-qemu-alpine-ssh",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.24,
+      "responses": 18,
+      "calls": 19,
+      "failed": 1,
+      "input": 308096,
+      "cached": 291648,
+      "output": 12235,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 1,
+      "passed_checks": 0
+    },
+    "qemu-startup": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__09-32-31-tb-qemu-startup",
+      "status": "unverified",
+      "job": "2026-12-14__14-42-05-tb2-qemu-startup",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": false,
+      "agent_seconds": 900.32,
+      "responses": 26,
+      "calls": 27,
+      "failed": 0,
+      "input": 512738,
+      "cached": 488768,
+      "output": 17202,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      }
+    },
+    "query-optimize": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-14__01-19-12-tb-query-optimize",
+      "status": "unverified",
+      "job": "2026-12-14__15-32-55-tb2-query-optimize",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "VerifierTimeoutError",
+      "verified": false,
+      "agent_seconds": 304.54,
+      "responses": 20,
+      "calls": 19,
+      "failed": 0,
+      "input": 272633,
+      "cached": 252416,
+      "output": 9860,
+      "read_lines": 41,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      }
+    },
+    "raman-fitting": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__01-23-57-tb-raman-fitting",
+      "status": "pending"
+    },
+    "regex-chess": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__08-00-31-tb-regex-chess",
+      "status": "ready"
+    },
+    "rstan-to-pystan": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__06-47-52-tb-rstan-to-pystan",
+      "status": "pending"
+    },
+    "sam-cell-seg": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__12-06-49-tb-sam-cell-seg",
+      "status": "ready"
+    },
+    "sanitize-git-repo": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__01-40-04-tb-sanitize-git-repo",
+      "status": "pending"
+    },
+    "schemelike-metacircular-eval": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__07-18-55-tb-schemelike-metacircular-eval",
+      "status": "ready"
+    },
+    "sqlite-db-truncate": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-13__17-55-51-tb-sqlite-db-truncate",
+      "status": "fail",
+      "job": "2026-12-14__16-16-43-tb2-sqlite-db-truncate",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": true,
+      "agent_seconds": 900.37,
+      "responses": 11,
+      "calls": 12,
+      "failed": 0,
+      "input": 274914,
+      "cached": 236384,
+      "output": 36775,
+      "read_lines": 0,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      },
+      "checks": 1,
+      "passed_checks": 0
+    },
+    "torch-pipeline-parallelism": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-13__23-48-23-tb-torch-pipeline-parallelism",
+      "status": "pending",
+      "interrupted_job": "2026-12-14__16-19-54-tb2-torch-pipeline-parallelism",
+      "interrupted_at": "2026-12-14T16:46:44+08:00"
+    },
+    "train-fasttext": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__10-54-17-tb-train-fasttext",
+      "status": "pending"
+    },
+    "tune-mjcf": {
+      "baseline": "unverified",
+      "previous_job": "2026-12-13__23-44-42-tb-tune-mjcf",
+      "status": "unverified",
+      "job": "2026-12-14__14-44-26-tb2-tune-mjcf",
+      "version": "v0.35.47-gb5bb327-dirty+2bc9cdd400a2",
+      "exception": "AgentTimeoutError",
+      "verified": false,
+      "agent_seconds": 900.58,
+      "responses": 35,
+      "calls": 37,
+      "failed": 1,
+      "input": 753244,
+      "cached": 729536,
+      "output": 11335,
+      "read_lines": 220,
+      "recovery": {
+        "truncated": 0,
+        "resumed": 0,
+        "failed": 0
+      }
+    },
+    "video-processing": {
+      "baseline": "fail",
+      "previous_job": "2026-12-14__08-07-07-tb-video-processing",
+      "status": "pending"
+    },
+    "winning-avg-corewars": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__08-10-43-tb-winning-avg-corewars",
+      "status": "ready"
+    },
+    "write-compressor": {
+      "baseline": "cutoff",
+      "previous_job": "2026-12-14__02-26-41-tb-write-compressor",
+      "status": "pending",
+      "interrupted_job": "2026-12-14__16-32-08-tb2-write-compressor",
+      "interrupted_at": "2026-12-14T16:46:44+08:00"
+    }
+  },
+  "paused_at": "2026-12-14T16:46:44+08:00"
+}

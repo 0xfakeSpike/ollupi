@@ -1,0 +1,85 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import report
+import trials
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.jobs = Path(tmp.name)
+
+    def trial(self, job, version, model="a", name="task__1", reward=1):
+        path = self.jobs / job / name
+        (path / "agent").mkdir(parents=True)
+        info = dict(name="ollupi", version=version, model_info=dict(name=model))
+        (path / "result.json").write_text(json.dumps(dict(agent_info=info, task_name="task")))
+        items = [dict(type="toolCall", responseId="r1", status="failed", arguments="PRIVATE"),
+                 dict(type="agentMessage", responseId="r1", text="PRIVATE")]
+        data = dict(items=items, turn=dict(usage=dict(inputTokens=200, outputTokens=15)))
+        (path / "agent/ollupi-items.json").write_text(json.dumps(data))
+        if reward is not None:
+            (path / "verifier").mkdir()
+            (path / "verifier/ctrf.json").write_text("{}")
+            (path / "verifier/reward.txt").write_text(str(reward))
+
+    def render(self, *args):
+        buf = io.StringIO()
+        with patch.object(sys, "argv", ["report.py", *args]), contextlib.redirect_stdout(buf), \
+                patch.object(report, "read_all", lambda job: trials.read_all(self.jobs, job)):
+            report.main()
+        return buf.getvalue()
+
+    def test_latest_job_and_same_model(self):
+        self.trial("01", "old")
+        self.trial("02", "new", reward=0)
+        self.trial("03", "other", model="b", reward=0)
+        self.trial("04", "old")
+        text = self.render()
+        self.assertIn("old · a", text)
+        self.assertIn("fixed", text)
+        self.assertNotIn("other", text)
+
+    def test_missing_verifier_does_not_reuse_previous_score(self):
+        self.trial("01", "v")
+        self.trial("02", "v", reward=None)
+        text = self.render()
+        self.assertIn("not tested", text)
+        self.assertNotIn("1/1 passed", text)
+
+    def test_tool_output_casing(self):
+        path = self.jobs / "items.json"
+        items = [dict(type="toolCall", tool="read_file", status="completed",
+                      result={key: dict(startLine=3, endLine=7)}) for key in ("Output", "output")]
+        path.write_text(json.dumps(dict(items=items, turn={})))
+        self.assertEqual(trials.Cost.read(path).read_lines, 10)
+
+    def test_incomplete_local_job(self):
+        self.trial("01", "v")
+        (self.jobs / "01/setup.json").write_text(json.dumps(dict(tasks=["task"], attempts=3)))
+        with self.assertRaisesRegex(SystemExit, "incomplete job"):
+            self.render("--job", "01", "--export", str(self.jobs / "metrics.json"))
+
+    def test_export_is_job_scoped_and_omits_content(self):
+        self.trial("01", "v")
+        self.trial("02", "v", reward=0)
+        self.trial("02", "v", name="task__2", reward=None)
+        out = self.jobs / "metrics.json"
+        text = self.render("--job", "02", "--export", str(out))
+        self.assertIn("task__2", text)
+        raw = out.read_text()
+        self.assertNotIn("PRIVATE", raw)
+        self.assertNotIn(str(self.jobs), raw)
+        data = json.loads(raw)
+        self.assertEqual((data["tested"], data["passed"]), (1, 0))
+        self.assertEqual([t["passed"] for t in data["trials"]], [False, None])
+        self.assertEqual(data["trials"][0]["cost"],
+                         dict(responses=1, calls=1, failed=1, input=200, output=15, cached=0, read_lines=0))

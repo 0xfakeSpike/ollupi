@@ -7,9 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-ITEMS = Path("/logs/agent/ollupi-items.json")
-VERIFIER = Path("/logs/verifier")
-
 
 def answers(items):
     last = {}
@@ -65,8 +62,18 @@ def run(check, said):
 
 
 def main():
-    expect = json.loads(Path("/tests/expect.json").read_text())
-    data = json.loads(ITEMS.read_text()) if ITEMS.is_file() else {"items": []}
+    local = len(sys.argv) == 3 and sys.argv[1] == "--local"
+    source = Path(sys.argv[2]) if local else Path("/tests/expect.json")
+    logs = Path("..") if local else Path("/logs")
+    items = logs / "agent/ollupi-items.json"
+    verifier = logs / "verifier"
+    expect = json.loads(source.read_text())
+    if local:
+        for check in expect["checks"]:
+            for key in ("path", "cwd"):
+                if key in check:
+                    check[key] = str(Path(check[key]).relative_to("/app"))
+    data = json.loads(items.read_text()) if items.is_file() else {"items": []}
     said = answers(data["items"])
     results = []
     for i, check in enumerate(expect["checks"]):
@@ -81,9 +88,9 @@ def main():
         results.append({"name": name, "status": "passed" if ok else "failed"})
     passed = sum(r["status"] == "passed" for r in results)
     print("=== %d passed, %d failed ===" % (passed, len(results) - passed))
-    VERIFIER.mkdir(parents=True, exist_ok=True)
-    (VERIFIER / "ctrf.json").write_text(json.dumps({"results": {"tool": {"name": "probe"}, "tests": results}}))
-    (VERIFIER / "reward.txt").write_text("1\n" if passed == len(results) else "0\n")
+    verifier.mkdir(parents=True, exist_ok=True)
+    (verifier / "ctrf.json").write_text(json.dumps({"results": {"tool": {"name": "probe"}, "tests": results}}))
+    (verifier / "reward.txt").write_text("1\n" if passed == len(results) else "0\n")
 
 
 if __name__ == "__main__":

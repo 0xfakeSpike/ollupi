@@ -1,0 +1,5 @@
+# bench users -users 4 -c 2 -heavy 64 -slots 16 -calls 2 -heavy-calls 2 -latency 80ms -jitter 0s -tool 10ms -d 4s -user-slots 4
+# 2026-12-13T16:56:40+08:00
+users=4 c=2 heavy=64 calls=2 heavy_calls=2 heavy_limit=2 slots=16 user_slots=4 run_s=12 alone_s=0.3 jain_others=1.000 heavy_peak_in_flight=2 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=112 wait_p50_ms=10 wait_p99_ms=34 took_p50_s=0.3 took_p99_s=0.3 took_max_s=0.3
+class=heavy turns=96 wait_p50_ms=5951 wait_p99_ms=7665 took_p50_s=6.4 took_p99_s=8.1 took_max_s=8.1

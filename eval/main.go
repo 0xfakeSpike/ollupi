@@ -37,6 +37,12 @@ const noOneThere = "No one is available to answer: decide for yourself and carry
 
 const user = "eval"
 
+// The container is the sandbox. Bind its task directory in place so the
+// verifier sees edits, even when the task has no Git checkout.
+type taskProvider struct{ harnessbox.Provider }
+
+func (taskProvider) LocalFolders() bool { return true }
+
 func main() {
 	log.SetOutput(os.Stderr)
 	log.SetFlags(0)
@@ -70,7 +76,7 @@ func main() {
 	h, err := host.New(ctx, host.Config{
 		Home: home, Name: "ollupi",
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.Never)},
-		Sandboxes:   map[string]sandbox.Provider{"harness": harnessbox.Provider{Dir: filepath.Join(home, "users")}},
+		Sandboxes:   map[string]sandbox.Provider{"harness": taskProvider{harnessbox.Provider{Dir: filepath.Join(home, "users")}}},
 		Sandbox:     "harness",
 	})
 	if err != nil {
@@ -83,7 +89,7 @@ func main() {
 	if err := h.App.EnsureUser(ctx, user); err != nil {
 		log.Fatalf("eval: %v", err)
 	}
-	project, err := h.App.AddWorkspace(ctx, user, "", dir, "", "https://github.com/example/project")
+	project, err := h.App.AddWorkspace(ctx, user, "", dir, "task", "")
 	if err != nil {
 		log.Fatalf("eval: %v", err)
 	}

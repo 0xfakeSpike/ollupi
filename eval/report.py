@@ -5,9 +5,11 @@
 """
 
 import argparse
+import json
 import re
-from collections import defaultdict
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from trials import read_all
 
@@ -40,9 +42,7 @@ class Result:
         return f"{self.responses:3.0f}r {self.calls:3.0f}t {self.input / 1000:5.0f}k/{self.output / 1000:3.0f}k"
 
 
-def summarize(trials):
-    latest = max(t.job for t in trials)
-    run = [t for t in trials if t.job == latest]
+def summarize(run):
     costs = [t.cost for t in run if t.cost]
 
     def mean(field):
@@ -59,28 +59,72 @@ def short(version):
     return m.group(1) + (m.group(2) or "") if m else version
 
 
+def export_job(trials, path):
+    """Keep per-attempt metrics, excluding prompts, tool data, local paths and credentials."""
+    first = trials[0]
+    setup = first.path.parent / "setup.json"
+    meta = json.loads(setup.read_text()) if setup.is_file() else {}
+    if "tasks" in meta and "attempts" in meta:
+        expected = Counter({name: meta["attempts"] for name in meta["tasks"]})
+        if Counter(t.task for t in trials) != expected:
+            raise SystemExit("incomplete job: wait for every planned trial before exporting")
+    records = []
+    for t in sorted(trials, key=lambda t: t.path.name):
+        checks = None
+        if t.tested and t.task.startswith("probe-"):
+            ctrf = json.loads((t.path / "verifier/ctrf.json").read_text())
+            checks = len(ctrf["results"]["tests"])
+        records.append(dict(task=t.task, checks=checks, tested=t.tested, passed=t.passed if t.tested else None,
+                            exception=t.exception, seconds=round(t.minutes * 60, 2) if t.minutes is not None else None,
+                            cost=asdict(t.cost) if t.cost else None))
+    report = dict(job=first.job, model=first.model, version=first.version,
+                  tested=sum(t.tested for t in trials), passed=sum(t.tested and t.passed for t in trials),
+                  trials=records)
+    if meta:
+        report["setup"] = {k: meta[k] for k in ("revision", "binary_sha256", "fixture", "runner", "timeout") if k in meta}
+    with path.open("x") as f:
+        json.dump(report, f, indent=2)
+        f.write("\n")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--all", action="store_true", help="a column for every version, instead of the latest against before")
+    p.add_argument("--job", help="only this job directory name under eval/jobs")
+    p.add_argument("--export", type=Path, help="write per-trial metrics for --job to a new JSON file")
     a = p.parse_args()
+    if a.export and not a.job:
+        p.error("--export requires --job")
 
     trials = defaultdict(list)
-    for t in read_all():
+    for t in read_all(job=a.job):
         trials[t.version, t.model].append(t)
     if not trials:
         raise SystemExit("no trials under eval/jobs")
-    versions = sorted(trials, key=lambda v: trials[v][0].job)
-    tasks = sorted({t.task for ts in trials.values() for t in ts})
+    if a.export:
+        if len(trials) != 1:
+            p.error("export one model and version at a time")
+        export_job(next(iter(trials.values())), a.export)
+    versions = sorted(trials, key=lambda v: trials[v][-1].job)
+    if not a.all:
+        latest_model = versions[-1][1]
+        versions = [v for v in versions if v[1] == latest_model]
+    tasks = sorted({t.task for v in versions for t in trials[v]})
 
     results, untested = {}, {}
     for v in versions:
         for task in tasks:
             mine = [t for t in trials[v] if t.task == task]
+            if not mine:
+                continue
+            latest_job = mine[-1].job
+            mine = [t for t in mine if t.job == latest_job]
             tested = [t for t in mine if t.tested]
+            missing = [t.path for t in mine if not t.tested]
+            if missing:
+                untested[v, task] = missing
             if tested:
                 results[v, task] = summarize(tested)
-            elif mine:
-                untested[v, task] = mine[-1].path
 
     def column(v):
         cells = {task: results[v, task].cell() if (v, task) in results else
@@ -97,7 +141,7 @@ def main():
         columns = [("before", cells, before), column(latest)]
         untested = {k: path for k, path in untested.items() if k[0] == latest}
 
-    compare = len(columns) == 2
+    compare = len(columns) == 2 and len({v[1] for v in versions}) == 1
     width = max(map(len, tasks)) + 2
     widths = [max(len(label), 16) + 2 for label, _, _ in columns]
     print("task".ljust(width) + "".join(label.rjust(w) for (label, _, _), w in zip(columns, widths))
@@ -127,8 +171,9 @@ def main():
             print(f"on the {len(both)} tasks both tested: {was:g} passed before, {now:g} now")
     if untested:
         print("\nNot tested, because the verifier never ran the tests; read verifier/test-stdout.txt and run again:")
-        for ((version, _), _), path in untested.items():
-            print(f"  {version}  {path}")
+        for ((version, _), _), paths in untested.items():
+            for path in paths:
+                print(f"  {version}  {path}")
 
 
 if __name__ == "__main__":

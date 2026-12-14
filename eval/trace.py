@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from trials import Trial, when
+from trials import Trial, tool_output, when
 
 
 def clipper(full):
@@ -58,7 +58,7 @@ def answered(items):
 
 
 def output_size(it):
-    output = (it.get("result") or {}).get("output")
+    output = tool_output(it)
     if isinstance(output, dict) and "exit_code" in output:
         return f" exit {output['exit_code']}, {len(output.get('stdout') or '') + len(output.get('stderr') or '')} chars"
     return "" if output is None else f" {len(json.dumps(output))} chars"
@@ -174,7 +174,7 @@ def show_waste(items, clip):
                 found.append(("shell read", f"{'/'.join(readers)}: {clip(arguments, 100)}"))
             if "sleep" in words:
                 found.append(("sleep", clip(arguments, 100)))
-        output = (it.get("result") or {}).get("output")
+        output = tool_output(it)
         size = len(json.dumps(output)) if output is not None else 0
         if size > LARGE_OUTPUT:
             found.append(("large output", f"{tool} returned {size} chars: {clip(arguments, 80)}"))

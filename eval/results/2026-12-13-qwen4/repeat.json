@@ -1,0 +1,169 @@
+{
+  "job": "2026-12-13__17-07-25-local",
+  "model": "local/qwen4",
+  "version": "96ed10e+local.6933c65093",
+  "tested": 9,
+  "passed": 9,
+  "trials": [
+    {
+      "task": "probe-csv-aggregate",
+      "checks": 6,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 7.17,
+      "cost": {
+        "responses": 3,
+        "calls": 2,
+        "failed": 0,
+        "input": 26275,
+        "cached": 24832,
+        "output": 372,
+        "read_lines": 30
+      }
+    },
+    {
+      "task": "probe-csv-aggregate",
+      "checks": 6,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 7.18,
+      "cost": {
+        "responses": 3,
+        "calls": 2,
+        "failed": 0,
+        "input": 25665,
+        "cached": 24544,
+        "output": 378,
+        "read_lines": 20
+      }
+    },
+    {
+      "task": "probe-csv-aggregate",
+      "checks": 6,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 20.25,
+      "cost": {
+        "responses": 4,
+        "calls": 3,
+        "failed": 1,
+        "input": 80826,
+        "cached": 64128,
+        "output": 513,
+        "read_lines": 2000
+      }
+    },
+    {
+      "task": "probe-fix-test",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 13.12,
+      "cost": {
+        "responses": 6,
+        "calls": 6,
+        "failed": 0,
+        "input": 51772,
+        "cached": 50400,
+        "output": 632,
+        "read_lines": 25
+      }
+    },
+    {
+      "task": "probe-fix-test",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 16.41,
+      "cost": {
+        "responses": 9,
+        "calls": 9,
+        "failed": 0,
+        "input": 80384,
+        "cached": 77824,
+        "output": 835,
+        "read_lines": 25
+      }
+    },
+    {
+      "task": "probe-fix-test",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 13.46,
+      "cost": {
+        "responses": 7,
+        "calls": 7,
+        "failed": 0,
+        "input": 60503,
+        "cached": 58752,
+        "output": 665,
+        "read_lines": 25
+      }
+    },
+    {
+      "task": "probe-followup",
+      "checks": 3,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 12.48,
+      "cost": {
+        "responses": 7,
+        "calls": 5,
+        "failed": 1,
+        "input": 60817,
+        "cached": 59264,
+        "output": 717,
+        "read_lines": 5
+      }
+    },
+    {
+      "task": "probe-followup",
+      "checks": 3,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 10.81,
+      "cost": {
+        "responses": 6,
+        "calls": 3,
+        "failed": 0,
+        "input": 51142,
+        "cached": 49920,
+        "output": 674,
+        "read_lines": 0
+      }
+    },
+    {
+      "task": "probe-followup",
+      "checks": 3,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 10.11,
+      "cost": {
+        "responses": 7,
+        "calls": 5,
+        "failed": 1,
+        "input": 60469,
+        "cached": 59040,
+        "output": 618,
+        "read_lines": 0
+      }
+    }
+  ],
+  "setup": {
+    "revision": "96ed10e9b17d371c9aef283a36a2ac318417b0c7",
+    "binary_sha256": "6933c6509393b648b8a0c24a634552f577f39d86a89e623ae246dccf1cebc902",
+    "fixture": "v0.35.1",
+    "runner": "macOS sandbox-exec",
+    "timeout": 300
+  }
+}

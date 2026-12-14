@@ -1,0 +1,186 @@
+{
+  "job": "2026-12-13__17-03-39-local",
+  "model": "local/qwen4",
+  "version": "96ed10e+local.6933c65093",
+  "tested": 10,
+  "passed": 10,
+  "trials": [
+    {
+      "task": "probe-code-explain",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 25.82,
+      "cost": {
+        "responses": 4,
+        "calls": 6,
+        "failed": 0,
+        "input": 57480,
+        "cached": 44928,
+        "output": 1132,
+        "read_lines": 505
+      }
+    },
+    {
+      "task": "probe-code-locate",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 12.83,
+      "cost": {
+        "responses": 3,
+        "calls": 3,
+        "failed": 0,
+        "input": 31640,
+        "cached": 26912,
+        "output": 589,
+        "read_lines": 60
+      }
+    },
+    {
+      "task": "probe-csv-aggregate",
+      "checks": 6,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 6.32,
+      "cost": {
+        "responses": 3,
+        "calls": 2,
+        "failed": 0,
+        "input": 25655,
+        "cached": 24544,
+        "output": 328,
+        "read_lines": 20
+      }
+    },
+    {
+      "task": "probe-fix-test",
+      "checks": 2,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 16.65,
+      "cost": {
+        "responses": 6,
+        "calls": 7,
+        "failed": 0,
+        "input": 53609,
+        "cached": 51520,
+        "output": 1012,
+        "read_lines": 25
+      }
+    },
+    {
+      "task": "probe-followup",
+      "checks": 3,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 13.4,
+      "cost": {
+        "responses": 6,
+        "calls": 4,
+        "failed": 0,
+        "input": 52313,
+        "cached": 50752,
+        "output": 797,
+        "read_lines": 5
+      }
+    },
+    {
+      "task": "probe-log-triage",
+      "checks": 4,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 29.76,
+      "cost": {
+        "responses": 7,
+        "calls": 8,
+        "failed": 0,
+        "input": 75745,
+        "cached": 68224,
+        "output": 1512,
+        "read_lines": 0
+      }
+    },
+    {
+      "task": "probe-no-tools",
+      "checks": 1,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 8.93,
+      "cost": {
+        "responses": 1,
+        "calls": 0,
+        "failed": 0,
+        "input": 8004,
+        "cached": 0,
+        "output": 172,
+        "read_lines": 0
+      }
+    },
+    {
+      "task": "probe-notes-compare",
+      "checks": 5,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 8.97,
+      "cost": {
+        "responses": 2,
+        "calls": 3,
+        "failed": 0,
+        "input": 16893,
+        "cached": 15904,
+        "output": 565,
+        "read_lines": 49
+      }
+    },
+    {
+      "task": "probe-notes-lookup",
+      "checks": 4,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 7.57,
+      "cost": {
+        "responses": 4,
+        "calls": 3,
+        "failed": 0,
+        "input": 35912,
+        "cached": 33920,
+        "output": 328,
+        "read_lines": 17
+      }
+    },
+    {
+      "task": "probe-notes-summary",
+      "checks": 1,
+      "tested": true,
+      "passed": true,
+      "exception": null,
+      "seconds": 44.73,
+      "cost": {
+        "responses": 6,
+        "calls": 32,
+        "failed": 0,
+        "input": 74104,
+        "cached": 64192,
+        "output": 3681,
+        "read_lines": 373
+      }
+    }
+  ],
+  "setup": {
+    "revision": "96ed10e9b17d371c9aef283a36a2ac318417b0c7",
+    "binary_sha256": "6933c6509393b648b8a0c24a634552f577f39d86a89e623ae246dccf1cebc902",
+    "fixture": "v0.35.1",
+    "runner": "macOS sandbox-exec",
+    "timeout": 300
+  }
+}

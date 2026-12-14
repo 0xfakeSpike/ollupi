@@ -1,0 +1,30 @@
+{
+  "revision": "96ed10e9b17d371c9aef283a36a2ac318417b0c7",
+  "go": "go version go1.27.5 darwin/arm64",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M6",
+  "args": [
+    "users",
+    "-users",
+    "4",
+    "-c",
+    "2",
+    "-heavy",
+    "64",
+    "-slots",
+    "16",
+    "-calls",
+    "2",
+    "-heavy-calls",
+    "2",
+    "-latency",
+    "80ms",
+    "-jitter",
+    "0s",
+    "-tool",
+    "10ms",
+    "-d",
+    "4s"
+  ],
+  "pairs": 6
+}

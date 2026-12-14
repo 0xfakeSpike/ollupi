@@ -2,6 +2,17 @@
 
 Measures Ollupi's scheduling and persistence, not model quality. The engine is real — the host, the SQLite database, the scheduler, the gateway — and only the model and the tools are simulated. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
+## v0.35.41 repeated fairness experiment
+
+[Five users, six pairs of runs](results/v0.35.41/fairness/README.md) reproduce the scheduling trade-off at a scale that fits a laptop. The larger 33-user experiment below used different hardware and timings.
+
+```sh
+python3 bench/fairness.py /tmp/ollupi-fairness   # fresh directory, about 2.5 minutes
+python3 bench/fairness.py --report bench/results/v0.35.41/fairness
+```
+
+The runner builds the Go benchmark once and runs one process at a time. Each pair tests both slot limits. The first limit alternates between pairs. Use an even `--pairs` count to balance order. Run on an otherwise idle machine. The report gives the median, minimum and maximum across runs for each group and setting. It rejects incomplete pairs and failed turns. Raw logs remain available for inspection.
+
 ## v0.35.19 native suite
 
 On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M1 with 16 GiB RAM and Go 1.27.0, once per workload. In the capacity sweep, each session ran three consecutive turns. Three simulated model calls and two tools give a nominal 17 s per turn. Across six concurrency levels, 36,864 turns ended with 0 failures.

@@ -18,6 +18,8 @@ The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborfram
   | `OLLUPI_CONTEXT` | the model's context window in tokens (default 128000) |
   | `OLLUPI_OUTPUT` | optional output ceiling per response. Automatic mode uses up to a quarter of the context, capped at 8192 tokens for unknown services or 32768 when the service reports an output limit or is recognized as Splash. Smaller provider limits take precedence. |
 
+On a Linux arm64 Docker host running amd64 images, set `ARCHES="amd64 arm64"` and `OLLUPI_EVAL_ARCH=arm64` to run a native statically linked agent in the task container. By default the adapter selects the architecture reported by the container. The override affects only the installed agent. [Local Qwen4 run](results/2026-12-13-terminal-bench/README.md).
+
 ## The loop
 
 ```bash
@@ -33,7 +35,7 @@ eval/run.sh holdout                           # 7. once it looks right, the task
 ```
 
 1. **Run.** `run.sh [subset] [harbor run flags]` takes a subset from [subsets](subsets) (default `smoke`) or `all` for the 89 tasks. Before it starts it checks that Docker runs and that a container downloads over HTTP and HTTPS, downloads the tasks into `~/harbor-tasks/terminal-bench-2.0` (`TASKS_DIR`) the first time, and rebuilds `eval/build` with [build.sh](build.sh) when the code changed since the last build. The build is static, for amd64 as Terminal-Bench's images are (`ARCHES` for others), and runs in Docker as SQLite needs cgo; it takes about ten minutes under emulation on Apple silicon. Flags after the subset go to `harbor run`, and `-i` runs the tasks it names instead of the subset. `MODEL` picks the model (default `deepseek/deepseek-flash`), `N` how many trials run at once (default 2).
-2. **Compare.** [report.py](report.py) puts ollupi's latest version next to what came before: for each task, the latest result of any earlier version, tagged with the commit it came from, so running only the tasks a change is for still compares each of them. It says which tasks the change fixed or broke, and how the tasks both tested compare; `--all` gives every version a column. A version is the commit eval was built from, with a `-dirty+` hash when changes were not committed, so that two experiments on one commit stay apart. A trial counts only when its verifier ran the tests; the others are listed to run again. For each task the latest job that tested it gives the result, so running a task again replaces it.
+2. **Compare.** [report.py](report.py) puts ollupi's latest version next to what came before: for each task, the latest tested result of an earlier version using the same model, tagged with the commit it came from, so running only the tasks a change is for still compares each of them. It says which tasks the change fixed or broke, and how the tasks both tested compare; `--all` gives every version a column. A version is the commit eval was built from, with a `-dirty+` hash when changes were not committed, so that two experiments on one commit stay apart. A trial counts only when its verifier ran the tests; the others are listed to run again. For each task the latest job that tested it gives the result, so running a task again replaces it.
 3. **Read.** [trace.py](trace.py) shows a trial: the failing tests and their assertions, then the turn as a timeline of model responses (with what the model thought and said) and tool calls (with arguments, time, exit codes), and where the time went. eval keeps `agent/ollupi-items.json` up to date as the turn goes, so a run the harness stopped at its time limit shows up to that point. `--prompt N` prints the request of the trial's Nth model call — the system prompt part by part, the messages, the tools — as the model was sent it, so two versions' requests can be read or diffed side by side. Sort each failure by cause before changing anything:
    - the **model** could not do it: a better model would, the harness would not;
    - the **harness**: a tool that misled, a prompt that pushed the wrong way, context lost, not knowing when to stop. These are the ones to fix;
@@ -78,6 +80,26 @@ A task of several messages separates them in `instruction.md` with a line `=== n
 
 `report.py` gives every task a second line, what its trials spent: model responses (`r`), tool calls (`t`) and input/output tokens, for Terminal-Bench's tasks too. `trace.py` ends with what is worth a look: a call made again, a file read again with no change in between, files read through the shell instead of read_file, grep and glob, `sleep`, outputs over 20,000 characters, failed calls, and runs of responses that each made a single read-only call where one response could have made them all.
 
+### Local offline probe on macOS
+
+[Local Qwen4 results and limitations](results/2026-12-13-qwen4/README.md) cover ten tasks. This separate runner uses the same checks with paths relative to a fresh workspace. It skips the web question. It requires a local OpenAI-compatible `qwen4` server on `127.0.0.1:9931/v1`, macOS with `sandbox-exec`, Homebrew Python 3, Go with cgo and a checkout with the `v0.35.1` tag. Use only the bundled synthetic tasks. The runner exports the fixture source from local Git, grants the agent write access to its temporary directory and restricts outgoing connections to the local model. The verifier runs separately without network access. The model server stays warm across trials.
+
+```sh
+python3 eval/probe/local.py
+python3 eval/probe/local.py -i probe-fix-test -i probe-csv-aggregate -i probe-followup --attempts 3
+```
+
+Each run prints its directory under `eval/jobs`. The version includes a hash of the binary, so local edits or a toolchain change can produce distinct versions. Each attempt gets a fresh workspace and a 300-second agent time limit. Run the local wrapper only. The bare eval binary executes tools with its own OS permissions.
+
+### Saving metrics
+
+```sh
+python3 eval/report.py --job JOB_NAME --export metrics.json
+python3 eval/trace.py eval/jobs/JOB_NAME/TRIAL_NAME
+```
+
+Use the directory name as JOB_NAME. Export after the job ends. The JSON counts individual attempts and includes the model, version, duration, exception type, verifier status and token and tool usage. An attempt missing verification gets a null outcome. The table averages tested attempts within each task, so its denominator is tasks. The default comparison uses only the latest model, orders builds by their last job name, and uses only the newest job for each version and task, even if verification failed. Keep job names chronologically sortable. Use `--all` to inspect other models. Raw jobs may include prompts and tool output. Keep them private.
+
 ## Against other harnesses
 
 The leaderboards on Harbor Hub carry the published scores of many harnesses with many models:
@@ -96,8 +118,8 @@ A score of ollupi's sits next to them only when it was made the way theirs were:
 
 ## How ollupi runs a task
 
-[harbor/ollupi_agent.py](harbor/ollupi_agent.py) is the Harbor agent. It uploads the build into each task's container and runs it there in the task's folder, with the variables above, the task in `OLLUPI_INSTRUCTION` and the model, Harbor's `-m` without its provider prefix, in `OLLUPI_MODEL`.
+[harbor/ollupi_agent.py](harbor/ollupi_agent.py) is the Harbor agent. It uploads the build into each task's container and runs it there in the task's folder, with the listed provider settings, the task in `OLLUPI_INSTRUCTION` and the model, Harbor's `-m` without its provider prefix, in `OLLUPI_MODEL`.
 
 The build, [main.go](main.go), runs one task through ollupi's agent and exits: one user, one conversation, a turn for each message of the task (most have one), no gateway. The container is the sandbox, so commands run with full access and nothing asks for approval; a question the model asks is answered that no one is there to answer. It is meant only for a task's container: on any other machine its commands would run on that machine unconfined. It prints the last message, keeps the turns' items in `-out`, rewritten as each completes, and exits 1 when a turn does not complete.
 
-Each trial keeps `agent/ollupi.txt` (the log), `agent/ollupi-items.json` (the turn), `agent/ollupi-prompts.jsonl` (what each model call was sent, one object a line), `verifier/test-stdout.txt` and `result.json` under `eval/jobs/<job>/<task>__<id>/`; [trials.py](trials.py) reads them for the two scripts.
+Each Harbor trial keeps `agent/ollupi.txt` (the log), `agent/ollupi-items.json` (the turn), `agent/ollupi-prompts.jsonl` (what each model call was sent, one object a line), `verifier/test-stdout.txt` and `result.json` under `eval/jobs/<job>/<task>__<id>/`; [trials.py](trials.py) reads them for the two scripts.

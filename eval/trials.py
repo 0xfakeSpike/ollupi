@@ -57,6 +57,11 @@ class Trial:
         )
 
 
+def tool_output(item):
+    result = item.get("result") or {}
+    return result.get("Output", result.get("output"))
+
+
 @dataclass
 class Cost:
     """What a trial's turns spent: model responses, tool calls and tokens."""
@@ -67,6 +72,7 @@ class Cost:
     input: int
     cached: int
     output: int
+    read_lines: int
 
     @classmethod
     def read(cls, path):
@@ -75,7 +81,10 @@ class Cost:
         data = json.loads(path.read_text())
         items, usage = data["items"], data["turn"].get("usage") or {}
         calls = [it for it in items if it["type"] == "toolCall"]
+        reads = [tool_output(it) for it in calls if it.get("tool") == "read_file"]
         return cls(
+            read_lines=sum(r["endLine"] - r["startLine"] + 1 for r in reads if isinstance(r, dict)
+                           and 1 <= (r.get("startLine") or 0) <= (r.get("endLine") or 0)),
             responses=len({it["responseId"] for it in items if it.get("responseId")}),
             calls=len(calls),
             failed=sum(it.get("status") != "completed" for it in calls),
@@ -85,9 +94,11 @@ class Cost:
         )
 
 
-def read_all(jobs=JOBS):
+def read_all(jobs=JOBS, job=None):
     """ollupi's trials, in the order their jobs ran."""
     for result in sorted(jobs.glob("*/*/result.json")):
+        if job is not None and result.parent.parent.name != job:
+            continue
         trial = Trial.read(result.parent)
         if trial.agent == "ollupi":
             yield trial
