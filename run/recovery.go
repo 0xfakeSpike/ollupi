@@ -1,0 +1,206 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/google/uuid"
+)
+
+const (
+	maxConsecutiveRecoveries = 3
+	maxTurnRecoveries        = 6
+	recoveryOutputWindows    = 4
+)
+
+// Rebuild from committed responses, so a checkpoint or a runner restart
+// cannot reset the allowance. A new user instruction supersedes a fragment.
+type recovery struct {
+	kind, text, item, response         string
+	consecutive, stalled, total, calls int
+	remaining                          int64
+	guard                              bool
+}
+
+func recoveryOf(s *step) recovery {
+	var user int64
+	for _, it := range slices.Backward(s.items) {
+		if it.Kind == conversation.ItemUserMessage {
+			user = it.Seq
+			break
+		}
+	}
+	b := recovery{remaining: recoveryOutputWindows * int64(s.window.OutputLimit())}
+	for _, response := range s.v.Responses {
+		if response.Turn != s.turn.ID || response.Compaction {
+			continue
+		}
+		b.calls++
+		if response.Recovery {
+			b.total++
+			// Missing usage consumes the full allowance for budgeting only.
+			spent := response.Usage.OutputTokens
+			if spent <= 0 {
+				spent = int64(s.window.OutputLimit())
+			}
+			b.remaining -= spent
+		}
+		if response.Seq < user {
+			continue
+		}
+		cut := response.Truncated
+		if cut == nil {
+			b.kind, b.text, b.item, b.response = "", "", "", ""
+			b.consecutive, b.stalled = 0, 0
+			continue
+		}
+		b.guard = true
+		b.kind, b.item, b.response = cut.Kind, cut.Item, response.ID
+		b.consecutive++
+		b.text += cut.Text
+		if cut.Kind == "text" && strings.TrimSpace(cut.Text) != "" {
+			b.stalled = 0
+		} else {
+			b.stalled++
+		}
+	}
+	return b
+}
+
+func (b recovery) check(ctx context.Context, maxCalls int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	deadline, timed := ctx.Deadline()
+	switch {
+	case b.stalled >= 2:
+		return errors.New("no progress after two truncated responses")
+	case b.consecutive > maxConsecutiveRecoveries:
+		return fmt.Errorf("consecutive recovery limit (%d)", maxConsecutiveRecoveries)
+	case b.total >= maxTurnRecoveries:
+		return fmt.Errorf("turn recovery limit (%d)", maxTurnRecoveries)
+	case b.calls >= maxCalls:
+		return fmt.Errorf("model call limit (%d)", maxCalls)
+	case b.remaining <= 0:
+		return errors.New("recovery output token budget exhausted")
+	case timed && time.Until(deadline) < time.Second:
+		return errors.New("insufficient time for another model call")
+	}
+	return nil
+}
+
+func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatMessage {
+	var messages []llm.ChatMessage
+	if b.text != "" {
+		messages = append(messages, llm.ChatMessage{Role: llm.RoleAssistant, Content: b.text})
+	}
+	left := min(maxConsecutiveRecoveries-b.consecutive, maxTurnRecoveries-b.total-1)
+	hint := fmt.Sprintf("[runtime] Output limit reached. This response has at most %d tokens and %d further retries. ", limit, left)
+	switch b.kind {
+	case "tools":
+		hint += "No call from the interrupted batch ran. Discard its arguments. "
+	case "reasoning", "empty":
+		hint += "No usable answer in the last generation. Keep deliberation brief. "
+	}
+	if b.text != "" && b.kind != "tools" {
+		hint += "Continue exactly at the last visible character. Preserve whitespace and open code blocks. Do not repeat the prefix. "
+	}
+	if noTools {
+		hint += "Finish concisely from existing evidence without tools."
+	} else {
+		hint += "Use completed results. Never repeat a command or write. If work remains, issue one small complete call now. Check the current file before resuming with a targeted edit. Otherwise finish concisely."
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		hint += fmt.Sprintf(" At most %ds left in this run. Avoid repeated setup or exploration. Reserve time to verify and deliver.", max(0, int(time.Until(deadline).Seconds())))
+	}
+	return append(messages, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
+}
+
+func cutKind(m llm.ChatMessage) string {
+	switch {
+	case len(m.ToolCalls) > 0:
+		return "tools"
+	case strings.TrimSpace(m.Content) != "":
+		return "text"
+	case m.ReasoningContent != "":
+		return "reasoning"
+	default:
+		return "empty"
+	}
+}
+
+// Remove a replayed prefix or a substantial exact seam. Never trim short
+// punctuation or indentation: repeated delimiters can be significant in code.
+func novelText(previous, next string) string {
+	if previous == "" || next == "" {
+		return next
+	}
+	if strings.HasPrefix(next, previous) {
+		return next[len(previous):]
+	}
+	if len(next) >= 16 && strings.Contains(previous, next) {
+		return ""
+	}
+	if len(next) >= 4 && strings.HasSuffix(previous, next) && strings.TrimSpace(next) != "" {
+		return ""
+	}
+	for n := min(len(previous), len(next), 4096); n >= 16; n-- {
+		if previous[len(previous)-n:] == next[:n] {
+			return next[n:]
+		}
+	}
+	return next
+}
+
+func (b recovery) logCut(turn string, cut *conversation.Truncation, u conversation.Usage) {
+	b.consecutive++
+	b.log(turn, "truncated", cut.Kind, u, "requested_output", cut.RequestedOutput, "requested_thinking", cut.RequestedThinking, "reasoning_tokens", cut.ReasoningTokens)
+}
+
+func (b recovery) log(turn, event, kind string, u conversation.Usage, details ...any) {
+	slog.Info("run: output recovery", append([]any{"turn", turn, "event", event, "kind", kind,
+		"recoveries", b.total, "consecutive", b.consecutive, "input_tokens", u.InputTokens, "output_tokens", u.OutputTokens}, details...)...)
+}
+
+// ModelResponded is also the usage ledger. Even a failed stream may have
+// delivered usage before its error. Never synthesize missing counts.
+func (r *Runner) modelFailure(ctx context.Context, s *step, b recovery, err error, record *conversation.ModelResponded) error {
+	cause := fmt.Errorf("run: model call: %w", err)
+	var entries []conversation.Entry
+	if record != nil && (record.Recovery || record.Usage != (conversation.Usage{})) {
+		entries = append(entries, conversation.Entry{Turn: s.turn.ID, Body: *record})
+	}
+	if b.kind != "" {
+		cause = fmt.Errorf("run: output limit recovery (%s, %d attempts): %w", b.kind, b.total, err)
+		var u conversation.Usage
+		if record != nil {
+			if record.Truncated != nil {
+				b.logCut(s.turn.ID, record.Truncated, record.Usage)
+			}
+			u = record.Usage
+		}
+		b.log(s.turn.ID, "failed", b.kind, u)
+		if b.text != "" {
+			entries = append(entries, conversation.Entry{Turn: s.turn.ID, Item: b.item, Body: conversation.AgentMessage{Text: b.text, Response: b.response}})
+		}
+	}
+	if ctx.Err() == nil {
+		entries = append(entries, conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.ModelFailed{Error: cause.Error()}})
+	} else if len(entries) > 0 {
+		// No more model or tool work. Allow only a bounded accounting write.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
+		defer cancel()
+	}
+	if len(entries) == 0 {
+		return cause
+	}
+	return errors.Join(cause, r.append(ctx, s.th.ID, entries...))
+}

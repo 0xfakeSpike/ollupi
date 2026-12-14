@@ -53,13 +53,14 @@ func (c *Gemini) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	var finish genai.FinishReason
 	for chunk, err := range c.client.Models.GenerateContentStream(ctx, req.Model.Name, contents, config) {
 		if err != nil {
-			return ChatResponse{}, safeRequestError(err)
+			return ChatResponse{Usage: usage}, safeRequestError(err)
 		}
 		if u := chunk.UsageMetadata; u != nil {
 			usage = Usage{
 				PromptTokens:       int64(u.PromptTokenCount),
 				CachedPromptTokens: int64(u.CachedContentTokenCount),
 				CompletionTokens:   int64(u.CandidatesTokenCount + u.ThoughtsTokenCount),
+				ReasoningTokens:    int64(u.ThoughtsTokenCount),
 			}
 		}
 		if len(chunk.Candidates) == 0 {
@@ -86,7 +87,9 @@ func (c *Gemini) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 			Emit(onDelta, d)
 		}
 	}
-	return geminiResponse(usage, parts, finish)
+	resp, err := geminiResponse(usage, parts, finish)
+	resp.RequestedOutput = maxTokens
+	return resp, err
 }
 
 func isText(p *genai.Part) bool {
@@ -101,7 +104,7 @@ func geminiResponse(usage Usage, parts []*genai.Part, finish genai.FinishReason)
 		switch {
 		case part.FunctionCall != nil:
 			call := part.FunctionCall
-			if call.Name == "" {
+			if call.Name == "" && finish != genai.FinishReasonMaxTokens {
 				return out, fmt.Errorf("llm.Gemini: tool call without a function name")
 			}
 			args, err := json.Marshal(call.Args)
@@ -132,14 +135,15 @@ func geminiResponse(usage Usage, parts []*genai.Part, finish genai.FinishReason)
 	default:
 		return out, fmt.Errorf("llm.Gemini: the model stopped with %s", finish)
 	}
+	out.Message = ChatMessage{Role: RoleAssistant, Content: content.String(), ReasoningContent: reasoning.String(), ToolCalls: calls}
+	if out.OutputLimited() {
+		return out, nil
+	}
 	raw, err := json.Marshal(genai.Content{Role: genai.RoleModel, Parts: parts})
 	if err != nil {
 		return out, fmt.Errorf("llm.Gemini: encode the response: %w", err)
 	}
-	out.Message = ChatMessage{
-		Role: RoleAssistant, Content: content.String(), ReasoningContent: reasoning.String(), ToolCalls: calls,
-		Native: native{Provider: providerGemini, Message: raw}.encode(),
-	}
+	out.Message.Native = native{Provider: providerGemini, Message: raw}.encode()
 	return out, nil
 }
 

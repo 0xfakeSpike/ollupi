@@ -30,7 +30,9 @@ func NewOpenAI(baseURL, apiKey string, calls int, limits map[string]Limits) *Ope
 	if baseURL != "" {
 		opts = append(opts, option.WithBaseURL(baseURL))
 	}
-	return &OpenAI{connection: newConnection(calls, limits), client: openai.NewClient(opts...)}
+	conn := newConnection(calls, limits)
+	conn.discovery = &discovery{base: baseURL, key: apiKey, models: map[string]modelInfo{}}
+	return &OpenAI{connection: conn, client: openai.NewClient(opts...)}
 }
 
 func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (ChatResponse, error) {
@@ -39,6 +41,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		return ChatResponse{}, err
 	}
 	defer release()
+	info := c.discovery.info(req.Model.Name)
 	// Answer() reaches zero when the input already fills a window too small to
 	// reserve a quarter of it (Context under 4 tokens). Servers disagree about
 	// max_tokens 0 — some answer nothing, some ignore it as "no limit" — so the
@@ -79,6 +82,10 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		requestOptions = append(requestOptions, option.WithJSONSet("enable_thinking", *req.Model.Thinking))
 	}
 
+	budget := info.thinkingBudget(req, maxTokens)
+	if budget > 0 {
+		requestOptions = append(requestOptions, option.WithJSONSet("thinking_token_budget", budget))
+	}
 	client := c.client
 	client.Options = append([]option.RequestOption(nil), client.Options...)
 	sent := &capture{limit: errorBodyLimit}
@@ -88,20 +95,24 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	if err := client.Post(ctx, "chat/completions", params, &raw, requestOptions...); err != nil {
 		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
 	}
+	c.discovery.observe(req.Model.Name, raw.Header.Get("Server"))
 	stream := ssestream.NewStream[openai.ChatCompletionChunk](dataEvents{ssestream.NewDecoder(raw)}, nil)
 	defer stream.Close()
 	var acc streamAccumulator
 	for stream.Next() {
 		delta, err := acc.add(stream.Current())
 		if err != nil {
-			return ChatResponse{}, err
+			return ChatResponse{Usage: acc.usage}, err
 		}
 		Emit(onDelta, delta)
 	}
 	if err := stream.Err(); err != nil {
-		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
+		return ChatResponse{Usage: acc.usage}, requestError(err, sent.report(time.Since(started)))
 	}
-	return acc.response()
+	resp, err := acc.response()
+	resp.RequestedOutput = maxTokens
+	resp.RequestedThinking = budget
+	return resp, err
 }
 
 // The SDK dispatches an event on every blank line. A comment-only SSE
@@ -132,6 +143,7 @@ func (a *streamAccumulator) add(chunk openai.ChatCompletionChunk) (Delta, error)
 			PromptTokens:       chunk.Usage.PromptTokens,
 			CachedPromptTokens: chunk.Usage.PromptTokensDetails.CachedTokens,
 			CompletionTokens:   chunk.Usage.CompletionTokens,
+			ReasoningTokens:    chunk.Usage.CompletionTokensDetails.ReasoningTokens,
 		}
 	}
 	if len(chunk.Choices) == 0 {
@@ -167,23 +179,21 @@ func (a *streamAccumulator) add(chunk openai.ChatCompletionChunk) (Delta, error)
 }
 
 func (a *streamAccumulator) response() (ChatResponse, error) {
+	out := ChatResponse{Usage: a.usage, FinishReason: a.finish}
 	if !a.sawChoice {
-		return ChatResponse{}, fmt.Errorf("llm.OpenAI: empty completion choices")
+		return out, fmt.Errorf("llm.OpenAI: empty completion choices")
 	}
 
 	if a.finish == "" {
-		return ChatResponse{}, fmt.Errorf("llm.OpenAI: the stream ended before the response finished")
+		return out, fmt.Errorf("llm.OpenAI: the stream ended before the response finished")
 	}
 	for _, call := range a.calls {
-		if call.ID == "" || call.Name == "" {
-			return ChatResponse{}, fmt.Errorf("llm.OpenAI: tool call without id or function name")
+		if !out.OutputLimited() && (call.ID == "" || call.Name == "") {
+			return out, fmt.Errorf("llm.OpenAI: tool call without id or function name")
 		}
 	}
-	return ChatResponse{
-		Message:      ChatMessage{Role: RoleAssistant, Content: a.content.String(), ReasoningContent: a.reasoning.String(), ToolCalls: a.calls},
-		FinishReason: a.finish,
-		Usage:        a.usage,
-	}, nil
+	out.Message = ChatMessage{Role: RoleAssistant, Content: a.content.String(), ReasoningContent: a.reasoning.String(), ToolCalls: a.calls}
+	return out, nil
 }
 
 // replayArguments keeps the arguments of a call taken from the history JSON, as

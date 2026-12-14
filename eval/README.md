@@ -16,7 +16,7 @@ The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborfram
   | `OLLUPI_BASE_URL` | the provider's base URL (default: the API's own) |
   | `OLLUPI_API` | `openai` (default, also for compatible providers), `anthropic` or `gemini` |
   | `OLLUPI_CONTEXT` | the model's context window in tokens (default 128000) |
-  | `OLLUPI_OUTPUT` | the most tokens one response writes (default 8192) |
+  | `OLLUPI_OUTPUT` | optional output ceiling per response. Automatic mode uses up to a quarter of the context, capped at 8192 tokens for unknown services or 32768 when the service reports an output limit or is recognized as Splash. Smaller provider limits take precedence. |
 
 ## The loop
 

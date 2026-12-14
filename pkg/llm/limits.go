@@ -6,8 +6,20 @@ import (
 
 type Limits struct {
 	Context  int `json:"context"`
-	Output   int `json:"output"`
+	Output   int `json:"output"` // Zero in the catalog means automatic selection at request time.
 	MaxInput int `json:"input,omitempty"`
+}
+
+// WithDefaults resolves automatic settings when no service limits are known.
+// Keep the historical ceiling for providers that may reject larger requests.
+func (l Limits) WithDefaults() Limits {
+	if l.Context == 0 {
+		l.Context = 128_000
+	}
+	if l.Output == 0 {
+		l.Output = max(1, min(8_192, l.Context/4))
+	}
+	return l
 }
 
 func (l Limits) reserve() int { return min(l.Output, l.Context/4) }

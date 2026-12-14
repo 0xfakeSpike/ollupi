@@ -55,7 +55,7 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 		}
 		parts = append(parts, own)
 	}
-	parts = append(parts, s.Role.Rules)
+	parts = append(parts, s.Role.Rules, w.budgetHint())
 	if s.Role.Name != agent.RadarMain && slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Provider == agent.BrowserProvider }) {
 		parts = append(parts, agent.BrowserRules)
 	}

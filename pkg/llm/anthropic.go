@@ -48,7 +48,7 @@ func (c *Anthropic) Chat(ctx context.Context, req ChatRequest, onDelta func(Delt
 	for stream.Next() {
 		event := stream.Current()
 		if err := msg.Accumulate(event); err != nil {
-			return ChatResponse{}, fmt.Errorf("llm.Anthropic: %w", err)
+			return ChatResponse{Usage: anthropicUsage(msg)}, fmt.Errorf("llm.Anthropic: %w", err)
 		}
 		switch event.Type {
 		case "message_start":
@@ -59,28 +59,36 @@ func (c *Anthropic) Chat(ctx context.Context, req ChatRequest, onDelta func(Delt
 		}
 	}
 	if err := stream.Err(); err != nil {
-		return ChatResponse{}, safeRequestError(err)
+		return ChatResponse{Usage: anthropicUsage(msg)}, safeRequestError(err)
 	}
 	if !started {
 		return ChatResponse{}, fmt.Errorf("llm.Anthropic: the stream ended before the response started")
 	}
-	return anthropicResponse(msg, prefix)
+	resp, err := anthropicResponse(msg, prefix)
+	resp.RequestedOutput = maxTokens
+	return resp, err
 }
 
-func anthropicResponse(msg anthropic.BetaMessage, prefix string) (ChatResponse, error) {
+func anthropicUsage(msg anthropic.BetaMessage) Usage {
 	u := msg.Usage
-	resp := ChatResponse{Usage: Usage{
+	return Usage{
 		PromptTokens:           u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
 		CachedPromptTokens:     u.CacheReadInputTokens,
 		CacheWritePromptTokens: u.CacheCreationInputTokens,
 		CompletionTokens:       u.OutputTokens,
-	}}
+	}
+}
+
+func anthropicResponse(msg anthropic.BetaMessage, prefix string) (ChatResponse, error) {
+	resp := ChatResponse{Usage: anthropicUsage(msg)}
 	switch msg.StopReason {
 	case anthropic.BetaStopReasonEndTurn, anthropic.BetaStopReasonStopSequence:
 		resp.FinishReason = "stop"
 	case anthropic.BetaStopReasonToolUse:
 		resp.FinishReason = "tool_calls"
-	case anthropic.BetaStopReasonMaxTokens, anthropic.BetaStopReasonModelContextWindowExceeded:
+	case anthropic.BetaStopReasonModelContextWindowExceeded:
+		return resp, fmt.Errorf("llm.Anthropic: model context window exceeded")
+	case anthropic.BetaStopReasonMaxTokens:
 		resp.FinishReason = "length"
 	case anthropic.BetaStopReasonRefusal:
 		return resp, fmt.Errorf("llm.Anthropic: the model declined to answer")
@@ -98,7 +106,7 @@ func anthropicResponse(msg anthropic.BetaMessage, prefix string) (ChatResponse, 
 		case "thinking":
 			reasoning.WriteString(block.Thinking)
 		case "tool_use":
-			if block.ID == "" || block.Name == "" {
+			if !resp.OutputLimited() && (block.ID == "" || block.Name == "") {
 				return resp, fmt.Errorf("llm.Anthropic: tool call without id or name")
 			}
 			args := string(block.Input)
@@ -108,14 +116,15 @@ func anthropicResponse(msg anthropic.BetaMessage, prefix string) (ChatResponse, 
 			calls = append(calls, ToolCall{ID: block.ID, Name: block.Name, Arguments: args})
 		}
 	}
+	resp.Message = ChatMessage{Role: RoleAssistant, Content: content.String(), ReasoningContent: reasoning.String(), ToolCalls: calls}
+	if resp.OutputLimited() {
+		return resp, nil
+	}
 	raw, err := json.Marshal(msg.ToParam())
 	if err != nil {
 		return resp, fmt.Errorf("llm.Anthropic: encode the response: %w", err)
 	}
-	resp.Message = ChatMessage{
-		Role: RoleAssistant, Content: content.String(), ReasoningContent: reasoning.String(), ToolCalls: calls,
-		Native: native{Provider: providerAnthropic, Message: raw, Prefix: prefix}.encode(),
-	}
+	resp.Message.Native = native{Provider: providerAnthropic, Message: raw, Prefix: prefix}.encode()
 	return resp, nil
 }
 

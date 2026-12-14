@@ -76,7 +76,7 @@ func (p ModelProvider) Check() error {
 		case m.Calls < 0:
 			return fmt.Errorf("%w: %s: calls must not be negative", ErrInvalidModelProvider, Connection(p.ID, m.Name))
 		}
-		if err := m.Limits.Check(); err != nil {
+		if err := m.Limits.WithDefaults().Check(); err != nil {
 			return fmt.Errorf("%w: %s: limits: %w", ErrInvalidModelProvider, Connection(p.ID, m.Name), err)
 		}
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -22,9 +24,67 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const cutOffCall = "not run: the response reached the model's output limit before it was complete; do this in smaller steps, such as a long file written in parts"
+// A provider can give the same operation a new call ID. Match the decoded
+// arguments instead, ignoring command execution controls that do not change
+// the command itself.
+func callKey(name string, args map[string]any) string {
+	switch name {
+	case agent.WriteFileTool, agent.EditFileTool, agent.ReadFileTool:
+		args = maps.Clone(args)
+		if path, ok := args["path"].(string); ok {
+			args["path"] = filepath.Clean(path)
+		}
+	case agent.RunCommandTool:
+		args = maps.Clone(args)
+		if program, ok := args["program"].(string); ok {
+			args["program"] = strings.TrimSpace(program)
+		}
+		if dir, _ := args["work_dir"].(string); dir != "" {
+			args["work_dir"] = filepath.Clean(dir)
+		} else {
+			args["work_dir"] = "."
+		}
+		for _, k := range []string{"timeout_sec", "justification", "sandbox_permissions", tool.BackgroundArgument} {
+			delete(args, k)
+		}
+	}
+	raw, _ := json.Marshal(args)
+	return name + "\x00" + string(raw)
+}
 
-func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.ToolCall, cutOff bool) []conversation.Entry {
+func priorCalls(s *step, calls []llm.ToolCall) map[string]bool {
+	wanted := map[string]bool{}
+	for _, call := range calls {
+		wanted[call.Name] = true
+	}
+	seen := map[string]bool{}
+	changed := false
+	for _, it := range slices.Backward(s.items) {
+		if it.Turn != s.turn.ID || it.Kind == conversation.ItemUserMessage {
+			break
+		}
+		if it.Kind != conversation.ItemToolCall {
+			continue
+		}
+		read := s.specs[it.Call.Tool].Annotations.ReadOnlyHint
+		// A later mutation may make a fresh file observation necessary.
+		if read && (changed || it.Status != conversation.Done) {
+			continue
+		}
+		if !read {
+			changed = true
+		}
+		if !wanted[it.Call.Tool] {
+			continue
+		}
+		if args, err := parseArguments(it.Call.Arguments); err == nil {
+			seen[callKey(it.Call.Tool, args)] = true
+		}
+	}
+	return seen
+}
+
+func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.ToolCall, seen map[string]bool) []conversation.Entry {
 	item := uuid.NewString()
 	spec := s.specs[call.Name]
 	tc := conversation.ToolCall{Call: call.ID, Tool: call.Name, Server: spec.Provider, Arguments: call.Arguments, Response: response}
@@ -34,15 +94,19 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 		entries[0].Body = tc
 		return append(entries, conversation.Entry{Turn: s.turn.ID, Item: item, Body: conversation.ToolResult{Error: reason}})
 	}
-	if cutOff {
-		return end(cutOffCall)
-	}
 	if reason := unavailableReason(s, call.Name); reason != "" {
 		return end(reason)
 	}
 	args, err := parseArguments(call.Arguments)
 	if err != nil {
 		return end(err.Error())
+	}
+	if seen != nil {
+		key := callKey(call.Name, args)
+		if seen[key] {
+			return end("not run: duplicate operation after output recovery. Use the earlier result or inspect current state before choosing a different action.")
+		}
+		seen[key] = true
 	}
 	if s.workspace.Kind == account.HubWorkspace && s.workspace.Root == "" && spec.Provider == agent.WorkspaceProvider {
 		if r.prepareWorkspace == nil {

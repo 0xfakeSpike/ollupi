@@ -72,7 +72,7 @@ func TestGeminiStreamsAndReplaysSignatures(t *testing.T) {
 	if !strings.HasPrefix(call.ID, geminiCallPrefix) || call.Arguments != `{"q":"x"}` {
 		t.Errorf("call %+v", call)
 	}
-	if want := (Usage{PromptTokens: 12, CachedPromptTokens: 4, CompletionTokens: 5}); a.Usage != want {
+	if want := (Usage{PromptTokens: 12, CachedPromptTokens: 4, CompletionTokens: 5, ReasoningTokens: 2}); a.Usage != want {
 		t.Errorf("usage %+v, want %+v", a.Usage, want)
 	}
 

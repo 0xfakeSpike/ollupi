@@ -15,10 +15,21 @@ import (
 type Window struct {
 	model       string
 	inputTokens int
+	limits      llm.Limits
+}
+
+func (w Window) OutputLimit() int { return min(w.limits.Output, w.limits.Context) }
+
+// Plan against what even a full input leaves available. Keep this stable
+// across tool steps so the system prefix remains cacheable.
+func (w Window) budgetHint() string {
+	n := w.limits.Answer(w.inputTokens)
+	return fmt.Sprintf("Aim to finish each response in %d tokens or fewer, including reasoning. Follow any smaller runtime budget. Leave room for a complete answer or tool arguments. Split longer work into small steps and act early.", max(1, n-n/4))
 }
 
 func NewWindow(model string, limits llm.Limits) Window {
-	return Window{model: model, inputTokens: limits.Input()}
+	limits = limits.WithDefaults()
+	return Window{model: model, inputTokens: limits.Input(), limits: limits}
 }
 
 const (
@@ -60,6 +71,8 @@ type Context struct {
 	// so that the parts of a request can be stored and told apart by part.
 	Parts []string
 	Tools []llm.ToolSpec
+	// Tail is transient runtime guidance. Charge it to the window but never summarize it.
+	Tail []llm.ChatMessage
 }
 
 // System is the system prompt as the model sees it.
@@ -152,7 +165,7 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 			for _, e := range history {
 				messages = append(messages, e.messages...)
 			}
-			return messages
+			return append(messages, in.Tail...)
 		}
 		messages := join(history)
 		stats := measure(messages)

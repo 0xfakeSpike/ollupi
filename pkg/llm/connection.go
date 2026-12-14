@@ -181,8 +181,9 @@ func enveloped(body []byte) bool {
 }
 
 type connection struct {
-	limits map[string]Limits
-	calls  chan struct{}
+	discovery *discovery
+	limits    map[string]Limits
+	calls     chan struct{}
 }
 
 func newConnection(calls int, limits map[string]Limits) connection {
@@ -196,6 +197,11 @@ func (c connection) Limits(model string) (Limits, error) {
 	l, ok := c.limits[model]
 	if !ok {
 		return Limits{}, fmt.Errorf("llm: the context limits of model %q are not declared; declare them on its connection", model)
+	}
+	if c.discovery != nil {
+		l = c.discovery.info(model).fit(l)
+	} else {
+		l = l.WithDefaults()
 	}
 	if err := l.Check(); err != nil {
 		return Limits{}, fmt.Errorf("llm: limits of model %q: %w", model, err)
@@ -212,7 +218,11 @@ func (c connection) begin(ctx context.Context, req ChatRequest) (int, func(), er
 	if err != nil {
 		return 0, nil, err
 	}
-	return limits.Answer(req.InputTokens), release, nil
+	tokens := limits.Answer(req.InputTokens)
+	if req.OutputLimit > 0 {
+		tokens = min(tokens, req.OutputLimit)
+	}
+	return tokens, release, nil
 }
 
 func (c connection) acquire(ctx context.Context) (func(), error) {

@@ -143,7 +143,7 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 				return fmt.Errorf("run: the tools of the user: %w", err)
 			}
 		}
-		if err := s.prepare(r, set); err != nil {
+		if err := s.prepare(ctx, r, set); err != nil {
 			return err
 		}
 		switch a := s.action.(type) {
@@ -190,15 +190,17 @@ func (r *Runner) closeStranded(ctx context.Context, thread string) error {
 }
 
 type step struct {
-	action    agent.Action
-	th        store.Thread
-	workspace account.Workspace
-	settings  account.Settings
-	v         conversation.View
-	items     []conversation.Item
-	turn      conversation.Turn
-	role      agent.Role
-	window    prompt.Window
+	action       agent.Action
+	th           store.Thread
+	workspace    account.Workspace
+	settings     account.Settings
+	v            conversation.View
+	items        []conversation.Item
+	turn         conversation.Turn
+	role         agent.Role
+	window       prompt.Window
+	client       llm.Client
+	reasoningCut bool
 
 	set      tool.Set
 	checker  *policy.Checker
@@ -242,10 +244,20 @@ func (r *Runner) load(ctx context.Context, thread string) (*step, error) {
 	return s, nil
 }
 
-func (s *step) prepare(r *Runner, set tool.Set) error {
+func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 	limits, err := r.models.Limits(s.th.User, s.turn.Model)
 	if err != nil {
 		return fmt.Errorf("run: model %s: %w", s.turn.Model.Name, err)
+	}
+	if a, ok := s.action.(agent.CallModel); ok && a.Notice == nil {
+		s.client, err = r.models.Client(s.th.User, s.turn.Model)
+		if err != nil {
+			return fmt.Errorf("run: the model client of the user: %w", err)
+		}
+		limits = llm.ResolveLimits(ctx, s.client, s.turn.Model.Name, limits)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 	}
 	s.window = prompt.NewWindow(s.turn.Model.Name, limits)
 	s.items = prompt.Transcript(s.v)

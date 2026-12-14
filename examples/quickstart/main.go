@@ -37,8 +37,8 @@ func main() {
 	// The deployment serves one model, the one every turn runs on.
 	provider := account.ModelProvider{ID: "api", API: account.ModelAPI(cmp.Or(os.Getenv("OLLUPI_API"), "openai")), BaseURL: baseURL, APIKey: key,
 		Models: []account.ProviderModel{{Name: model, Calls: 4, Limits: llm.Limits{
-			Context: intEnv("OLLUPI_CONTEXT", 128_000),
-			Output:  intEnv("OLLUPI_OUTPUT", 8_192),
+			Context: intEnv("OLLUPI_CONTEXT", 0),
+			Output:  intEnv("OLLUPI_OUTPUT", 0),
 		}}}}
 	if err := provider.Check(); err != nil {
 		log.Fatalf("quickstart: %v", err)

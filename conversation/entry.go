@@ -103,6 +103,19 @@ type ModelResponded struct {
 	Stats      ContextStats
 	Native     []byte
 	Compaction bool
+	Truncated  *Truncation `json:",omitempty"`
+	Recovery   bool        `json:",omitempty"`
+}
+
+// Truncation holds only the new visible fragment. No partial tool arguments,
+// provider-native message or private reasoning may enter replay from here.
+type Truncation struct {
+	RequestedOutput   int
+	RequestedThinking int `json:",omitempty"`
+	ReasoningTokens   int64
+	Kind              string
+	Item              string
+	Text              string
 }
 
 type ModelFailed struct {

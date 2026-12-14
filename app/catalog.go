@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
@@ -47,6 +48,13 @@ func (a *App) readCatalog(ctx context.Context, fn func(store.Reader) error) erro
 // model finishes on its client. A user's choice of a model no longer served
 // falls back to the first.
 func (a *App) SetCatalog(ctx context.Context, providers []account.ModelProvider) error {
+	providers = slices.Clone(providers)
+	for i, p := range providers {
+		providers[i].Models = slices.Clone(p.Models)
+		for j, m := range p.Models {
+			providers[i].Models[j].Limits.Context = m.Limits.WithDefaults().Context
+		}
+	}
 	if err := account.CheckCatalog(providers); err != nil {
 		return err
 	}

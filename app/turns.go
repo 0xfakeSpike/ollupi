@@ -337,7 +337,7 @@ func (a *App) fits(model llm.Model, v conversation.View, text string, atts []con
 	if !ok {
 		return llm.Limits{}, fmt.Errorf("%w: model %q is no longer served; select another model", ErrInvalidMessage, model.Connection)
 	}
-	limits := m.Limits
+	limits := m.Limits.WithDefaults()
 	if tokens, budget := llm.EstimateTokens(text), max(256, limits.Input()*messagePercent/100); tokens > budget {
 		return llm.Limits{}, fmt.Errorf("%w: the message takes about %d tokens, and model %s takes at most %d in one message; send long text as a file attachment",
 			ErrInvalidMessage, tokens, model.Name, budget)

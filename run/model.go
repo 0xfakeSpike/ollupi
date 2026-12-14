@@ -38,42 +38,109 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 	if err != nil {
 		return err
 	}
+	b := recoveryOf(s)
+	recovering := b.kind != ""
+	limit := 0
+	if recovering {
+		if err := b.check(ctx, s.role.MaxModelCalls); err != nil {
+			return r.modelFailure(ctx, s, b, err, nil)
+		}
+		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
+		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
+	}
 	req, err := s.window.Next(in)
 	if err != nil {
+		if recovering {
+			return r.modelFailure(ctx, s, b, err, nil)
+		}
 		return fmt.Errorf("run: %w", err)
 	}
 	if req.NeedsCompaction {
 		return r.compact(ctx, s, req)
 	}
+	s.reasoningCut = b.kind == "reasoning" || b.kind == "empty"
 	choice := llm.ToolChoiceAuto
 	if a.NoTools {
 		choice = llm.ToolChoiceNone
 	}
-	ans := modelAnswer{response: uuid.NewString(), message: uuid.NewString(), reasoning: uuid.NewString(), sent: time.Now().UTC()}
-	resp, err := r.send(ctx, s, ans.response, req, in.Tools, choice, func(d llm.Delta) {
+	ans := modelAnswer{response: uuid.NewString(), message: cmp.Or(b.item, uuid.NewString()), reasoning: uuid.NewString(), sent: time.Now().UTC(), said: utf16Len(b.text)}
+	publish := func(d llm.Delta) {
 		var events []store.Event
 		for _, delta := range ans.hear(s.turn.ID, d) {
 			events = append(events, store.Event{User: s.th.User, Thread: s.th.ID, Delta: &delta})
 		}
 		r.st.Feed().Publish(events, nil)
-	})
+	}
+	// With a prefix, wait for the complete continuation before publishing it.
+	// It may echo an arbitrary part of the text already sent to the client.
+	stream := publish
+	if b.text != "" {
+		stream = nil
+	}
+	resp, err := r.send(ctx, s, ans.response, req, in.Tools, choice, limit, stream)
+	record := conversation.ModelResponded{Response: ans.response, Usage: usage(resp), Stats: req.Stats, Recovery: recovering}
+	if recovering {
+		b.total++
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err == nil {
-		err = checkResponse(resp, choice)
+		if resp.OutputLimited() {
+			// Reject the whole batch before prepare, approval or native replay. A
+			// syntactically valid prefix does not prove a streamed batch is complete.
+			record.Truncated = &conversation.Truncation{Kind: cutKind(resp.Message), Item: ans.message,
+				RequestedOutput: resp.RequestedOutput, RequestedThinking: resp.RequestedThinking, ReasoningTokens: resp.Usage.ReasoningTokens}
+		} else {
+			err = checkResponse(resp, choice)
+		}
 	}
 	if err != nil {
-		cause := fmt.Errorf("run: model call: %w", err)
-		if ctx.Err() != nil {
-			return cause
+		return r.modelFailure(ctx, s, b, err, &record)
+	}
+	m := &resp.Message
+	if b.text != "" {
+		visible := strings.TrimSpace(m.Content) != ""
+		m.Content = novelText(b.text, m.Content)
+		if visible && len(m.ToolCalls) == 0 && strings.TrimSpace(m.Content) == "" {
+			return r.modelFailure(ctx, s, b, errors.New("repeated output without progress"), &record)
 		}
-		failed := conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.ModelFailed{Error: cause.Error()}}
-		return errors.Join(cause, r.append(ctx, s.th.ID, failed))
+		if b.kind == "tools" && m.Content != "" && !strings.HasSuffix(b.text, "\n") {
+			m.Content = "\n" + m.Content
+		}
+		publish(llm.Delta{Content: m.Content})
 	}
-	entries := ans.entries(s.turn.ID, resp, req.Stats)
-	cutOff := resp.FinishReason == "length"
-	for _, call := range resp.Message.ToolCalls {
-		entries = append(entries, r.decide(ctx, s, ans.response, call, cutOff)...)
+	var entries []conversation.Entry
+	if cut := record.Truncated; cut != nil {
+		if strings.TrimSpace(m.Content) != "" {
+			cut.Text = m.Content
+		}
+		entries = []conversation.Entry{{Turn: s.turn.ID, Body: record}}
+	} else {
+		record.Native = m.Native
+		if b.text != "" {
+			m.Content = b.text + m.Content
+			// A native text message would replay only the last fragment. Preserve
+			// signed tool blocks when the model resumed work with a tool instead.
+			if len(m.ToolCalls) == 0 {
+				record.Native = nil
+			}
+		}
+		entries = ans.entries(s.turn.ID, *m, record)
+		var seen map[string]bool
+		if b.guard && len(m.ToolCalls) > 0 {
+			seen = priorCalls(s, m.ToolCalls)
+		}
+		for _, call := range m.ToolCalls {
+			entries = append(entries, r.decide(ctx, s, ans.response, call, seen)...)
+		}
 	}
-	return r.st.Update(ctx, func(tx store.Tx) error {
+	return r.commitAnswer(ctx, s, b, record, entries)
+}
+
+func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record conversation.ModelResponded, entries []conversation.Entry) error {
+	committed := false
+	err := r.st.Update(ctx, func(tx store.Tx) error {
 		v, err := tx.View(s.th.ID)
 		if err != nil {
 			return err
@@ -82,11 +149,27 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 			return it.Kind == conversation.ItemUserMessage && it.Seq > s.v.Head
 		})
 		if heardSince {
-			return nil
+			// Charge a superseded generation without attaching its text or
+			// actions to the user's new instruction.
+			if record.Usage == (conversation.Usage{}) {
+				return nil
+			}
+			record.Truncated, record.Native = nil, nil
+			entries = []conversation.Entry{{Turn: s.turn.ID, Body: record}}
+		} else {
+			committed = true
 		}
 		_, err = tx.Append(s.th.ID, entries...)
 		return err
 	})
+	if err == nil && committed {
+		if record.Truncated != nil {
+			b.logCut(s.turn.ID, record.Truncated, record.Usage)
+		} else if record.Recovery {
+			b.log(s.turn.ID, "resumed", b.kind, record.Usage)
+		}
+	}
+	return err
 }
 
 type modelAnswer struct {
@@ -122,27 +205,34 @@ func utf16Len(s string) int {
 	return n
 }
 
-func (a *modelAnswer) entries(turn string, resp llm.ChatResponse, stats conversation.ContextStats) []conversation.Entry {
-	entries := []conversation.Entry{{Turn: turn, Body: conversation.ModelResponded{Response: a.response, Usage: usage(resp), Stats: stats, Native: resp.Message.Native}}}
-	if text := resp.Message.ReasoningContent; text != "" {
+func (a *modelAnswer) entries(turn string, m llm.ChatMessage, record conversation.ModelResponded) []conversation.Entry {
+	entries := []conversation.Entry{{Turn: turn, Body: record}}
+	if text := m.ReasoningContent; text != "" {
 		thinking := conversation.Reasoning{Text: text, Response: a.response, Started: cmp.Or(a.began, a.sent), Ended: cmp.Or(a.answered, time.Now().UTC())}
 		entries = append(entries, conversation.Entry{Turn: turn, Item: a.reasoning, Body: thinking})
 	}
-	if text := resp.Message.Content; text != "" {
+	if text := m.Content; text != "" {
 		entries = append(entries, conversation.Entry{Turn: turn, Item: a.message, Body: conversation.AgentMessage{Text: text, Response: a.response}})
 	}
 	return entries
 }
 
 func checkResponse(resp llm.ChatResponse, choice llm.ToolChoice) error {
+	if resp.OutputLimited() {
+		return errors.New("the answer was cut off by the model's output limit")
+	}
 	if len(resp.Message.ToolCalls) > 0 {
 		if choice == llm.ToolChoiceNone {
 			return errors.New("the model called tools after tool use stopped")
 		}
+		ids := map[string]bool{}
+		for _, call := range resp.Message.ToolCalls {
+			if call.ID == "" || call.Name == "" || ids[call.ID] {
+				return errors.New("missing tool identity or duplicate call ID in response")
+			}
+			ids[call.ID] = true
+		}
 		return nil
-	}
-	if resp.FinishReason == "length" {
-		return errors.New("the answer was cut off by the model's output limit")
 	}
 	if strings.TrimSpace(resp.Message.Content) == "" {
 		return fmt.Errorf("the model returned neither a tool call nor an answer (finish_reason=%s)", resp.FinishReason)
@@ -242,12 +332,13 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 
 func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error {
 	response := uuid.NewString()
-	resp, err := r.send(ctx, s, response, req, nil, llm.ToolChoiceNone, nil)
+	resp, err := r.send(ctx, s, response, req, nil, llm.ToolChoiceNone, 0, nil)
 	if err == nil {
 		err = checkResponse(resp, llm.ToolChoiceNone)
 	}
 	if err != nil {
-		return fmt.Errorf("run: compaction: %w (the request carried %d tokens)", err, req.Stats.CalibratedTokens)
+		cause := fmt.Errorf("compaction: %w (the request carried %d tokens)", err, req.Stats.CalibratedTokens)
+		return r.modelFailure(ctx, s, recoveryOf(s), cause, &conversation.ModelResponded{Response: response, Usage: usage(resp), Stats: req.Stats, Compaction: true})
 	}
 	// The next step rebuilds from the committed view, including any input
 	// that arrived while summarizing. Keep rendering out of the write lock.
@@ -256,11 +347,11 @@ func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error
 		conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
 }
 
-func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
-	client, err := r.models.Client(s.th.User, s.turn.Model)
-	if err != nil {
-		return llm.ChatResponse{}, fmt.Errorf("the model client of the user: %w", err)
+func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, limit int, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return llm.ChatResponse{}, err
 	}
+	var err error
 	redactor := redact.New(s.settings.RedactionKey)
 	mask := func(text string) string { return text }
 	if s.settings.Redaction {
@@ -296,8 +387,8 @@ func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Requ
 		return llm.ChatResponse{}, err
 	}
 	content, reasoning := redactor.Stream(), redactor.Stream()
-	resp, err := client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
-		InputTokens: req.Stats.CalibratedTokens}, func(d llm.Delta) {
+	resp, err := s.client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
+		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, ReasoningCut: s.reasoningCut}, func(d llm.Delta) {
 		llm.Emit(onDelta, llm.Delta{Content: content.Write(d.Content), Reasoning: reasoning.Write(d.Reasoning)})
 	})
 	llm.Emit(onDelta, llm.Delta{Content: content.Flush(), Reasoning: reasoning.Flush()})

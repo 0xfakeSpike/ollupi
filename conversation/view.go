@@ -50,6 +50,8 @@ type Response struct {
 	Stats      ContextStats
 	Native     []byte
 	Compaction bool
+	Truncated  *Truncation `json:",omitempty"`
+	Recovery   bool        `json:",omitempty"`
 }
 
 type ItemKind string
@@ -168,7 +170,7 @@ func (v *View) Apply(e Entry) {
 		it := &v.Items[v.item[e.Item]]
 		it.StartedAt, it.CompletedAt = b.Started, &b.Ended
 	case ModelResponded:
-		v.Responses = append(v.Responses, Response{ID: b.Response, Turn: e.Turn, Seq: e.Seq, Usage: b.Usage, Stats: b.Stats, Native: b.Native, Compaction: b.Compaction})
+		v.Responses = append(v.Responses, Response{ID: b.Response, Turn: e.Turn, Seq: e.Seq, Usage: b.Usage, Stats: b.Stats, Native: b.Native, Compaction: b.Compaction, Truncated: b.Truncated, Recovery: b.Recovery})
 		t := &v.Turns[v.turn[e.Turn]]
 		t.Usage = t.Usage.Plus(b.Usage)
 		t.Responses = append(t.Responses, ResponseUsage{Response: b.Response, Usage: b.Usage, Stats: b.Stats})
@@ -404,6 +406,9 @@ func (v View) Answered(turn string) bool {
 		return false
 	}
 	latest := v.Responses[i]
+	if latest.Truncated != nil {
+		return false
+	}
 	answered := false
 	for _, it := range v.ItemsOf(turn) {
 		switch {

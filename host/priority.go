@@ -24,6 +24,10 @@ type scheduledClient struct {
 	background bool
 }
 
+func (c scheduledClient) ResolveLimits(ctx context.Context, model string, declared llm.Limits) llm.Limits {
+	return llm.ResolveLimits(ctx, c.Client, model, declared)
+}
+
 func (c scheduledClient) Chat(ctx context.Context, req llm.ChatRequest, delta func(llm.Delta)) (llm.ChatResponse, error) {
 	g := c.gate
 	g.mu.Lock()

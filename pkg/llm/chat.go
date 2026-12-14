@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type Client interface {
@@ -111,11 +112,13 @@ func (m Model) Clone() Model {
 }
 
 type ChatRequest struct {
-	Model       Model
-	Messages    []ChatMessage
-	Tools       []ToolSpec
-	ToolChoice  ToolChoice
-	InputTokens int
+	Model        Model
+	Messages     []ChatMessage
+	Tools        []ToolSpec
+	ToolChoice   ToolChoice
+	InputTokens  int
+	OutputLimit  int  // Optional lower ceiling for this request.
+	ReasoningCut bool // Last generation exhausted its budget without an answer.
 }
 
 type Usage struct {
@@ -123,12 +126,25 @@ type Usage struct {
 	CachedPromptTokens     int64
 	CacheWritePromptTokens int64
 	CompletionTokens       int64
+	ReasoningTokens        int64 // Reported subset of CompletionTokens, never added again.
 }
 
 type ChatResponse struct {
-	Message      ChatMessage
-	FinishReason string
-	Usage        Usage
+	Message           ChatMessage
+	FinishReason      string
+	RequestedOutput   int // Actual ceiling sent to the provider after applying all limits.
+	RequestedThinking int // Subset reserved as a reasoning ceiling, if supported.
+	Usage             Usage
+}
+
+// OutputLimited requires an explicit provider signal. A transport failure
+// or an EOF without a finish reason is not permission to retry.
+func (r ChatResponse) OutputLimited() bool {
+	switch strings.ToLower(strings.TrimSpace(r.FinishReason)) {
+	case "length", "max_tokens", "max_output_tokens", "max_completion_tokens":
+		return true
+	}
+	return false
 }
 
 type Delta struct {
