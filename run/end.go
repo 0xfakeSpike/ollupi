@@ -75,10 +75,15 @@ func EndTurn(tx store.Tx, thread, expected string, status conversation.End, reas
 	if _, err := tx.Append(thread, entries...); err != nil {
 		return err
 	}
-	if th.Parent == "" {
-		return nil
+	if th.Parent != "" {
+		return report(tx, th, v, turn, status, reason)
 	}
-	return report(tx, th, v, turn, status, reason)
+	if status == conversation.Completed {
+		if _, requested := radarArchive(th, v); requested {
+			return archiveReview(tx, thread)
+		}
+	}
+	return nil
 }
 
 func report(tx store.Tx, th store.Thread, v conversation.View, turn conversation.Turn, status conversation.End, reason string) error {

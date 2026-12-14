@@ -279,12 +279,22 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 			allowlist = append(allowlist, t.Name)
 		}
 	}
+	offerArchive, _ := radarArchive(s.th, s.v)
+	offerArchive = offerArchive && s.workspace.Kind == account.ProjectWorkspace && s.specs[agent.ArchiveSelfTool].Provider == agent.ConversationsProvider
+	core := s.role.Core
+	if offerArchive {
+		core = slices.Concat(core, []string{agent.ArchiveSelfTool})
+		layers = append(layers, policy.Layer{Of: "Radar review", Settings: policy.Settings{Rules: policy.Rules{Allow: []string{agent.ArchiveSelfTool}}}})
+	}
 	checker, err := policy.New(layers, allowlist, box)
 	if err != nil {
 		return fmt.Errorf("run: the permission settings: %w", err)
 	}
 	var visible []prompt.Tool
 	for _, t := range agent.Launchable(checker.Tools()) {
+		if t.Name == agent.ArchiveSelfTool && !offerArchive {
+			continue
+		}
 		radarScreenshot := s.role.Name == agent.RadarMain && t.Name == "browser_screenshot"
 		if !s.turn.Model.Images && (t.Name == "browser_x_photo" || radarScreenshot) {
 			continue
@@ -297,7 +307,7 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: description, Schema: spec.Schema})
 	}
 	s.set, s.checker = set, checker
-	s.sent, s.deferred = s.window.Offer(visible, s.role.Core, s.items)
+	s.sent, s.deferred = s.window.Offer(visible, core, s.items)
 	return nil
 }
 

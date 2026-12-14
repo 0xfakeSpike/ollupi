@@ -55,6 +55,7 @@ const (
 	ReadConversationTool    = "read_conversation"
 	FindConversationsTool   = "find_conversations"
 	ReadTraceTool           = "read_conversation_trace"
+	ArchiveSelfTool         = "archive_self"
 	AddTodoTool             = "add_todo"
 	UpdateTodoTool          = "update_todo"
 	ListTodosTool           = "list_todos"
@@ -117,11 +118,19 @@ var hubCoreTools = []string{StartConversationTool, SendMessageTool, ListModelsTo
 
 // Explicitly opt in to reading tools. New browser actions must not silently
 // acquire access to an unattended account.
-var radarTools = []string{
-	"browser_x_feed", "browser_x_photo", "radar_projects", "radar_decide",
+var radarBrowserReads = []string{
+	"browser_x_feed", "browser_x_photo",
 	"browser_tabs", "browser_snapshot", "browser_scroll", "browser_screenshot",
 	"browser_navigate", "browser_open", "browser_back",
 }
+
+var radarTools = slices.Concat(radarBrowserReads, []string{"radar_projects", "radar_decide"})
+
+// RadarBrowserRead is the set of browser actions trusted for unattended reading.
+func RadarBrowserRead(name string) bool {
+	return slices.Contains(radarBrowserReads, name)
+}
+
 var roles = map[Name]Role{
 	RadarMain: {Name: RadarMain, Kind: MainKind, Rules: radarRules, Core: radarTools, Own: []policy.Layer{{Of: "Radar", Providers: []string{RadarProvider, BrowserProvider}, OnlyTools: radarTools, Settings: policy.Settings{Rules: policy.Rules{Allow: []string{"radar_decide"}}}}}, Limits: Limits{MaxModelCalls: 36, MaxToolCalls: 65, MaxConsecutiveFailures: 3}},
 	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,
@@ -151,6 +160,9 @@ func RoleOf(name Name) (Role, bool) {
 func Having(t policy.Tool) []Name {
 	out := []Name{}
 	for _, name := range Names {
+		if t.Name == ArchiveSelfTool && name != FullMain && name != CompactMain {
+			continue
+		}
 		if policy.Kept(roles[name].Own, t) {
 			out = append(out, name)
 		}

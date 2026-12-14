@@ -3,6 +3,12 @@ package host
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/conversation"
@@ -10,15 +16,12 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
-	"slices"
-	"strings"
-	"testing"
-	"time"
 )
 
 type radarModel struct {
 	calls   chan llm.ChatRequest
 	project string
+	discard bool
 }
 
 func (*radarModel) Limits(string) (llm.Limits, error) { return window, nil }
@@ -29,12 +32,17 @@ func (m *radarModel) Chat(ctx context.Context, r llm.ChatRequest, _ func(llm.Del
 		return llm.ChatResponse{}, ctx.Err()
 	}
 	result := llm.ChatResponse{FinishReason: "stop", Message: llm.ChatMessage{Role: llm.RoleAssistant, Content: "reviewed"}}
-	if !strings.Contains(r.Messages[0].Content, "You are Radar") {
-		return result, nil
-	}
 	last := r.Messages[len(r.Messages)-1]
 	call := llm.ToolCall{ID: "feed", Name: "browser_x_feed", Arguments: `{"action":"home"}`}
-	if last.Role == llm.RoleTool {
+	if !strings.Contains(r.Messages[0].Content, "You are Radar") {
+		if !m.discard || !slices.ContainsFunc(r.Tools, func(s llm.ToolSpec) bool { return s.Name == "archive_self" }) {
+			return result, nil
+		}
+		call = llm.ToolCall{ID: "check", Name: "glob", Arguments: `{"pattern":"README*"}`}
+		if last.Role == llm.RoleTool {
+			call = llm.ToolCall{ID: "archive", Name: "archive_self", Arguments: `{"reason":"Duplicate lead, no follow-up."}`}
+		}
+	} else if last.Role == llm.RoleTool {
 		if !strings.Contains(last.Content, "opening") {
 			return result, nil
 		}
@@ -47,14 +55,15 @@ func (m *radarModel) Chat(ctx context.Context, r llm.ChatRequest, _ func(llm.Del
 }
 
 func TestRadarScansAndHandsOffWithoutHub(t *testing.T) {
-	t.Run("text", func(t *testing.T) { testRadarScan(t, false) })
-	t.Run("vision", func(t *testing.T) { testRadarScan(t, true) })
+	t.Run("text", func(t *testing.T) { testRadarScan(t, false, false) })
+	t.Run("vision", func(t *testing.T) { testRadarScan(t, true, false) })
+	t.Run("discard duplicate", func(t *testing.T) { testRadarScan(t, false, true) })
 }
 
-func testRadarScan(t *testing.T, vision bool) {
+func testRadarScan(t *testing.T, vision, discard bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	m := &radarModel{calls: make(chan llm.ChatRequest, 10)}
+	m := &radarModel{calls: make(chan llm.ChatRequest, 10), discard: discard}
 	h, err := New(ctx, Config{Home: t.TempDir(), Name: "Ollupi", Dial: func(account.ModelProvider, account.ProviderModel) (llm.Client, error) { return m, nil }, Sandboxes: thisMachine(t), Sandbox: "local"})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +83,11 @@ func testRadarScan(t *testing.T, vision bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project := account.Workspace{ID: "me", Kind: account.ProjectWorkspace, Environment: radar.Environment, Name: "me", Root: t.TempDir(), Created: time.Now(), Updated: time.Now()}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := account.Workspace{ID: "me", Kind: account.ProjectWorkspace, Environment: radar.Environment, Name: "me", Root: root, Created: time.Now(), Updated: time.Now()}
 	err = h.Store.Update(ctx, func(tx store.Tx) error { return tx.PutWorkspace("u", project) })
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +129,9 @@ func testRadarScan(t *testing.T, vision bool) {
 		slices.Sort(names)
 		return names
 	}
+	if slices.Contains(toolNames(baseline), "archive_self") || strings.Contains(baseline.Messages[0].Content, "archive_self") {
+		t.Fatal("ordinary project thread offered archive_self")
+	}
 	th, err := h.App.StartThread(ctx, "u", radar.ID, "", "scan")
 	if err != nil {
 		t.Fatal(err)
@@ -136,8 +152,13 @@ func testRadarScan(t *testing.T, vision bool) {
 			}
 			if !scan {
 				got, want := toolNames(req), toolNames(baseline)
+				last := req.Messages[len(req.Messages)-1]
+				if last.ToolCallID != "archive" {
+					want = append(want, "archive_self")
+					slices.Sort(want)
+				}
 				if !slices.Equal(got, want) {
-					t.Fatalf("project tools %v, ordinary tools %v", got, want)
+					t.Fatalf("project tools %v, want %v, last message %+v", got, want, last)
 				}
 				system := req.Messages[0].Content
 				for _, name := range []string{"web_fetch", "browser_snapshot", "run_command", "write_file"} {
@@ -148,7 +169,7 @@ func testRadarScan(t *testing.T, vision bool) {
 				if strings.Contains(system, "Use only relevant project files") {
 					t.Fatal("unexpected read-only instructions")
 				}
-				reviewed = true
+				reviewed = !discard || last.ToolCallID == "archive"
 				continue
 			}
 			want := append(slices.Clone(reads), "radar_decide", "radar_projects", "browser_x_feed")
@@ -175,6 +196,27 @@ func testRadarScan(t *testing.T, vision bool) {
 				items, _, err := h.App.RadarLog(ctx, "u")
 				if err != nil || len(items) != 1 || len(items[0].Targets) != 1 {
 					t.Fatalf("%+v %v", items, err)
+				}
+				id := items[0].Targets[0].ThreadID
+				dst, page, _, _, err := h.App.Page(ctx, "u", id, 0, 20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if dst.Status != conversation.ThreadIdle {
+					continue
+				}
+				if (dst.Archived != nil) != discard || len(page.Turns) != 1 || page.Turns[0].Ended == nil || page.Turns[0].Ended.Status != conversation.Completed {
+					t.Fatalf("review %+v, items %+v", dst, page.Items)
+				}
+				if discard {
+					if !slices.ContainsFunc(page.Items, func(it conversation.Item) bool {
+						return it.Call != nil && it.Call.Tool == "archive_self" && it.Status == conversation.Done && strings.Contains(it.Call.Arguments, "Duplicate lead")
+					}) {
+						t.Fatal("lost archive reason")
+					}
+					if restored, err := h.App.ArchiveThread(ctx, "u", id, false); err != nil || restored.Archived != nil {
+						t.Fatalf("restore: %+v %v", restored, err)
+					}
 				}
 				return
 			}
