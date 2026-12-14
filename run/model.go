@@ -47,6 +47,10 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		}
 		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
 		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
+	} else if !a.NoTools && len(in.Tools) > 0 {
+		if hint := s.progressReminder(b.calls); hint != "" {
+			in.Tail = append(in.Tail, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
+		}
 	}
 	req, err := s.window.Next(in)
 	if err != nil {
@@ -136,6 +140,32 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		}
 	}
 	return r.commitAnswer(ctx, s, b, record, entries)
+}
+
+// Count prior non-compaction responses in this turn. Tail keeps the reminder
+// out of subsequent requests and checkpoint summaries.
+func (s *step) progressReminder(calls int) string {
+	if s.role.Name != agent.FullMain && s.role.Name != agent.CompactMain {
+		return ""
+	}
+	if calls != 8 && (calls == 0 || calls%20 != 0) {
+		return ""
+	}
+	available := func(name string) bool {
+		match := func(t prompt.Tool) bool { return t.Name == name }
+		return slices.ContainsFunc(s.sent, match) || slices.ContainsFunc(s.deferred, match)
+	}
+	hint := "[runtime] Check actual progress against the user's latest requirements. If you have enough information, take the next useful action and verify the result."
+	if available(agent.PlanTool) {
+		hint += " Use update_plan if it helps track the remaining work."
+	}
+	if calls >= 20 {
+		hint += " Reconsider any approach that isn't working."
+		if available(string(agent.VerifySub)) {
+			hint += " For substantial finished work, consider verify-sub-agent for an independent check."
+		}
+	}
+	return hint
 }
 
 func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record conversation.ModelResponded, entries []conversation.Entry) error {

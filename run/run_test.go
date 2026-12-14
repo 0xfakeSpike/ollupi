@@ -18,6 +18,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -204,6 +205,90 @@ func TestATurnReadsAFileAndAnswers(t *testing.T) {
 	}
 	if strings.Join(deltas, "") != "it says hello" {
 		t.Errorf("deltas %q", deltas)
+	}
+}
+
+func TestProgressReminderIsTransientAndCountsResponses(t *testing.T) {
+	f := setup(t, func(tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"ok"`)} })
+	f.ask("th", "inspect the files")
+	f.append("th", conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "summary", Compaction: true}})
+	calls := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		calls++
+		want := calls == 9 || calls == 21 || calls == 41
+		found := false
+		for i, m := range req.Messages {
+			if strings.HasPrefix(m.Content, "[runtime]") {
+				if i != len(req.Messages)-1 || m.Role != llm.RoleUser || req.ToolChoice != llm.ToolChoiceAuto {
+					t.Fatalf("unexpected runtime guidance on call %d: %+v", calls, m)
+				}
+				found = true
+			}
+		}
+		if found != want {
+			t.Fatalf("call %d: reminder=%v, want %v", calls, found, want)
+		}
+		if calls == 42 {
+			return answer("done")
+		}
+		read := llm.ToolCall{ID: strconv.Itoa(calls), Name: agent.ReadFileTool, Arguments: `{"path":"a"}`}
+		if calls == 1 {
+			return reply("", read, llm.ToolCall{ID: "extra", Name: agent.ReadFileTool, Arguments: `{"path":"b"}`})
+		}
+		return reply("", read)
+	}
+	f.run("th")
+	if calls != 42 || len(f.view("th").Items) != 44 { // user, 42 reads, final answer
+		t.Fatalf("unexpected calls or history: %d calls, %s", calls, kinds(f.view("th")))
+	}
+}
+
+func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
+	for _, recovering := range []bool{true, false} {
+		f := setup(t, nil)
+		f.ask("th", "finish")
+		for i := range 8 {
+			response := conversation.ModelResponded{Response: strconv.Itoa(i)}
+			if recovering && i == 7 {
+				response.Truncated = &conversation.Truncation{Kind: "empty", Item: "msg"}
+			}
+			f.append("th", conversation.Entry{Turn: "t1", Body: response})
+		}
+		if !recovering {
+			f.append("th", conversation.Entry{Turn: "t1", Item: "stop", Body: conversation.Notice{Text: "Stop using tools."}})
+		}
+		f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+			last := req.Messages[len(req.Messages)-1].Content
+			if recovering && !strings.HasPrefix(last, "[runtime] Output limit reached.") ||
+				!recovering && (last != "Stop using tools." || req.ToolChoice != llm.ToolChoiceNone) {
+				t.Fatalf("recovering=%v: unexpected guidance %q", recovering, last)
+			}
+			return answer("done")
+		}
+		f.run("th")
+	}
+}
+
+func TestProgressReminderUsesAvailableToolsAndMainRoles(t *testing.T) {
+	s := step{role: agent.Role{Name: agent.FullMain}}
+	if hint := s.progressReminder(20); strings.Contains(hint, agent.PlanTool) || strings.Contains(hint, string(agent.VerifySub)) {
+		t.Fatalf("recommended unavailable tools: %s", hint)
+	}
+	s.sent = []prompt.Tool{{Name: agent.PlanTool}}
+	s.deferred = []prompt.Tool{{Name: string(agent.VerifySub)}}
+	for _, name := range agent.Names {
+		s.role.Name = name
+		early, late := s.progressReminder(8), s.progressReminder(20)
+		if name != agent.FullMain && name != agent.CompactMain {
+			if early != "" || late != "" {
+				t.Errorf("reminded %s", name)
+			}
+			continue
+		}
+		if !strings.Contains(early, agent.PlanTool) || strings.Contains(early, string(agent.VerifySub)) ||
+			!strings.Contains(late, string(agent.VerifySub)) {
+			t.Errorf("%s: early=%q, late=%q", name, early, late)
+		}
 	}
 }
 
