@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 
+EDITS = ("edit_file", "write_file")
+
+
 def answers(items):
     last = {}
     for it in items:
@@ -28,7 +31,7 @@ def numbers(text):
     return found
 
 
-def run(check, said):
+def run(check, said, items):
     kind = check["kind"]
     if kind == "any":
         text = folded(said[check.get("turn", -1)])
@@ -52,6 +55,19 @@ def run(check, said):
         text = folded(path.read_text())
         missing = [n for n in check.get("contains", []) if folded(n) not in text]
         return not missing, "missing %s" % missing
+    if kind == "contains":
+        path = Path(check["path"])
+        if not path.is_file():
+            return False, "%s is missing" % path
+        text = folded(path.read_text())
+        return any(folded(n) in text for n in check["of"]), "%s has none of %s" % (path, check["of"])
+    if kind == "rerun":
+        calls = [it for it in items if it["type"] == "toolCall" and it.get("status") == "completed"]
+        last = max((i for i, it in enumerate(calls) if it["tool"] in EDITS), default=None)
+        if last is None:
+            return False, "nothing was edited"
+        ran = [it for it in calls[last + 1:] if it["tool"] == "run_command" and re.search(check["pattern"], str(it.get("arguments", "")))]
+        return bool(ran), "no command matching %r ran after the last edit" % check["pattern"]
     if kind == "sha256":
         got = hashlib.sha256(Path(check["path"]).read_bytes()).hexdigest()
         return got == check["value"], "%s was changed" % check["path"]
@@ -79,7 +95,7 @@ def main():
     for i, check in enumerate(expect["checks"]):
         name = "%s[%d] %s" % (expect["name"], i, check["kind"])
         try:
-            ok, why = run(check, said)
+            ok, why = run(check, said, data["items"])
         except IndexError:
             ok, why = False, "no answer to that message"
         except Exception as e:

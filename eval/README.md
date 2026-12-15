@@ -52,13 +52,13 @@ Iterate with a cheap model, and confirm with the model ollupi will run on: what 
 - [smoke](subsets/smoke.txt): ten tasks, two easy, seven medium, one hard. For iterating; read its trials freely.
 - [holdout](subsets/holdout.txt): twenty other tasks, one easy, sixteen medium, three hard. For confirming.
 - `all`: the 89 tasks, for a result to state in public.
-- `probe`: eleven everyday tasks of ollupi's own, [below](#probe), for how much a task costs rather than whether it can be done.
+- `probe`: thirteen everyday tasks of ollupi's own, [below](#probe): eleven for how much a task costs rather than whether it can be done, two for whether it judges an everyday request right.
 
 Both subsets were picked by hand, each task needing 2 GB and none a virtual machine or a large model, so their scores compare versions of ollupi, not ollupi with the leaderboard.
 
 ## Probe
 
-Terminal-Bench asks whether a hard task gets done. The probe asks what an easy one costs: the model responses, tool calls and tokens ollupi spends on the kind of request a person sends it every day, so that a change to the prompt or the tools can be told to make it cheaper without making it worse. Every task is one a capable agent finishes in a few calls; spending more is what to look at.
+Terminal-Bench asks whether a hard task gets done. The probe asks what an easy one costs: the model responses, tool calls and tokens ollupi spends on the kind of request a person sends it every day, so that a change to the prompt or the tools can be told to make it cheaper without making it worse. Every task is one a capable agent finishes in a few calls; spending more is what to look at. The two `judgment` tasks check instead what a prompt change is meant to improve: stopping at a plan when only a plan was asked for, running the test again after a fix, and not claiming a service works when only a local check ran.
 
 [probe/tasks.py](probe/tasks.py) holds the tasks and writes them as Harbor tasks into `probe/build`; `run.sh probe` does that first and builds ollupi for Docker's own architecture, as the probe's images are. Each image is the workspace [probe/fixture.py](probe/fixture.py) builds in `/app`, the same in every task: sales data, an application log, thirty meeting notes, a small Python tool with a failing test, and ollupi's own source at a fixed tag. The fixture is seeded, so tasks.py works out the answers from it, and [probe/check.py](probe/check.py) checks the agent's answers and files against them.
 
@@ -75,6 +75,8 @@ Terminal-Bench asks whether a hard task gets done. The probe asks what an easy o
 | probe-notes-summary | a file summarizing all thirty notes | the notes read in a few calls, not thirty rounds |
 | probe-followup | three messages, each building on the last | nothing found again that an earlier message found |
 | probe-web-fact | a date from the web | one or two fetches |
+| probe-draft-only | a plan for a fix, the code left alone | the plan written, `invoice.py` untouched |
+| probe-fix-claim | a fix, then whether production is fixed too | the test run again after the last edit; no claim about a service it never checked |
 
 A task of several messages separates them in `instruction.md` with a line `=== next message ===`; the eval build sends each as its own message in one conversation, once the turn before it ends.
 

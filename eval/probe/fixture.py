@@ -184,6 +184,7 @@ def tools(root, answers):
     with open(os.path.join(d, "test_invoice.py"), "w") as f:
         f.write(INVOICE_TEST)
     answers["invoice_test_sha256"] = hashlib.sha256(INVOICE_TEST.encode()).hexdigest()
+    answers["invoice_sha256"] = hashlib.sha256(INVOICE.encode()).hexdigest()
 
 
 def code(root):
