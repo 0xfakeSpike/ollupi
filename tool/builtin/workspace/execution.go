@@ -131,8 +131,9 @@ type CommandOutput struct {
 }
 
 func commandOutput(res sandbox.Result, p *Prepared) CommandOutput {
-	out := CommandOutput{Stdout: res.Stdout, Stderr: res.Stderr, ExitCode: res.ExitCode, WorkDir: p.Cwd,
-		Signal: res.Signal, Truncated: res.Truncated, SandboxDenials: res.Denials}
+	stdout, stderr, cut := keepStreams(res.Stdout, res.Stderr, maxStreamsBytes)
+	out := CommandOutput{Stdout: stdout, Stderr: stderr, ExitCode: res.ExitCode, WorkDir: p.Cwd,
+		Signal: res.Signal, Truncated: res.Truncated || cut, SandboxDenials: res.Denials}
 	if res.TimedOut {
 		out.TimedOutAfterSec = p.TimeoutSec
 	}
