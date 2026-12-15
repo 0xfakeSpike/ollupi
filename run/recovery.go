@@ -26,7 +26,7 @@ type recovery struct {
 	kind, text, item, response         string
 	consecutive, stalled, total, calls int
 	remaining                          int64
-	guard                              bool
+	guard, stoppedEmpty                bool
 }
 
 func recoveryOf(s *step) recovery {
@@ -58,10 +58,13 @@ func recoveryOf(s *step) recovery {
 		cut := response.Truncated
 		if cut == nil {
 			b.kind, b.text, b.item, b.response = "", "", "", ""
-			b.consecutive, b.stalled = 0, 0
+			b.consecutive, b.stalled, b.stoppedEmpty = 0, 0, false
 			continue
 		}
-		b.guard = true
+		// An empty response interrupted no call, so repeating one later, such
+		// as a test after an edit, is not a replay to refuse.
+		b.stoppedEmpty = cut.StoppedEmpty
+		b.guard = b.guard || !cut.StoppedEmpty
 		b.kind, b.item, b.response = cut.Kind, cut.Item, response.ID
 		b.consecutive++
 		b.text += cut.Text
@@ -80,6 +83,8 @@ func (b recovery) check(ctx context.Context, maxCalls int) error {
 	}
 	deadline, timed := ctx.Deadline()
 	switch {
+	case b.stalled >= 2 && b.stoppedEmpty:
+		return errors.New("no progress: the model returned neither a tool call nor an answer after a retry")
 	case b.stalled >= 2:
 		return errors.New("no progress after two truncated responses")
 	case b.consecutive > maxConsecutiveRecoveries:
@@ -102,19 +107,31 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 		messages = append(messages, llm.ChatMessage{Role: llm.RoleAssistant, Content: b.text})
 	}
 	left := min(maxConsecutiveRecoveries-b.consecutive, maxTurnRecoveries-b.total-1)
-	hint := fmt.Sprintf("[runtime] Output limit reached. This response has at most %d tokens and %d further retries. ", limit, left)
-	switch b.kind {
-	case "tools":
+	if b.stoppedEmpty {
+		left = 0 // A second response without progress ends the recovery.
+	}
+	cause := "Output limit reached."
+	if b.stoppedEmpty {
+		cause = "The last response ended with neither a tool call nor an answer."
+	}
+	hint := fmt.Sprintf("[runtime] "+cause+" This response has at most %d tokens and %d further retries. ", limit, left)
+	switch {
+	case b.stoppedEmpty:
+		hint += "Keep deliberation brief. "
+	case b.kind == "tools":
 		hint += "No call from the interrupted batch ran. Discard its arguments. "
-	case "reasoning", "empty":
+	case b.kind == "reasoning" || b.kind == "empty":
 		hint += "No usable answer in the last generation. Keep deliberation brief. "
 	}
 	if b.text != "" && b.kind != "tools" {
 		hint += "Continue exactly at the last visible character. Preserve whitespace and open code blocks. Do not repeat the prefix. "
 	}
-	if noTools {
+	switch {
+	case noTools:
 		hint += "Finish concisely from existing evidence without tools."
-	} else {
+	case b.stoppedEmpty:
+		hint += "Use completed results. If work remains, make the next call now. Otherwise give the answer."
+	default:
 		hint += "Use completed results. Never repeat a command or write. If work remains, issue one small complete call now. Check the current file before resuming with a targeted edit. Otherwise finish concisely."
 	}
 	if deadline, ok := ctx.Deadline(); ok {
@@ -161,7 +178,8 @@ func novelText(previous, next string) string {
 
 func (b recovery) logCut(turn string, cut *conversation.Truncation, u conversation.Usage) {
 	b.consecutive++
-	b.log(turn, "truncated", cut.Kind, u, "requested_output", cut.RequestedOutput, "requested_thinking", cut.RequestedThinking, "reasoning_tokens", cut.ReasoningTokens)
+	b.log(turn, "truncated", cut.Kind, u, "requested_output", cut.RequestedOutput, "requested_thinking", cut.RequestedThinking, "reasoning_tokens", cut.ReasoningTokens,
+		"reasoning_runes", cut.ReasoningRunes, "stopped_empty", cut.StoppedEmpty)
 }
 
 func (b recovery) log(turn, event, kind string, u conversation.Usage, details ...any) {
@@ -178,7 +196,7 @@ func (r *Runner) modelFailure(ctx context.Context, s *step, b recovery, err erro
 		entries = append(entries, conversation.Entry{Turn: s.turn.ID, Body: *record})
 	}
 	if b.kind != "" {
-		cause = fmt.Errorf("run: output limit recovery (%s, %d attempts): %w", b.kind, b.total, err)
+		cause = fmt.Errorf("run: output recovery (%s, %d attempts): %w", b.kind, b.total, err)
 		var u conversation.Usage
 		if record != nil {
 			if record.Truncated != nil {

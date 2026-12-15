@@ -147,6 +147,14 @@ func (r ChatResponse) OutputLimited() bool {
 	return false
 }
 
+// StoppedEmpty says the model ended its response normally and left nothing to
+// act on. Other finish reasons, such as a content filter, are not its choice
+// to stop and asking again would not help.
+func (r ChatResponse) StoppedEmpty() bool {
+	return strings.EqualFold(strings.TrimSpace(r.FinishReason), "stop") &&
+		len(r.Message.ToolCalls) == 0 && strings.TrimSpace(r.Message.Content) == ""
+}
+
 type Delta struct {
 	Content   string
 	Reasoning string

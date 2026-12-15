@@ -107,12 +107,16 @@ type ModelResponded struct {
 	Recovery   bool        `json:",omitempty"`
 }
 
-// Truncation holds only the new visible fragment. No partial tool arguments,
+// Truncation marks a response that did not finish the model's step: the output
+// limit cut it off, or, with StoppedEmpty, it ended with no answer and no call.
+// It holds only the new visible fragment. No partial tool arguments,
 // provider-native message or private reasoning may enter replay from here.
 type Truncation struct {
+	StoppedEmpty      bool `json:",omitempty"`
 	RequestedOutput   int
 	RequestedThinking int `json:",omitempty"`
 	ReasoningTokens   int64
+	ReasoningRunes    int `json:",omitempty"`
 	Kind              string
 	Item              string
 	Text              string

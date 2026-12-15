@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
@@ -90,11 +91,12 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		err = ctx.Err()
 	}
 	if err == nil {
-		if resp.OutputLimited() {
+		if empty := resp.StoppedEmpty(); empty || resp.OutputLimited() {
 			// Reject the whole batch before prepare, approval or native replay. A
 			// syntactically valid prefix does not prove a streamed batch is complete.
-			record.Truncated = &conversation.Truncation{Kind: cutKind(resp.Message), Item: ans.message,
-				RequestedOutput: resp.RequestedOutput, RequestedThinking: resp.RequestedThinking, ReasoningTokens: resp.Usage.ReasoningTokens}
+			record.Truncated = &conversation.Truncation{StoppedEmpty: empty, Kind: cutKind(resp.Message), Item: ans.message,
+				RequestedOutput: resp.RequestedOutput, RequestedThinking: resp.RequestedThinking,
+				ReasoningTokens: resp.Usage.ReasoningTokens, ReasoningRunes: utf8.RuneCountInString(resp.Message.ReasoningContent)}
 		} else {
 			err = checkResponse(resp, choice)
 		}
