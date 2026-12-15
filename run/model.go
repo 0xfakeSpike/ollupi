@@ -143,7 +143,8 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 }
 
 // Count prior non-compaction responses in this turn. Tail keeps the reminder
-// out of subsequent requests and checkpoint summaries.
+// out of subsequent requests and checkpoint summaries. The reminder states only
+// what is new, how long the turn has run: what to do about it is in the rules.
 func (s *step) progressReminder(calls int) string {
 	if s.role.Name != agent.FullMain && s.role.Name != agent.CompactMain {
 		return ""
@@ -151,19 +152,9 @@ func (s *step) progressReminder(calls int) string {
 	if calls != 8 && (calls == 0 || calls%20 != 0) {
 		return ""
 	}
-	available := func(name string) bool {
-		match := func(t prompt.Tool) bool { return t.Name == name }
-		return slices.ContainsFunc(s.sent, match) || slices.ContainsFunc(s.deferred, match)
-	}
-	hint := "[runtime] Check actual progress against the user's latest requirements. If you have enough information, take the next useful action and verify the result."
-	if available(agent.PlanTool) {
-		hint += " Use update_plan if it helps track the remaining work."
-	}
+	hint := fmt.Sprintf("[runtime] This turn has made %d model calls. Check what is done against the user's latest request.", calls)
 	if calls >= 20 {
-		hint += " Reconsider any approach that isn't working."
-		if available(string(agent.VerifySub)) {
-			hint += " For substantial finished work, consider verify-sub-agent for an independent check."
-		}
+		hint += " Change any approach that has not worked."
 	}
 	return hint
 }

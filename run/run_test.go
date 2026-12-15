@@ -269,25 +269,28 @@ func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
 	}
 }
 
-func TestProgressReminderUsesAvailableToolsAndMainRoles(t *testing.T) {
-	s := step{role: agent.Role{Name: agent.FullMain}}
-	if hint := s.progressReminder(20); strings.Contains(hint, agent.PlanTool) || strings.Contains(hint, string(agent.VerifySub)) {
-		t.Fatalf("recommended unavailable tools: %s", hint)
-	}
-	s.sent = []prompt.Tool{{Name: agent.PlanTool}}
-	s.deferred = []prompt.Tool{{Name: string(agent.VerifySub)}}
+func TestProgressReminderStatesOnlyTheTurnsLengthToMainRoles(t *testing.T) {
+	s := step{sent: []prompt.Tool{{Name: agent.PlanTool}}, deferred: []prompt.Tool{{Name: string(agent.VerifySub)}}}
 	for _, name := range agent.Names {
 		s.role.Name = name
-		early, late := s.progressReminder(8), s.progressReminder(20)
+		early, late, between := s.progressReminder(8), s.progressReminder(20), s.progressReminder(9)
+		if between != "" {
+			t.Errorf("%s reminded at 9 calls", name)
+		}
 		if name != agent.FullMain && name != agent.CompactMain {
 			if early != "" || late != "" {
 				t.Errorf("reminded %s", name)
 			}
 			continue
 		}
-		if !strings.Contains(early, agent.PlanTool) || strings.Contains(early, string(agent.VerifySub)) ||
-			!strings.Contains(late, string(agent.VerifySub)) {
+		if !strings.Contains(early, "8 model calls") || !strings.Contains(late, "20 model calls") ||
+			strings.Contains(early, "approach") || !strings.Contains(late, "approach") {
 			t.Errorf("%s: early=%q, late=%q", name, early, late)
+		}
+		for _, hint := range []string{early, late} {
+			if strings.Contains(hint, agent.PlanTool) || strings.Contains(hint, string(agent.VerifySub)) {
+				t.Errorf("%s: the reminder repeats tool advice the rules give: %q", name, hint)
+			}
 		}
 	}
 }
