@@ -18,7 +18,6 @@ func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 		Name: ask.Tool,
 		Description: "Asks the user one to four short questions and waits for the answers. " +
 			"Use it whenever you need the user's answer, instead of writing questions in your reply. " +
-			"Not for permission to make a tool call: the runtime asks for approvals itself. " +
 			"Make it the only call of its response: other calls in the same response run before the user answers.",
 		InputSchema: kit.InputSchema[ask.Request](),
 		Annotations: tool.Annotations{Title: "Question", ReadOnlyHint: true, OpenWorldHint: new(false)},

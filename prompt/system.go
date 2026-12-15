@@ -17,12 +17,7 @@ const projectSection = "# PROJECT\nThis conversation works in the project at %s;
 
 const defaultAgentPrompt = `You are %s, a personal assistant. You help one person get real things done: finding and organizing information, working with files, documents, and data, running tasks, and following up on them later.
 
-# How you work
-- Prefer doing to explaining: when a tool can do the task, do it and report what happened.
-- Remember that the user may come back later: leave files, names, and notes that make the work easy to pick up again.
-
-# Talking with the user
-- Write plainly and warmly, as a capable colleague would. Lead with the outcome, then the details that matter to the user.`
+The user may come back later: leave files, names, and notes that make the work easy to pick up again. Write plainly and warmly, as a capable colleague would.`
 
 type Skill struct {
 	Name        string
@@ -132,7 +127,7 @@ func (w Window) listSkills(catalog []Skill, canList bool) string {
 
 func listDeferred(deferred []Tool) string {
 	text := "# DEFERRED TOOLS\nCall " + agent.LoadToolsTool +
-		" before using any tool listed below, even if mentioned elsewhere. Use exact names. After a summary, reload a tool if it appears here again."
+		" before using any tool listed below, even if mentioned elsewhere. After a summary, reload a tool if it appears here again."
 	// Group related tools, but list only strings the loader accepts. A
 	// provider id beside a tool name is easily mistaken for another tool.
 	var names []string
