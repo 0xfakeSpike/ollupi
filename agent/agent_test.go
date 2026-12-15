@@ -131,6 +131,24 @@ func TestTheMainAgentFitsTheWindow(t *testing.T) {
 	}
 }
 
+// Every role takes the runtime's own notices as instructions, and a role is told
+// to ask the user only when it has the tool to do so.
+func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
+	for _, name := range Names {
+		r, _ := RoleOf(name)
+		if name != RadarMain && !strings.Contains(r.Rules, "[runtime]") {
+			t.Errorf("%s does not count runtime notices among its instructions", name)
+		}
+		readOnly := name == ExploreSub || name == VerifySub
+		if canAsk := name != RadarMain && !readOnly; canAsk != strings.Contains(strings.ToLower(r.Rules), "ask with "+AskTool) {
+			t.Errorf("%s: can ask %v, but its rules disagree about asking with %s", name, canAsk, AskTool)
+		}
+		if readOnly && strings.Contains(r.Rules, "unless the task asked for exactly that") {
+			t.Errorf("%s may change things when its task asks", name)
+		}
+	}
+}
+
 func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 	launches := []policy.Tool{
 		{Name: string(GeneralSub), Provider: SubagentsProvider},

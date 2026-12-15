@@ -50,10 +50,14 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 	var parts []string
 	if s.Role.AnswersUser() {
 		own := strings.TrimSpace(s.Prompt)
-		if own == "" {
+		// The default persona is a general assistant's. The hub and Radar
+		// say who they are in their own rules, and it would contradict them.
+		if own == "" && (s.Role.Name == agent.FullMain || s.Role.Name == agent.CompactMain) {
 			own = fmt.Sprintf(defaultAgentPrompt, s.Agent)
 		}
-		parts = append(parts, own)
+		if own != "" {
+			parts = append(parts, own)
+		}
 	}
 	parts = append(parts, s.Role.Rules, w.budgetHint())
 	if s.Role.Name != agent.RadarMain && slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Provider == agent.BrowserProvider }) {

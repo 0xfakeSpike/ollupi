@@ -299,6 +299,20 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 	}
 }
 
+// The default persona is a general assistant's, so only the general main
+// roles get it: the hub and Radar say who they are in their own rules.
+func TestOnlyTheGeneralMainRolesGetTheDefaultPersona(t *testing.T) {
+	for _, name := range agent.Names {
+		got := strings.Contains(wide.System(System{Role: mustRole(name), Agent: "Ollupi"}, nil), "a personal assistant")
+		if want := name == agent.FullMain || name == agent.CompactMain; got != want {
+			t.Errorf("%s: default persona %v, want %v", name, got, want)
+		}
+	}
+	if text := wide.System(System{Role: mustRole(agent.HubMain), Prompt: "Be terse."}, nil); !strings.HasPrefix(text, "Be terse.") {
+		t.Errorf("the hub lost its own prompt: %.40q", text)
+	}
+}
+
 func mustRole(name agent.Name) agent.Role {
 	r, _ := agent.RoleOf(name)
 	return r
