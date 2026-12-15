@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/creack/pty"
@@ -131,12 +132,13 @@ func command(ctx context.Context, c sandbox.Command) *exec.Cmd {
 }
 
 func (machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, error) {
+	limited := ctx
 	if c.Timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
+		limited, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	cmd := command(ctx, c)
+	cmd := command(limited, c)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	err := cmd.Run()
@@ -144,7 +146,12 @@ func (machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, erro
 	if err != nil && !errors.As(err, &exited) {
 		return sandbox.Result{}, err
 	}
-	return sandbox.Result{Stdout: out.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}, nil
+	res := sandbox.Result{Stdout: out.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}
+	if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		res.Signal = status.Signal().String()
+		res.TimedOut = status.Signal() == syscall.SIGKILL && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded)
+	}
+	return res, nil
 }
 
 type process struct {

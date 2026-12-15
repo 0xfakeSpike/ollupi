@@ -680,6 +680,58 @@ func TestABackgroundCallReportsToTheTurnThatLaunchedIt(t *testing.T) {
 	}
 }
 
+func TestAReportDuringTheFinalAnswerIsHeardBeforeTheTurnEnds(t *testing.T) {
+	f := setup(t, func(tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"stopped"`)} })
+	calls := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		calls++
+		last := req.Messages[len(req.Messages)-1]
+		switch {
+		case strings.Contains(last.Content, "run in the background: completed"):
+			return answer("the server stopped")
+		case last.Role == llm.RoleTool:
+			if err := f.r.Task(context.Background(), f.tasks()[0].ID); err != nil {
+				t.Error(err)
+			}
+			return answer("the server is running")
+		}
+		return reply("", llm.ToolCall{ID: "call_1", Name: agent.ReadFileTool, Arguments: `{"path":"a.txt","background":true}`})
+	}
+	f.ask("th", "start the server")
+	f.run("th")
+	v := f.view("th")
+	if got := kinds(v); calls != 3 || got != "userMessage:completed,toolCall:completed,agentReport:completed,agentMessage:completed" ||
+		v.Items[3].Text != "the server stopped" || v.Status() != conversation.ThreadIdle {
+		t.Errorf("%d calls, %s, %s", calls, got, v.Status())
+	}
+}
+
+// A response that calls tools goes on anyway, and the next request carries the
+// report: dropping it would only pay for the same calls twice.
+func TestAReportDuringAResponseWithToolCallsDropsNothing(t *testing.T) {
+	f := setup(t, func(tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"hello"`)} })
+	calls := 0
+	f.m.answer = func(llm.ChatRequest) llm.ChatResponse {
+		calls++
+		switch calls {
+		case 1:
+			return reply("", llm.ToolCall{ID: "call_1", Name: agent.ReadFileTool, Arguments: `{"path":"a.txt","background":true}`})
+		case 2:
+			if err := f.r.Task(context.Background(), f.tasks()[0].ID); err != nil {
+				t.Error(err)
+			}
+			return reply("", llm.ToolCall{ID: "call_2", Name: agent.ReadFileTool, Arguments: `{"path":"b.txt"}`})
+		}
+		return answer("done")
+	}
+	f.ask("th", "read both")
+	f.run("th")
+	v := f.view("th")
+	if got := kinds(v); calls != 3 || strings.Count(got, "toolCall:completed") != 2 || v.Status() != conversation.ThreadIdle {
+		t.Errorf("%d calls, %s, %s", calls, got, v.Status())
+	}
+}
+
 func TestATaskAnEarlierProcessStartedIsReportedCutOff(t *testing.T) {
 	ran := false
 	f := setup(t, func(c tool.Call) tool.Result { ran = true; return tool.Result{} })

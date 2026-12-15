@@ -126,7 +126,7 @@ func (r *Provider) runClaude(ctx context.Context, call tool.Call, p *Prepared) (
 	}
 	var out ClaudeOutput
 	if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil || (out.Result == "" && out.Subtype == "") {
-		return kit.Result{Output: commandOutput(res, p.Cwd)}, nil
+		return kit.Result{Output: commandOutput(res, p)}, nil
 	}
 	out.WorkDir = p.Cwd
 	return kit.Result{Output: out}, nil

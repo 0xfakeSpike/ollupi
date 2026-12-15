@@ -35,7 +35,10 @@ func constrainRun(s *jsonschema.Schema) {
 
 func (r *Provider) inputSchema() *jsonschema.Schema {
 	s := kit.InputSchema[commandArgs]()
-	s.Properties["timeout_sec"].Maximum = jsonschema.Ptr(float64(r.maxTimeoutSec))
+	timeout := s.Properties["timeout_sec"]
+	timeout.Maximum = jsonschema.Ptr(float64(r.maxTimeoutSec))
+	timeout.Description = fmt.Sprintf("Seconds the command may run before it is stopped: %d by default, %d with background true. "+
+		"A background command is stopped at this limit too, so it cannot keep a server running.", r.timeoutSec, r.maxTimeoutSec)
 	return s
 }
 
@@ -82,9 +85,13 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 	if err != nil {
 		return nil, err
 	}
+	timeout := r.timeoutSec
+	if call.Arguments[tool.BackgroundArgument] == true {
+		timeout = r.maxTimeoutSec
+	}
 	p := &Prepared{
 		Cwd: cwd, SettingsDigest: r.settingsDigest(d), ArgumentsDigest: digest(call.Arguments),
-		Program: program, Args: a.Args, Env: a.Env, TimeoutSec: cmp.Or(a.TimeoutSec, r.timeoutSec),
+		Program: program, Args: a.Args, Env: a.Env, TimeoutSec: cmp.Or(a.TimeoutSec, timeout),
 		Sandboxed: d.box.Enforced() && !escalated, Escalated: escalated,
 	}
 	if escalated {
@@ -110,19 +117,26 @@ func escalation(box sandbox.Box, a commandArgs) (bool, error) {
 }
 
 type CommandOutput struct {
-	Stdout         string   `json:"stdout"`
-	Stderr         string   `json:"stderr"`
-	ExitCode       int      `json:"exit_code"`
-	WorkDir        string   `json:"work_dir"`
-	Signal         string   `json:"signal,omitempty"`
-	Truncated      bool     `json:"truncated,omitempty"`
-	SandboxDenials []string `json:"sandbox_denials,omitempty"`
-	Sandbox        string   `json:"sandbox,omitempty"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+	ExitCode int    `json:"exit_code"`
+	WorkDir  string `json:"work_dir"`
+	Signal   string `json:"signal,omitempty"`
+	// TimedOutAfterSec is the limit a command was stopped at, so that a
+	// timeout never reads as a crash; it is absent when the command ended by itself.
+	TimedOutAfterSec int      `json:"timed_out_after_sec,omitempty"`
+	Truncated        bool     `json:"truncated,omitempty"`
+	SandboxDenials   []string `json:"sandbox_denials,omitempty"`
+	Sandbox          string   `json:"sandbox,omitempty"`
 }
 
-func commandOutput(res sandbox.Result, cwd string) CommandOutput {
-	return CommandOutput{Stdout: res.Stdout, Stderr: res.Stderr, ExitCode: res.ExitCode, WorkDir: cwd,
+func commandOutput(res sandbox.Result, p *Prepared) CommandOutput {
+	out := CommandOutput{Stdout: res.Stdout, Stderr: res.Stderr, ExitCode: res.ExitCode, WorkDir: p.Cwd,
 		Signal: res.Signal, Truncated: res.Truncated, SandboxDenials: res.Denials}
+	if res.TimedOut {
+		out.TimedOutAfterSec = p.TimeoutSec
+	}
+	return out
 }
 
 func (r *Provider) execute(ctx context.Context, call tool.Call, p *Prepared, program string) (sandbox.Result, error) {
@@ -158,7 +172,7 @@ func (r *Provider) runCommand(ctx context.Context, call tool.Call, p *Prepared) 
 	if err != nil {
 		return kit.Result{}, err
 	}
-	out := commandOutput(res, p.Cwd)
+	out := commandOutput(res, p)
 	if p.Escalated {
 		out.Sandbox = "escalated: ran with full access, without the sandbox's limits"
 	}
@@ -176,7 +190,7 @@ func (r *Provider) commandTool() kit.Spec {
 	desc := "Run a command: set arguments.program to argv0 (a binary on PATH or an absolute path). " +
 		"It runs in the conversation's environment (see ENVIRONMENT): work_dir defaults to the project root, or outside a project to the environment's folder, " +
 		"and must stay inside the project (outside a project: inside that folder). " +
-		"A non-zero exit_code is returned with the output, not as an error. To read, find or search files use " +
+		"A non-zero exit_code is returned with the output, not as an error; timed_out_after_sec says the command was stopped at its time limit. To read, find or search files use " +
 		ToolReadFile + ", " + ToolGlob + " and " + ToolGrep + ", not cat, find or grep. " +
 		"Set sandbox_permissions only as ENVIRONMENT says"
 

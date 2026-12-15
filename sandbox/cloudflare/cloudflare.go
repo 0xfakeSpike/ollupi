@@ -221,7 +221,7 @@ type machine struct {
 func (m *machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, error) {
 	argv, timeout := commandArgv(c)
 	var out, errOut strings.Builder
-	exit := -1
+	exit, started := -1, time.Now()
 	err := m.client.stream(ctx, m.id, argv, timeout, func(event string, data []byte, code int) error {
 		switch event {
 		case "stdout":
@@ -236,7 +236,10 @@ func (m *machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, e
 	if err != nil {
 		return sandbox.Result{}, err
 	}
-	return sandbox.Result{Stdout: out.String(), Stderr: errOut.String(), ExitCode: exit}, nil
+	// The bridge enforces the timeout but its exit event carries only a code,
+	// so a command that failed after its whole allowance is taken as stopped by it.
+	timedOut := exit != 0 && time.Since(started) >= time.Duration(timeout)*time.Millisecond
+	return sandbox.Result{Stdout: out.String(), Stderr: errOut.String(), ExitCode: exit, TimedOut: timedOut}, nil
 }
 
 // Start streams a command: its output is Read, its close ends it. The bridge

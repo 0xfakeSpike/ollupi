@@ -555,6 +555,9 @@
         "signal": {
           "type": "string"
         },
+        "timed_out_after_sec": {
+          "type": "integer"
+        },
         "truncated": {
           "type": "boolean"
         },

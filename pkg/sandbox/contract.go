@@ -125,8 +125,11 @@ type Result struct {
 	Stdout, Stderr string
 	ExitCode       int
 	Signal         string
-	Truncated      bool
-	Denials        []string
+	// TimedOut says the command was stopped for running past Command.Timeout,
+	// which its exit code alone does not tell from a crash.
+	TimedOut  bool
+	Truncated bool
+	Denials   []string
 }
 
 type TerminalSpec struct {

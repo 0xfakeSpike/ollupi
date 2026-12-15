@@ -73,6 +73,9 @@ func (b *bridge) handler() http.Handler {
 			}
 		case "false":
 			exit = 1
+		case "sleep":
+			time.Sleep(60 * time.Millisecond)
+			exit = 124
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		for _, e := range []struct{ event, data string }{{"stdout", stdout}, {"stderr", stderr}} {
@@ -314,5 +317,23 @@ func TestTheProviderChecksItsSettings(t *testing.T) {
 	}
 	if err := p.Check(json.RawMessage(`{"x":1}`)); err == nil {
 		t.Fatal("settings were taken")
+	}
+}
+
+func TestACommandThatUsedItsWholeAllowanceTimedOut(t *testing.T) {
+	p := newProvider(t, &bridge{files: map[string][]byte{}})
+	m := &machine{client: p.client, id: "sb"}
+	for _, tc := range []struct {
+		program string
+		timeout time.Duration
+		want    bool
+	}{{"sleep", 50 * time.Millisecond, true}, {"sleep", time.Minute, false}, {"false", time.Minute, false}} {
+		res, err := m.Run(context.Background(), sandbox.Command{Program: tc.program, Timeout: tc.timeout})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.TimedOut != tc.want || res.ExitCode == 0 {
+			t.Errorf("%s within %s: %+v", tc.program, tc.timeout, res)
+		}
 	}
 }

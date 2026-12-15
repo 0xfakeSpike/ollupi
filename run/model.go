@@ -159,7 +159,15 @@ func (s *step) progressReminder(calls int) string {
 	return hint
 }
 
+// commitAnswer records a response unless the conversation moved on while it was
+// generated. A new user message supersedes any response. A background report
+// supersedes only a final answer, which would otherwise end the turn unheard;
+// after tool calls the model is asked again and reads the report then.
 func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record conversation.ModelResponded, entries []conversation.Entry) error {
+	final := record.Truncated == nil && !slices.ContainsFunc(entries, func(e conversation.Entry) bool {
+		_, ok := e.Body.(conversation.ToolCall)
+		return ok
+	})
 	committed := false
 	err := r.st.Update(ctx, func(tx store.Tx) error {
 		v, err := tx.View(s.th.ID)
@@ -167,11 +175,11 @@ func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record c
 			return err
 		}
 		heardSince := slices.ContainsFunc(v.ItemsOf(s.turn.ID), func(it conversation.Item) bool {
-			return it.Kind == conversation.ItemUserMessage && it.Seq > s.v.Head
+			return it.Seq > s.v.Head && (it.Kind == conversation.ItemUserMessage || final && it.Kind == conversation.ItemReport)
 		})
 		if heardSince {
 			// Charge a superseded generation without attaching its text or
-			// actions to the user's new instruction.
+			// actions to what the conversation has since heard.
 			if record.Usage == (conversation.Usage{}) {
 				return nil
 			}
