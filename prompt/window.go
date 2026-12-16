@@ -24,8 +24,17 @@ func (w Window) OutputLimit() int { return min(w.limits.Output, w.limits.Context
 // across tool steps so the system prefix remains cacheable.
 func (w Window) budgetHint() string {
 	n := w.limits.Answer(w.inputTokens)
-	return fmt.Sprintf("Aim to finish each response in %d tokens or fewer, including reasoning. Follow any smaller runtime budget. Leave room for a complete answer or tool arguments. Split longer work into small steps and act early.", max(1, n-n/4))
+	hint := fmt.Sprintf("Aim to finish each response in %d tokens or fewer, including reasoning. Follow any smaller runtime budget. Leave room for a complete answer or tool arguments.", max(1, n-n/4))
+	if n <= smallOutput {
+		hint += " Split longer work into small steps: save a large file one section per call."
+	}
+	return hint
 }
+
+// smallOutput is the response size up to which a model is told to split its
+// work beforehand: one large file can fill such a response. A model with more
+// room is told only after a response was cut off.
+const smallOutput = 8_192
 
 func NewWindow(model string, limits llm.Limits) Window {
 	limits = limits.WithDefaults()

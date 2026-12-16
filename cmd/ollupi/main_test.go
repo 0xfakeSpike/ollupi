@@ -134,8 +134,19 @@ func TestANewProfileStartsWithTheStarterSkills(t *testing.T) {
 	// A profile the operator makes later is welcomed the same way, by user/create.
 	for _, user := range []string{AdminProfile} {
 		skills, _, err := h.App.Skills(ctx, user)
-		if err != nil || len(skills) != 1 || skills[0].Name != "zhou-shenghua-woodcut-style" || !slices.Equal(slices.Sorted(slices.Values(skills[0].Roles)), slices.Sorted(slices.Values(mainRoles))) {
-			t.Fatalf("%s's skills %+v, %v", user, skills, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, s := range skills {
+			names = append(names, s.Name)
+			if !slices.Equal(slices.Sorted(slices.Values(s.Roles)), slices.Sorted(slices.Values(mainRoles))) {
+				t.Errorf("%s's skill %s has the roles %v", user, s.Name, s.Roles)
+			}
+		}
+		slices.Sort(names)
+		if want := []string{"database-migrations", "web-interface", "zhou-shenghua-woodcut-style"}; !slices.Equal(names, want) {
+			t.Fatalf("%s's skills are %v, want %v", user, names, want)
 		}
 	}
 }

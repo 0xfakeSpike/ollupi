@@ -17,7 +17,7 @@ import (
 )
 
 type commandArgs struct {
-	Program            string            `json:"program" jsonschema:"argv0: executable name or path (e.g. opencli, npm, git, sh, bash)"`
+	Program            string            `json:"program" jsonschema:"argv0: executable name or path (e.g. git, python3, npm, sh)"`
 	Args               []string          `json:"args,omitempty" jsonschema:"Argv after program. For sh/bash/zsh/dash: use [\"-c\", \"whole shell command\"] for one-liners; otherwise the first arg is a script path and the rest are its arguments (sh myscript.sh a b). For other programs use normal argv."`
 	WorkDir            string            `json:"work_dir,omitempty" jsonschema:"Optional command directory, relative to the current project/default command directory; must stay within this turn's allowed directories"`
 	TimeoutSec         int               `json:"timeout_sec,omitempty" jsonschema:"Optional timeout in seconds"`

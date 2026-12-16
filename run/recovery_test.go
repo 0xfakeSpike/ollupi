@@ -424,3 +424,12 @@ func TestRecoveryInlineCode(t *testing.T) {
 		t.Fatal("damaged source")
 	}
 }
+
+func TestACutOffBatchIsToldToSaveALargeFileInSections(t *testing.T) {
+	for kind, want := range map[string]bool{"tools": true, "text": false, "reasoning": false} {
+		messages := recovery{kind: kind}.tail(t.Context(), false, 1_000)
+		if got := strings.Contains(messages[len(messages)-1].Content, "one section per call"); got != want {
+			t.Errorf("after a cut-off %s response: %v, want %v", kind, got, want)
+		}
+	}
+}

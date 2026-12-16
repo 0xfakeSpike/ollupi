@@ -31,7 +31,7 @@ type Project struct {
 func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{
 		{Name: "radar_projects", Description: "List active projects. Pass a project ID for a short README excerpt if needed.", InputSchema: kit.InputSchema[Projects](), Annotations: tool.Annotations{Title: "Radar projects", ReadOnlyHint: true, OpenWorldHint: new(false)}},
-		{Name: "radar_decide", Description: "Record one decision per pending X post. Each selected workspace gets a new local Qwen review thread. Use [] for irrelevant posts.", InputSchema: kit.InputSchema[Decisions](), Serial: true, Annotations: tool.Annotations{Title: "Route posts", OpenWorldHint: new(false)}},
+		{Name: "radar_decide", Description: "Record one decision per pending X post. Each selected workspace gets a new review thread. Use [] for irrelevant posts.", InputSchema: kit.InputSchema[Decisions](), Serial: true, Annotations: tool.Annotations{Title: "Route posts", OpenWorldHint: new(false)}},
 	}, nil
 }
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {

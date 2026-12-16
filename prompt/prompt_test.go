@@ -568,3 +568,13 @@ func TestLargeSkillCatalogKeepsNamesAndOffersFullDescriptions(t *testing.T) {
 		t.Error("abbreviated a catalog that fit")
 	}
 }
+
+func TestOnlyAModelWithSmallResponsesIsToldToSplitItsWork(t *testing.T) {
+	const split = "one section per call"
+	for output, want := range map[int]bool{2_000: true, 8_192: true, 32_768: false} {
+		system := NewWindow("m", llm.Limits{Context: 200_000, Output: output}).System(System{Role: mustRole(agent.FullMain)}, nil)
+		if strings.Contains(system, split) != want {
+			t.Errorf("with %d output tokens the prompt says %q: %v, want %v", output, split, !want, want)
+		}
+	}
+}

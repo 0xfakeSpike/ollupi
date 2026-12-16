@@ -119,7 +119,7 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 	case b.stoppedEmpty:
 		hint += "Keep deliberation brief. "
 	case b.kind == "tools":
-		hint += "No call from the interrupted batch ran. Discard its arguments. "
+		hint += "No call from the interrupted batch ran. Discard its arguments. Save a large file one section per call. "
 	case b.kind == "reasoning" || b.kind == "empty":
 		hint += "No usable answer in the last generation. Keep deliberation brief. "
 	}
