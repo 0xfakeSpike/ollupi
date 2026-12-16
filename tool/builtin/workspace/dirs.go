@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -55,10 +57,24 @@ func (d dirs) resolve(ctx context.Context, requested string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, root := range d.roots {
-		if sandbox.Within(root, resolved) {
-			return resolved, nil
-		}
+	if d.contains(resolved) {
+		return resolved, nil
 	}
-	return "", fmt.Errorf("workspace: directory %q is outside the command directories", requested)
+	return "", fmt.Errorf("workspace: directory %q is outside the command directories: work_dir must be in %s", requested, d.allowed())
+}
+
+func (d dirs) contains(path string) bool {
+	return slices.ContainsFunc(d.roots, func(root string) bool { return sandbox.Within(root, path) })
+}
+
+func (d dirs) allowed() string { return strings.Join(d.roots, " or ") }
+
+// checkWrite asks the box, and tells a path that is merely in the wrong place
+// where files can go. The box may refuse others, such as a protected file.
+func (d dirs) checkWrite(path string) error {
+	err := d.box.CheckWrite(d.roots, path)
+	if err != nil && !d.contains(path) {
+		return fmt.Errorf("%w; files can be written in %s, and temporary ones belong there too: remove them when done", err, d.allowed())
+	}
+	return err
 }

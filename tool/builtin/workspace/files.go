@@ -105,7 +105,7 @@ func (r *Provider) change(ctx context.Context, call tool.Call) (dirs, fileChange
 	if err != nil {
 		return dirs{}, fileChange{}, err
 	}
-	if err := d.box.CheckWrite(d.roots, abs); err != nil {
+	if err := d.checkWrite(abs); err != nil {
 		return dirs{}, fileChange{}, err
 	}
 	c := fileChange{abs: abs, rel: d.display(abs), mode: 0o644}

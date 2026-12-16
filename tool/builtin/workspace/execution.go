@@ -3,7 +3,10 @@ package workspace
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -83,7 +86,7 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 	}
 	program, err := d.box.Executable(ctx, a.Program, cwd)
 	if err != nil {
-		return nil, err
+		return nil, wholeCommand(a.Program, err)
 	}
 	timeout := r.timeoutSec
 	if call.Arguments[tool.BackgroundArgument] == true {
@@ -155,13 +158,26 @@ func (r *Provider) execute(ctx context.Context, call tool.Call, p *Prepared, pro
 	if current != p.Program {
 		return sandbox.Result{}, fmt.Errorf("workspace: approved executable now resolves to a different path")
 	}
-	return d.box.Run(ctx, sandbox.Command{
+	res, err := d.box.Run(ctx, sandbox.Command{
 		Program: p.Program, Args: p.Args, Cwd: p.Cwd, Env: p.Env,
 		Timeout: time.Duration(p.TimeoutSec) * time.Second,
 
 		Roots:      d.roots,
 		FullAccess: p.Escalated,
 	})
+	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+		err = wholeCommand(program, err)
+	}
+	return res, err
+}
+
+// wholeCommand explains a program that was not found when it looks like a
+// command line. It is only explained: splitting it would be guessing at quotes.
+func wholeCommand(program string, err error) error {
+	if !strings.ContainsAny(program, " \t\n") {
+		return err
+	}
+	return fmt.Errorf("%w; program takes only the executable: put each argument in args, or run a shell command with program \"sh\" and args [\"-c\", \"the command\"]", err)
 }
 
 func (r *Provider) runCommand(ctx context.Context, call tool.Call, p *Prepared) (kit.Result, error) {
