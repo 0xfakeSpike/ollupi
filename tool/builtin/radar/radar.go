@@ -3,9 +3,10 @@ package radar
 import (
 	"context"
 	"fmt"
+
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/app"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
@@ -13,7 +14,7 @@ import (
 type Provider struct{ App *app.App }
 
 func (*Provider) Name() (string, string) {
-	return agent.RadarProvider, "Reviews X posts and routes relevant leads to existing projects."
+	return products.RadarProvider, "Reviews X posts and routes relevant leads to existing projects."
 }
 
 type Decisions struct {
@@ -35,7 +36,7 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	}, nil
 }
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
-	if c.Role != string(agent.RadarMain) {
+	if c.Role != string(products.RadarMain) {
 		return kit.Result{}, fmt.Errorf("reserved for Radar")
 	}
 	switch c.Tool {

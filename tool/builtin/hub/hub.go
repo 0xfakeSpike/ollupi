@@ -12,6 +12,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -35,7 +36,7 @@ type Provider struct {
 }
 
 func (*Provider) Name() (string, string) {
-	return agent.HubProvider, "Hands work to conversations in the user's project workspaces and follows how it stands."
+	return products.HubProvider, "Hands work to conversations in the user's project workspaces and follows how it stands."
 }
 
 type Workspace struct {

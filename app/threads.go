@@ -88,7 +88,7 @@ func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment
 				return e
 			}
 		}
-		_, _, e = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts}, in.Connection, in.Device, "", "")
+		_, _, e = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts}, in.Connection, in.Device, "", submissionIDs{})
 		created = e == nil
 		return e
 	})
@@ -192,7 +192,7 @@ func (a *App) startProjectTurn(tx store.Tx, user, workspace, title, connection s
 	if err != nil {
 		return th, conversation.Turn{}, false, err
 	}
-	turn, inProgress, err := a.queue(tx, th, msg, connection, "", "", "")
+	turn, inProgress, err := a.queue(tx, th, msg, connection, "", "", submissionIDs{})
 	return th, turn, inProgress, err
 }
 

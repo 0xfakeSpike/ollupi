@@ -12,7 +12,6 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
@@ -172,7 +171,7 @@ func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record c
 	})
 	committed := false
 	err := r.st.Update(ctx, func(tx store.Tx) error {
-		v, err := tx.View(s.th.ID)
+		v, err := tx.WorkingView(s.th.ID)
 		if err != nil {
 			return err
 		}
@@ -190,8 +189,7 @@ func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record c
 		} else {
 			committed = true
 		}
-		_, err = tx.Append(s.th.ID, entries...)
-		return err
+		return tx.Advance(s.th.ID, entries...)
 	})
 	if err == nil && committed {
 		if record.Truncated != nil {
@@ -347,7 +345,7 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	system := prompt.System{Role: s.role, Agent: r.name, Prompt: r.prompt, Skills: skills, Instructions: s.workspace.Instructions}
 	system.Tools = s.sent
 	inProject := slices.ContainsFunc(slices.Concat(s.sent, s.deferred), func(t prompt.Tool) bool { return t.Provider == agent.WorkspaceProvider })
-	if inProject && r.environment != nil && s.workspace.Kind != account.HubWorkspace {
+	if inProject && r.environment != nil && !s.role.LazyWorkspace {
 		if system.Environment, err = r.environment(ctx, s.th.User, s.workspace.Environment); err != nil {
 			return prompt.Context{}, fmt.Errorf("run: the environment of the conversation: %w", err)
 		}

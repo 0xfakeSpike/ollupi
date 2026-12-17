@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 )
@@ -33,7 +33,7 @@ func TestRadarRouting(t *testing.T) {
 	local.BaseURL = "http://127.0.0.1:9931/v1"
 	f.a.catalog = catalog{provider, local}
 	turn := sent(t)(f.a.Send(f.ctx, "u", scan.ID, Input{Text: "scan", Connection: "main/big"}))
-	if turn.Model.Connection != "test/qwen4" || turn.Role != string(agent.RadarMain) {
+	if turn.Model.Connection != "test/qwen4" || turn.Role != string(products.RadarMain) {
 		t.Fatal(turn)
 	}
 	project := func(name string) account.Workspace {
@@ -101,7 +101,7 @@ func TestRadarRouting(t *testing.T) {
 	}
 	for _, d := range dispatched {
 		dst := f.view(d.ThreadID)
-		if len(dst.Turns) != 1 || dst.Turns[0].Model.Connection != "test/qwen4" || len(dst.Items) == 0 || dst.Items[0].From == nil || !dst.Items[0].From.Radar || !strings.Contains(dst.Items[0].Text, "https://x.com/dev/status/102") {
+		if len(dst.Turns) != 1 || dst.Turns[0].Model.Connection != "test/qwen4" || len(dst.Items) == 0 || dst.Items[0].From == nil || !dst.Items[0].From.Review || !strings.Contains(dst.Items[0].Text, "https://x.com/dev/status/102") {
 			t.Fatal(dst)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,6 +25,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
@@ -92,11 +94,11 @@ var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 
 var preparedExecution = reflect.TypeFor[workspace.Prepared]()
 
-var providers = []string{agent.RadarProvider, agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
+var providers = []string{products.RadarProvider, agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
 
 var enums = []any{
 	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions, conversation.ClientStages,
-	TurnStatuses, memory.Scopes, memory.Kinds, memory.Statuses, memory.FailureCodes, policy.PolicyValues, agent.Names,
+	TurnStatuses, memory.Scopes, memory.Kinds, memory.Statuses, memory.FailureCodes, policy.PolicyValues, products.Names,
 	plan.StatusValues, account.WorkspaceKinds, account.ModelAPIs, store.UsageGroups, store.PresenceStates, store.PresenceGroups,
 	account.TodoStatuses,
 	hub.TodoStatuses,
@@ -227,6 +229,13 @@ func TestEnumValuesMatchConstants(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if typ == reflect.TypeFor[agent.Name]() {
+			extra, err := constants("../products", "agent.Name")
+			if err != nil {
+				t.Fatal(err)
+			}
+			declared = append(declared, extra...)
+		}
 		listed := enumValues(list)
 		slices.Sort(declared)
 		slices.Sort(listed)
@@ -258,7 +267,7 @@ func constants(dir, typ string) ([]string, error) {
 			}
 			for _, spec := range d.Specs {
 				vs := spec.(*ast.ValueSpec)
-				if id, ok := vs.Type.(*ast.Ident); !ok || id.Name != typ {
+				if vs.Type == nil || types.ExprString(vs.Type) != typ {
 					continue
 				}
 				for _, v := range vs.Values {

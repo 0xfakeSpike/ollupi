@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -12,11 +13,26 @@ import (
 
 const stoppedWithParent = "stopped with the turn that launched it"
 
-func (r *Runner) finish(ctx context.Context, s *step) error {
+// A lifecycle snapshot can take time. Revalidate the decision in the same
+// transaction that ends the turn, without holding the writer during I/O.
+func (r *Runner) finish(ctx context.Context, s *step) (resume bool, err error) {
 	r.turnEnded(ctx, s, conversation.Completed)
-	return r.st.Update(ctx, func(tx store.Tx) error {
-		return EndTurn(tx, s.th.ID, s.turn.ID, conversation.Completed, "")
+	err = r.st.Update(ctx, func(tx store.Tx) error {
+		v, err := tx.WorkingView(s.th.ID)
+		if err != nil {
+			return err
+		}
+		active, ok := v.Active()
+		if !ok || active.ID != s.turn.ID {
+			return nil
+		}
+		if _, done := agent.Next(v, s.role).(agent.Finish); !done {
+			resume = true
+			return nil
+		}
+		return endTurn(tx, s.th.ID, s.turn.ID, conversation.Completed, "", r.profile)
 	})
+	return resume, err
 }
 
 // End ends the thread's active turn. EndTurn ends only the turn named, so a
@@ -27,11 +43,15 @@ func End(tx store.Tx, thread string, status conversation.End, reason string) err
 }
 
 func EndTurn(tx store.Tx, thread, expected string, status conversation.End, reason string) error {
+	return endTurn(tx, thread, expected, status, reason, nil)
+}
+
+func endTurn(tx store.Tx, thread, expected string, status conversation.End, reason string, profile Profile) error {
 	th, err := tx.Thread(thread)
 	if err != nil {
 		return err
 	}
-	v, err := tx.View(thread)
+	v, err := tx.WorkingView(thread)
 	if err != nil {
 		return err
 	}
@@ -72,22 +92,20 @@ func EndTurn(tx store.Tx, thread, expected string, status conversation.End, reas
 		}
 	}
 	entries = append(entries, conversation.Entry{Turn: turn.ID, Body: conversation.TurnEnded{Status: status, Reason: reason}})
-	if _, err := tx.Append(thread, entries...); err != nil {
+	if err := tx.Advance(thread, entries...); err != nil {
 		return err
 	}
 	if th.Parent != "" {
 		return report(tx, th, v, turn, status, reason)
 	}
-	if status == conversation.Completed {
-		if _, requested := radarArchive(th, v); requested {
-			return archiveReview(tx, thread)
-		}
+	if status == conversation.Completed && profile != nil {
+		return profile.Completed(tx, th, v)
 	}
 	return nil
 }
 
 func report(tx store.Tx, th store.Thread, v conversation.View, turn conversation.Turn, status conversation.End, reason string) error {
-	parent, err := tx.View(th.Parent)
+	parent, err := tx.WorkingView(th.Parent)
 	if err != nil {
 		return err
 	}
@@ -110,6 +128,5 @@ func report(tx store.Tx, th store.Thread, v conversation.View, turn conversation
 	} else {
 		body.Error = reason
 	}
-	_, err = tx.Append(th.Parent, conversation.Entry{Turn: launch.Turn, Item: uuid.NewString(), Body: body})
-	return err
+	return tx.Advance(th.Parent, conversation.Entry{Turn: launch.Turn, Item: uuid.NewString(), Body: body})
 }

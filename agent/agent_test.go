@@ -131,24 +131,6 @@ func TestTheMainAgentFitsTheWindow(t *testing.T) {
 	}
 }
 
-// Every role takes the runtime's own notices as instructions, and a role is told
-// to ask the user only when it has the tool to do so.
-func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
-	for _, name := range Names {
-		r, _ := RoleOf(name)
-		if name != RadarMain && !strings.Contains(r.Rules, "[runtime]") {
-			t.Errorf("%s does not count runtime notices among its instructions", name)
-		}
-		readOnly := name == ExploreSub || name == VerifySub
-		if canAsk := name != RadarMain && !readOnly; canAsk != strings.Contains(strings.ToLower(r.Rules), "ask with "+AskTool) {
-			t.Errorf("%s: can ask %v, but its rules disagree about asking with %s", name, canAsk, AskTool)
-		}
-		if readOnly && strings.Contains(r.Rules, "unless the task asked for exactly that") {
-			t.Errorf("%s may change things when its task asks", name)
-		}
-	}
-}
-
 func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 	launches := []policy.Tool{
 		{Name: string(GeneralSub), Provider: SubagentsProvider},
@@ -178,7 +160,7 @@ func TestARolesKindSaysWhereItsReplyGoes(t *testing.T) {
 	if !Reporting(string(GeneralSub)) {
 		t.Errorf("the general subagent should report back")
 	}
-	for _, name := range []Name{FullMain, CompactMain, HubMain} {
+	for _, name := range []Name{FullMain, CompactMain} {
 		r, ok := RoleOf(name)
 		if !ok || !r.AnswersUser() || Reporting(string(name)) {
 			t.Errorf("%s should answer the user in its own conversation: %+v", name, r)
@@ -193,56 +175,6 @@ func TestARolesKindSaysWhereItsReplyGoes(t *testing.T) {
 
 func offers(tools []policy.Tool, name string) bool {
 	return slices.ContainsFunc(tools, func(t policy.Tool) bool { return t.Name == name })
-}
-
-func TestOnlyTheHubHandsOutWork(t *testing.T) {
-	box := policy.Toolbox{Tools: []policy.Tool{
-		{Name: "radar_decide", Provider: RadarProvider},
-		{Name: StartConversationTool, Provider: HubProvider},
-		{Name: SendMessageTool, Provider: HubProvider},
-		{Name: ListModelsTool, Provider: HubProvider},
-		{Name: SetModelTool, Provider: HubProvider},
-		{Name: AddTodoTool, Provider: HubProvider},
-		{Name: UpdateTodoTool, Provider: HubProvider},
-		{Name: ListTodosTool, Provider: HubProvider},
-		{Name: ReadFileTool, Provider: WorkspaceProvider},
-		{Name: WriteFileTool, Provider: WorkspaceProvider, Content: true},
-		{Name: EditFileTool, Provider: WorkspaceProvider, Content: true},
-		{Name: ClaudeTool, Provider: WorkspaceProvider, Content: true},
-		{Name: string(GeneralSub), Provider: SubagentsProvider},
-		{Name: RunCommandTool, Provider: WorkspaceProvider, Content: true},
-	}}
-	for _, name := range Names {
-		role, _ := RoleOf(name)
-		checker, err := policy.New(slices.Concat(role.Own, []policy.Layer{{Of: "deployment", Settings: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}}}), nil, box)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var visible []string
-		for _, tl := range checker.Tools() {
-			visible = append(visible, tl.Name)
-		}
-		for _, tool := range []string{StartConversationTool, SendMessageTool, ListModelsTool, SetModelTool} {
-			if slices.Contains(visible, tool) != (name == HubMain) {
-				t.Errorf("%s: wrong visibility for %s in %q", name, tool, visible)
-			}
-		}
-		if name == HubMain {
-			for _, free := range []string{SendMessageTool, SetModelTool} {
-				if d := checker.Decide(policy.Call{Tool: free}, conversation.View{}); d.Verdict != policy.Run {
-					t.Errorf("the hub's %s: %+v", free, d)
-				}
-			}
-			for _, todo := range []string{AddTodoTool, UpdateTodoTool, ListTodosTool} {
-				if !slices.Contains(visible, todo) {
-					t.Errorf("the hub cannot keep its todos with %s: it sees %q", todo, visible)
-				}
-			}
-			if slices.Contains(visible, string(GeneralSub)) {
-				t.Errorf("the hub sees %q", visible)
-			}
-		}
-	}
 }
 
 func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
@@ -278,25 +210,5 @@ func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
 	}
 	if !slices.Contains(edit, GeneralSub) {
 		t.Errorf("Having(edit_file) = %v", edit)
-	}
-}
-
-func TestHavingNamesTheRolesThatKeepATool(t *testing.T) {
-	cases := []struct {
-		provider string
-		want     []Name
-	}{
-		{HubProvider, []Name{HubMain}},
-		{ConversationsProvider, []Name{FullMain, CompactMain, HubMain}},
-		{SubagentsProvider, []Name{FullMain, CompactMain}},
-		{"github", []Name{FullMain, CompactMain, GeneralSub, HubMain}},
-		{WebProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, HubMain}},
-		{WorkspaceProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub, HubMain}},
-		{LoaderProvider, []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub, HubMain}},
-	}
-	for _, c := range cases {
-		if got := Having(policy.Tool{Name: "x", Provider: c.provider}); !slices.Equal(got, c.want) {
-			t.Errorf("Having(%s) = %v, want %v", c.provider, got, c.want)
-		}
 	}
 }

@@ -92,7 +92,7 @@ func TestRadarHandoffUsesNormalProjectLearning(t *testing.T) {
 	update(t, st, func(tx store.Tx) error {
 		_, err := tx.Append("th",
 			conversation.Entry{Turn: "routed", Body: conversation.TurnQueued{Role: "full-main-agent"}},
-			conversation.Entry{Turn: "routed", Item: "lead", Body: conversation.UserMessage{Text: "research lead", From: &conversation.Sender{Thread: "source", Radar: true}}},
+			conversation.Entry{Turn: "routed", Item: "lead", Body: conversation.UserMessage{Text: "research lead", From: &conversation.Sender{Thread: "source", Review: true}}},
 			conversation.Entry{Turn: "routed", Body: conversation.TurnEnded{Status: conversation.Completed}})
 		return err
 	})

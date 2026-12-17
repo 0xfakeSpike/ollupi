@@ -173,13 +173,21 @@ func (r reader) Page(thread string, before int64, limit int) (store.Page, bool, 
 }
 
 func (r reader) Runnable(limit int, except []string) ([]store.Runnable, error) {
+	return r.RunnableBy(limit, except, store.RootsFirst)
+}
+
+func (r reader) RunnableBy(limit int, except []string, order store.ThreadOrder) ([]store.Runnable, error) {
+	sortBy := "runnable_since, id"
+	if order == store.RootsFirst {
+		sortBy = "parent_id IS NOT NULL, " + sortBy
+	}
 	// The turn is the one a worker will run: the oldest turn that has not
 	// ended. Carrying it lets a failure end that turn even if an interrupt
 	// lets the next queued turn become active first.
 	return r.queue(`SELECT id, user_id AS user, id AS thread,
 		coalesce((SELECT t.id FROM turns t WHERE t.thread_id = threads.id AND t.ended_seq IS NULL ORDER BY t.ord LIMIT 1), '') AS turn
 		FROM threads`, []string{"runnable_since IS NOT NULL"},
-		"parent_id IS NOT NULL, runnable_since, id", limit, except)
+		sortBy, limit, except)
 }
 
 func (r reader) Tasks(limit int, except []string) ([]store.Runnable, error) {
@@ -229,6 +237,7 @@ func (r reader) Seq() (int64, error) {
 type tx struct {
 	reader
 	views   map[string]conversation.View
+	working map[string]conversation.View
 	threads map[string]*pending
 	order   []string
 	owned   []store.Event
@@ -328,22 +337,72 @@ func (t *tx) View(thread string) (conversation.View, error) {
 }
 
 func (t *tx) Append(thread string, entries ...conversation.Entry) (conversation.View, error) {
+	return t.appendEntries(thread, false, entries)
+}
+
+func (t *tx) Advance(thread string, entries ...conversation.Entry) error {
+	// If an earlier append in this transaction closed a turn, its changed
+	// items must remain available while building the combined notification.
+	working := true
+	if p := t.threads[thread]; p != nil {
+		for _, entry := range p.change.Entries {
+			if _, ended := entry.Body.(conversation.TurnEnded); ended {
+				working = false
+				break
+			}
+		}
+	}
+	_, err := t.appendEntries(thread, working, entries)
+	return err
+}
+
+func (t *tx) appendEntries(thread string, working bool, entries []conversation.Entry) (conversation.View, error) {
 	th, err := t.Thread(thread)
 	if err != nil {
 		return conversation.View{}, err
 	}
-	v, err := t.View(thread)
+	load := t.View
+	if working {
+		load = t.WorkingView
+	}
+	v, err := load(thread)
 	if err != nil {
 		return conversation.View{}, err
 	}
 	pend := t.pendingFor(thread, th.User)
 	before, _ := v.Active()
+	// Ordinals belong to the entire thread. A short view cannot derive
+	// the ordinal of a new turn from its slice position.
+	offset := 0
+	if working && slices.ContainsFunc(entries, func(e conversation.Entry) bool { _, ok := e.Body.(conversation.TurnQueued); return ok }) {
+		var next int
+		if err := t.g.Raw("SELECT coalesce(max(ord)+1,0) FROM turns WHERE thread_id=?", thread).Scan(&next).Error; err != nil {
+			return conversation.View{}, err
+		}
+		offset = next - len(v.Turns)
+	}
 	now := time.Now().UTC()
 	wrote := written{turns: map[string]bool{}, items: map[string]bool{}, seqs: map[int64]bool{}}
 	for _, e := range entries {
 		e.Seq = v.Head + 1
 		if e.At.IsZero() {
 			e.At = now
+		}
+		if working {
+			if _, queued := e.Body.(conversation.TurnQueued); queued {
+				if _, exists, err := t.LookupTurn(thread, e.Turn); err != nil {
+					return conversation.View{}, err
+				} else if exists {
+					return conversation.View{}, fmt.Errorf("%w: duplicate turn %q", conversation.ErrRefused, e.Turn)
+				}
+			}
+			if _, known := v.ItemOf(e.Item); e.Item != "" && !known {
+				if prior, err := t.ItemTurn(thread, e.Item); err != nil {
+					return conversation.View{}, err
+				} else if prior != "" {
+					return conversation.View{}, fmt.Errorf("%w: duplicate item %q", conversation.ErrRefused, e.Item)
+				}
+			}
 		}
 		if err := conversation.Check(v, e); err != nil {
 			return conversation.View{}, fmt.Errorf("store: thread %s: %w", thread, err)
@@ -377,8 +436,14 @@ func (t *tx) Append(thread string, entries ...conversation.Entry) (conversation.
 	if after, _ := v.Active(); after.ID != before.ID && after.ID != "" && !slices.Contains(pend.turns, after.ID) {
 		pend.turns = append(pend.turns, after.ID)
 	}
-	t.views[thread] = v
-	if err := t.persist(thread, th, v, pend, wrote, now); err != nil {
+	delete(t.working, thread)
+	delete(t.views, thread)
+	if !working {
+		t.views[thread] = v
+	} else if !slices.ContainsFunc(entries, func(e conversation.Entry) bool { _, ended := e.Body.(conversation.TurnEnded); return ended }) {
+		t.working[thread] = v
+	}
+	if err := t.persist(thread, th, v, pend, wrote, now, offset); err != nil {
 		return conversation.View{}, err
 	}
 	return v, nil
@@ -404,7 +469,7 @@ type written struct {
 	seqs  map[int64]bool
 }
 
-func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pending, w written, now time.Time) error {
+func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pending, w written, now time.Time, offset int) error {
 	for ord, turn := range v.Turns {
 		if !w.turns[turn.ID] {
 			continue
@@ -420,7 +485,7 @@ func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pen
 		}
 		if err := t.g.Exec(`INSERT INTO turns(thread_id, id, ord, ended_seq, cron_job, body) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT(thread_id, id) DO UPDATE SET ended_seq = COALESCE(turns.ended_seq, excluded.ended_seq), body = excluded.body`,
-			thread, turn.ID, ord, ended, turn.CronJob, string(body)).Error; err != nil {
+			thread, turn.ID, ord+offset, ended, turn.CronJob, string(body)).Error; err != nil {
 			return err
 		}
 	}

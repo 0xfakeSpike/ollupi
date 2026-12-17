@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/0xfakeSpike/ollupi/agent"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
 )
@@ -31,8 +31,8 @@ func (a *App) Skill(ctx context.Context, user, name string) (s skill.Skill, file
 }
 
 func (a *App) SetSkill(ctx context.Context, user string, p skill.Package) (skill.Skill, error) {
-	roles := make([]string, len(agent.Names))
-	for i, n := range agent.Names {
+	roles := make([]string, len(products.Names))
+	for i, n := range products.Names {
 		roles[i] = string(n)
 	}
 	if err := p.Check(roles); err != nil {

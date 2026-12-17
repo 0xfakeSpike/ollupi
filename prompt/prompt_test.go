@@ -11,6 +11,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/products"
 )
 
 type log struct {
@@ -81,7 +82,7 @@ func TestAMessageTheHubSentNamesTheHubConversation(t *testing.T) {
 	l.add("t", "s", conversation.UserMessage{Text: "and the changelog"})
 	r := build(t, wide, l.v)
 	hub, user := r.Messages[0].Content, r.Messages[1].Content
-	if !strings.HasPrefix(hub, "[sent ") || !strings.HasSuffix(hub, ` by the hub conversation "plan" on the user's behalf]`+"\nwrite the release notes") {
+	if !strings.HasPrefix(hub, "[sent ") || !strings.HasSuffix(hub, ` by the conversation "plan" on the user's behalf]`+"\nwrite the release notes") {
 		t.Errorf("the hub's message: %q", hub)
 	}
 	if strings.Contains(user, "hub") {
@@ -302,19 +303,19 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 // The default persona is a general assistant's, so only the general main
 // roles get it: the hub and Radar say who they are in their own rules.
 func TestOnlyTheGeneralMainRolesGetTheDefaultPersona(t *testing.T) {
-	for _, name := range agent.Names {
+	for _, name := range products.Names {
 		got := strings.Contains(wide.System(System{Role: mustRole(name), Agent: "Ollupi"}, nil), "a personal assistant")
 		if want := name == agent.FullMain || name == agent.CompactMain; got != want {
 			t.Errorf("%s: default persona %v, want %v", name, got, want)
 		}
 	}
-	if text := wide.System(System{Role: mustRole(agent.HubMain), Prompt: "Be terse."}, nil); !strings.HasPrefix(text, "Be terse.") {
+	if text := wide.System(System{Role: mustRole(products.HubMain), Prompt: "Be terse."}, nil); !strings.HasPrefix(text, "Be terse.") {
 		t.Errorf("the hub lost its own prompt: %.40q", text)
 	}
 }
 
 func mustRole(name agent.Name) agent.Role {
-	r, _ := agent.RoleOf(name)
+	r, _ := products.RoleOf(name)
 	return r
 }
 

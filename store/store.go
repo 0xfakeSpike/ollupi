@@ -124,6 +124,12 @@ type ConversationReader interface {
 	Search(user string, terms []string, workspace string, limit int) (Found, error)
 	Thread(id string) (Thread, error)
 	View(thread string) (conversation.View, error)
+	// WorkingView contains open turns with their items and responses, plus
+	// only the most recent ended turn header. Never use it for full history.
+	WorkingView(thread string) (conversation.View, error)
+	LookupTurn(thread, id string) (conversation.Turn, bool, error)
+	ItemTurn(thread, item string) (string, error)
+	HasUserImages(thread string) (bool, error)
 	Page(thread string, before int64, limit int) (page Page, more bool, err error)
 }
 
@@ -137,14 +143,24 @@ type ConversationWriter interface {
 	CreateThread(t Thread) error
 	UpdateThread(t Thread) error
 	Append(thread string, entries ...conversation.Entry) (conversation.View, error)
+	// Advance applies the same checks and projections, returning no history.
+	Advance(thread string, entries ...conversation.Entry) error
 	DeleteThread(id string) error
 }
+
+type ThreadOrder uint8
+
+const (
+	RunnableSince ThreadOrder = iota
+	RootsFirst
+)
 
 // SchedulerReader reads the queue the scheduler works through: runnable
 // threads and the tasks of deferred calls. Reader and Tx are the whole view of
 // the store; this is one part of it.
 type SchedulerReader interface {
 	Runnable(limit int, except []string) ([]Runnable, error)
+	RunnableBy(limit int, except []string, order ThreadOrder) ([]Runnable, error)
 	Tasks(limit int, except []string) ([]Runnable, error)
 	Task(id string) (Task, error)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/0xfakeSpike/ollupi/environment"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,11 +17,13 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/cron"
+	"github.com/0xfakeSpike/ollupi/environment"
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -45,7 +46,7 @@ type set struct{}
 
 func (set) Specs() []tool.Spec {
 	return []tool.Spec{{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Content: true},
-		{Name: agent.StartConversationTool, Provider: agent.HubProvider}}
+		{Name: agent.StartConversationTool, Provider: products.HubProvider}}
 }
 func (set) Unavailable() []string                                      { return nil }
 func (set) Content(context.Context, tool.Call) (policy.Content, error) { return policy.Content{}, nil }
@@ -476,7 +477,7 @@ func TestAUserHasOneHubInTheFolderTheirFirstEnvironmentKeeps(t *testing.T) {
 	}
 	plan := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", hub.ID, "", ""))
 	notes := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", docs.ID, "", ""))
-	if turn := sent(t)(f.a.Send(f.ctx, "u", plan.ID, Input{Text: "plan the week"})); turn.Role != string(agent.HubMain) {
+	if turn := sent(t)(f.a.Send(f.ctx, "u", plan.ID, Input{Text: "plan the week"})); turn.Role != string(products.HubMain) {
 		t.Errorf("a turn in the hub runs as %s", turn.Role)
 	}
 	if turn := sent(t)(f.a.Send(f.ctx, "u", notes.ID, Input{Text: "write notes"})); turn.Role != string(agent.FullMain) {

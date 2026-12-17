@@ -74,13 +74,14 @@ var Ends = []End{Completed, Failed, Interrupted}
 type UserMessage struct {
 	Text        string
 	Attachments []Attachment
-	// From is the hub conversation that sent the message on the user's behalf; nil when the user wrote it.
+	// From is the conversation that sent the message on the user's behalf; nil when the user wrote it.
 	From *Sender
 }
 
-// Sender is a hub conversation that sent a message on the user's behalf, with its title when it sent it.
+// Sender is a conversation that sent a message on the user's behalf, with its title when it sent it.
 type Sender struct {
-	Radar  bool `json:"radar,omitempty"`
+	// Keep the historical JSON key for replay of existing review handoffs.
+	Review bool `json:"radar,omitempty"`
 	Thread string
 	Title  string
 }

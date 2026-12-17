@@ -108,9 +108,9 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 		}
 		seen[key] = true
 	}
-	if s.workspace.Kind == account.HubWorkspace && s.workspace.Root == "" && spec.Provider == agent.WorkspaceProvider {
+	if s.role.LazyWorkspace && s.workspace.Root == "" && spec.Provider == agent.WorkspaceProvider {
 		if r.prepareWorkspace == nil {
-			return end("the hub has no workspace directory")
+			return end("the role has no workspace directory")
 		}
 		prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
 		if err != nil {
@@ -260,11 +260,10 @@ func (r *Runner) launchTask(ctx context.Context, s *step, it conversation.Item) 
 		if err := tx.CreateTask(task); err != nil {
 			return err
 		}
-		_, err := tx.Append(s.th.ID,
+		return tx.Advance(s.th.ID,
 			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
 			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.TaskLaunched{Task: task.ID}},
 			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Output: output}})
-		return err
 	})
 }
 
@@ -307,9 +306,8 @@ func ReportTask(tx store.Tx, id string, res tool.Result) error {
 	if err := tx.DeleteTask(id); err != nil {
 		return err
 	}
-	_, err = tx.Append(t.Thread, conversation.Entry{Turn: t.Turn, Item: uuid.NewString(),
+	return tx.Advance(t.Thread, conversation.Entry{Turn: t.Turn, Item: uuid.NewString(),
 		Body: conversation.TaskReported{Launch: t.Item, Task: id, Output: res.Output, Error: res.Error}})
-	return err
 }
 
 func (r *Runner) recordResult(tx store.Tx, s *step, it conversation.Item, res tool.Result) error {
@@ -339,8 +337,7 @@ func (r *Runner) recordResult(tx store.Tx, s *step, it conversation.Item, res to
 			entry.Body = conversation.ToolResult{Error: "apply tool context: " + err.Error()}
 		}
 	}
-	_, err := tx.Append(s.th.ID, entry)
-	return err
+	return tx.Advance(s.th.ID, entry)
 }
 
 type Launched struct {
@@ -366,8 +363,7 @@ func launch(tx store.Tx, s *step, it conversation.Item, l tool.Launch) error {
 	}
 	note := "It works on its own; its report comes back to this conversation when it ends."
 	output, _ := json.Marshal(Launched{Subagent: child.ID, Description: l.Title, Note: note})
-	_, err = tx.Append(s.th.ID,
+	return tx.Advance(s.th.ID,
 		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ChildLaunched{Child: child.ID}},
 		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Output: output}})
-	return err
 }

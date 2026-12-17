@@ -1,4 +1,4 @@
-package run
+package products
 
 import (
 	"github.com/0xfakeSpike/ollupi/account"
@@ -8,7 +8,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
-// Check the full log both when offering archive_self and when committing the
+// Check the entire first turn both when offering archive_self and when committing the
 // turn. A follow-up can arrive while the model is finishing its answer.
 func radarArchive(th store.Thread, v conversation.View) (offer, requested bool) {
 	if th.Parent != "" || th.Archived != nil || len(v.Turns) != 1 {
@@ -23,7 +23,7 @@ func radarArchive(th store.Thread, v conversation.View) (offer, requested bool) 
 	for _, it := range v.Items {
 		switch it.Kind {
 		case conversation.ItemUserMessage:
-			if review || it.From == nil || !it.From.Radar || it.From.Thread == "" {
+			if review || it.From == nil || !it.From.Review || it.From.Thread == "" {
 				return false, false
 			}
 			review = true
@@ -56,7 +56,7 @@ func reviewRead(c *conversation.ToolCall) bool {
 	case agent.WorkspaceProvider:
 		return c.Tool == agent.ReadFileTool || c.Tool == agent.GrepTool || c.Tool == agent.GlobTool
 	case agent.BrowserProvider:
-		return agent.RadarBrowserRead(c.Tool)
+		return RadarBrowserRead(c.Tool)
 	case agent.WebProvider:
 		return c.Tool == "web_fetch"
 	case agent.ConversationsProvider:

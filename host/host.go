@@ -23,6 +23,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/schedule"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -160,7 +161,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	ending := &turnEnd{st: st, lifecycle: lifecycle, prepare: h.App.PrepareWorkspace}
 	h.App.SetBeforeEnd(ending.BeforeEnd)
 	runner := run.New(st, modelSet, h.Users.Tools, files,
-		run.Deployment{Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
+		run.Deployment{Profile: products.Profile{}, Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
 			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Lifecycle: lifecycle, Devices: h.Devices})
 	threads := schedule.Threads(runner.Run)
 	threads.BeforeEnd = ending.BeforeEnd
@@ -168,7 +169,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
 		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
-	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient)
+	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient, string(products.RadarMain))
 	h.App.SetMemoryReviewer(h.extractor.RequestReview)
 	if cfg.Gateway != nil {
 		opts := *cfg.Gateway

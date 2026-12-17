@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -84,5 +85,36 @@ func TestTheRuntimeDoesNotDecideWhatIsWorthKeeping(t *testing.T) {
 	}
 	if got := lifecycle.heard(); len(got) != len(steps)*2 {
 		t.Errorf("lifecycle heard %v", got)
+	}
+}
+
+type steerOnEnd struct {
+	recordLifecycle
+	once sync.Once
+	f    *fixture
+}
+
+func (l *steerOnEnd) TurnEnded(_ context.Context, th store.Thread, _ account.Workspace, turn string, _ conversation.End) error {
+	l.once.Do(func() {
+		l.f.append(th.ID, conversation.Entry{Turn: turn, Item: "late", Body: conversation.UserMessage{Text: "also test it"}})
+	})
+	return nil
+}
+func TestSteerDuringEndSnapshotResumesSameTurn(t *testing.T) {
+	f := setup(t, nil)
+	f.ask("th", "build it")
+	f.r.lifecycle = &steerOnEnd{f: f}
+	calls := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		calls++
+		if calls == 2 && !strings.Contains(req.Messages[len(req.Messages)-1].Content, "also test it") {
+			t.Fatal("steer missing from prompt")
+		}
+		return answer("done")
+	}
+	f.run("th")
+	v := f.view("th")
+	if calls != 2 || len(v.Turns) != 1 || !v.Answered("t1") || v.Turns[0].Ended == nil || v.Turns[0].Ended.Status != conversation.Completed {
+		t.Fatalf("calls=%d turn=%+v", calls, v.Turns)
 	}
 }

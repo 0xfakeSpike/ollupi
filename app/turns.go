@@ -14,6 +14,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
@@ -55,11 +56,15 @@ func (a *App) sendAttached(ctx context.Context, user, id string, in Input, turnI
 			return err
 		}
 		if turnID != "" {
-			v, e := tx.View(id)
-			if e != nil {
-				return e
+			turn, duplicate, err = tx.LookupTurn(id, turnID)
+			if err != nil {
+				return err
 			}
-			if turn, duplicate = v.TurnOf(turnID); duplicate {
+			if duplicate {
+				v, e := tx.WorkingView(id)
+				if e != nil {
+					return e
+				}
 				active, _ := v.Active()
 				inProgress = active.ID == turnID
 				return nil
@@ -72,7 +77,7 @@ func (a *App) sendAttached(ctx context.Context, user, id string, in Input, turnI
 		if err != nil {
 			return err
 		}
-		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, in.Device, "", turnID)
+		turn, inProgress, err = a.queue(tx, th, conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}, in.Connection, in.Device, "", submissionIDs{turn: turnID})
 		return err
 	})
 	if err != nil || duplicate {
@@ -86,7 +91,7 @@ func (a *App) Scheduled(tx store.Tx, id, prompt, job string) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", "", job, "")
+	_, _, err = a.queue(tx, th, conversation.UserMessage{Text: prompt}, "", "", job, submissionIDs{})
 	return err
 }
 
@@ -131,11 +136,7 @@ func (a *App) SetConversationModel(ctx context.Context, user, id, connection str
 		if err != nil {
 			return err
 		}
-		v, err := tx.View(id)
-		if err != nil {
-			return err
-		}
-		if _, err := a.fits(model, v, "", nil); err != nil {
+		if _, err := a.fits(tx, id, model, "", nil); err != nil {
 			return err
 		}
 		th.NextConnection = model.Connection
@@ -144,7 +145,11 @@ func (a *App) SetConversationModel(ctx context.Context, user, id, connection str
 	return err
 }
 
-func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job, id string) (conversation.Turn, bool, error) {
+type submissionIDs struct {
+	turn, item string
+}
+
+func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, connection, device, job string, ids submissionIDs) (conversation.Turn, bool, error) {
 	text, err := message(msg.Text, len(msg.Attachments))
 	if err != nil {
 		return conversation.Turn{}, false, err
@@ -156,7 +161,7 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
-	v, err := tx.View(th.ID)
+	v, err := tx.WorkingView(th.ID)
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
@@ -176,7 +181,7 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
-	limits, err := a.fits(model, v, text, msg.Attachments)
+	limits, err := a.fits(tx, th.ID, model, text, msg.Attachments)
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
@@ -186,12 +191,16 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	case th.Role != "":
 		role = th.Role
 	case w.Kind == account.RadarWorkspace:
-		role = string(agent.RadarMain)
+		role = string(products.RadarMain)
 	case inHub:
-		role = string(agent.HubMain)
+		role = string(products.HubMain)
 	}
+	id := ids.turn
 	if id == "" {
 		id = uuid.NewString()
+	}
+	if ids.item == "" {
+		ids.item = uuid.NewString()
 	}
 	// After this commit the new turn itself supplies the inherited model.
 	if th.NextConnection != "" {
@@ -201,9 +210,13 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 		}
 	}
 	msg.Text = text
-	v, err = tx.Append(th.ID,
+	err = tx.Advance(th.ID,
 		conversation.Entry{Turn: id, Body: conversation.TurnQueued{Model: model, Role: role, CronJob: job, Device: device}},
-		conversation.Entry{Turn: id, Item: uuid.NewString(), Body: msg})
+		conversation.Entry{Turn: id, Item: ids.item, Body: msg})
+	if err != nil {
+		return conversation.Turn{}, false, err
+	}
+	v, err = tx.WorkingView(th.ID)
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
@@ -222,6 +235,8 @@ func submissionID(thread, key string) (string, error) {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(thread+"\x00"+key)).String(), nil
 }
 
+// Steer accepts input on the expected active turn. If normal completion
+// won the race, it returns the new turn actually queued for this message.
 func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (conversation.Turn, error) {
 	itemID, err := submissionID(id, in.RequestID)
 	if err != nil {
@@ -235,23 +250,28 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 		if err != nil {
 			return err
 		}
-		v, err := tx.View(th.ID)
+		if itemID == "" {
+			itemID = uuid.NewString()
+		}
+		// Both outcomes keep the same item identity. Binding the follow-up to
+		// the expected turn also rejects reuse of a request key on another turn.
+		followup := uuid.NewSHA1(uuid.NameSpaceOID, []byte("steer\x00"+expected+"\x00"+itemID)).String()
+		prior, err := tx.ItemTurn(id, itemID)
 		if err != nil {
 			return err
 		}
-		if itemID != "" {
-			if it, ok := v.ItemOf(itemID); ok {
-				turn, duplicate = v.TurnOf(it.Turn)
-				if !duplicate || it.Turn != expected {
-					return ErrInvalidMessage
-				}
-				return nil
+		if prior != "" {
+			if prior != expected && prior != followup {
+				return ErrInvalidMessage
 			}
-		} else {
-			itemID = uuid.NewString()
-		}
-		if turn, err = activeTurn(v, expected); err != nil {
-			return err
+			turn, duplicate, err = tx.LookupTurn(id, prior)
+			if err != nil {
+				return err
+			}
+			if !duplicate {
+				return ErrInvalidMessage
+			}
+			return nil
 		}
 		if attachErr != nil {
 			return attachErr
@@ -260,11 +280,32 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 		if err != nil {
 			return err
 		}
+		v, err := tx.WorkingView(th.ID)
+		if err != nil {
+			return err
+		}
+		turn, err = activeTurn(v, expected)
+		if err != nil {
+			// Preserve FIFO and never steer a different active turn.
+			target, known, lookupErr := tx.LookupTurn(id, expected)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if !known || target.Ended == nil {
+				return err
+			}
+			if target.Ended.Status != conversation.Completed {
+				return fmt.Errorf("%w: cannot resume a %s turn", ErrInvalidMessage, target.Ended.Status)
+			}
+			msg := conversation.UserMessage{Text: in.Text, Attachments: atts, From: from}
+			turn, _, err = a.queue(tx, th, msg, in.Connection, in.Device, "", submissionIDs{turn: followup, item: itemID})
+			return err
+		}
 		text, err := message(in.Text, len(atts))
 		if err != nil {
 			return err
 		}
-		if _, err := a.fits(turn.Model, v, text, atts); err != nil {
+		if _, err := a.fits(tx, th.ID, turn.Model, text, atts); err != nil {
 			return err
 		}
 		var entries []conversation.Entry
@@ -276,8 +317,7 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 			entries = append(entries, conversation.Entry{Turn: turn.ID, Item: it.ID, Body: body})
 		}
 		entries = append(entries, conversation.Entry{Turn: turn.ID, Item: itemID, Body: conversation.UserMessage{Text: text, Attachments: atts, From: from}})
-		_, err = tx.Append(th.ID, entries...)
-		return err
+		return tx.Advance(th.ID, entries...)
 	})
 	if err != nil || duplicate {
 		a.detach(ctx, atts)
@@ -332,7 +372,7 @@ func message(text string, attachments int) (string, error) {
 	return text, nil
 }
 
-func (a *App) fits(model llm.Model, v conversation.View, text string, atts []conversation.Attachment) (llm.Limits, error) {
+func (a *App) fits(r store.Reader, thread string, model llm.Model, text string, atts []conversation.Attachment) (llm.Limits, error) {
 	_, m, ok := account.Find(a.catalog.Providers(), model.Connection)
 	if !ok {
 		return llm.Limits{}, fmt.Errorf("%w: model %q is no longer served; select another model", ErrInvalidMessage, model.Connection)
@@ -348,10 +388,12 @@ func (a *App) fits(model llm.Model, v conversation.View, text string, atts []con
 	if slices.ContainsFunc(atts, isImage) {
 		return llm.Limits{}, fmt.Errorf("%w: model %s does not accept images; pick a model that does", ErrInvalidMessage, model.Name)
 	}
-	for _, it := range v.Items {
-		if it.Kind == conversation.ItemUserMessage && slices.ContainsFunc(it.Attachments, isImage) {
-			return llm.Limits{}, fmt.Errorf("%w: this conversation shows the model images, and model %s does not accept them; pick a model that does", ErrInvalidMessage, model.Name)
-		}
+	has, err := r.HasUserImages(thread)
+	if err != nil {
+		return llm.Limits{}, err
+	}
+	if has {
+		return llm.Limits{}, fmt.Errorf("%w: this conversation shows the model images, and model %s does not accept them; pick a model that does", ErrInvalidMessage, model.Name)
 	}
 	return limits, nil
 }

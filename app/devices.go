@@ -15,9 +15,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
 )
@@ -139,7 +139,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	body := conversation.ToolResult{Error: res.Error}
 	if res.Error == "" {
 		output := res.Output
-		radarScreenshot := turn.Role == string(agent.RadarMain) && it.Call.Tool == "browser_screenshot"
+		radarScreenshot := turn.Role == string(products.RadarMain) && it.Call.Tool == "browser_screenshot"
 		photo := it.Call.Server == "browser" && (it.Call.Tool == "browser_x_photo" || radarScreenshot)
 		if photo {
 			switch {
@@ -160,7 +160,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 					body.Attachments = []conversation.Attachment{att}
 				}
 			}
-		} else if len(res.Files) > 0 && turn.Role != string(agent.RadarMain) {
+		} else if len(res.Files) > 0 && turn.Role != string(products.RadarMain) {
 			saved, err := a.saveDeviceFiles(ctx, th, it.Call.Server, res.Files)
 			if err != nil {
 				body.Error = fmt.Sprintf("the call ran, but what it made was not saved: %v", err)
@@ -183,7 +183,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 		if it, err = deviceRequest(v, item, device, stages...); err != nil {
 			return err
 		}
-		if body.Error == "" && it.Call.Tool == "browser_x_feed" && it.Call.Server == "browser" && turn.Role == string(agent.RadarMain) {
+		if body.Error == "" && it.Call.Tool == "browser_x_feed" && it.Call.Server == "browser" && turn.Role == string(products.RadarMain) {
 			pending, e := ingestFeed(tx, user, res.Output)
 			if errors.Is(e, errFeed) {
 				body = conversation.ToolResult{Error: e.Error()}

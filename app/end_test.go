@@ -48,3 +48,54 @@ func TestAFailureStaysOnTheTurnItRan(t *testing.T) {
 		}
 	}
 }
+
+func TestLateSteerQueuesOnceBehindOtherWork(t *testing.T) {
+	f := setup(t)
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
+	first := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "one"}))
+	second := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "two"}))
+	if err := f.st.Update(f.ctx, func(tx store.Tx) error { return run.EndTurn(tx, th.ID, first.ID, conversation.Completed, "") }); err != nil {
+		t.Fatal(err)
+	}
+	in := Input{RequestID: "late", Text: "follow up", Device: "device"}
+	late := must[conversation.Turn](t)(f.a.Steer(f.ctx, "u", th.ID, first.ID, in))
+	retry := must[conversation.Turn](t)(f.a.Steer(f.ctx, "u", th.ID, first.ID, in))
+	v := f.view(th.ID)
+	active, _ := v.Active()
+	if active.ID != second.ID || len(v.Turns) != 3 || late.ID != v.Turns[2].ID || retry.ID != late.ID || late.Device != "device" || len(v.ItemsOf(late.ID)) != 1 {
+		t.Fatalf("late steer: %+v", v)
+	}
+	if err := f.a.Interrupt(f.ctx, "u", th.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.Steer(f.ctx, "u", th.ID, second.ID, Input{Text: "don't restart"}); err == nil || len(f.view(th.ID).Turns) != 3 {
+		t.Fatal("interrupted turn restarted")
+	}
+}
+
+func TestLateSteerOnIdleThreadSurvivesSubsequentCompletions(t *testing.T) {
+	f := setup(t)
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
+	first := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "one", RequestID: "start"}))
+	complete := func(id string) {
+		if err := f.st.Update(f.ctx, func(tx store.Tx) error { return run.EndTurn(tx, th.ID, id, conversation.Completed, "") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	complete(first.ID)
+	in := Input{Text: "more", RequestID: "s"}
+	late := must[conversation.Turn](t)(f.a.Steer(f.ctx, "u", th.ID, first.ID, in))
+	if active, ok := f.view(th.ID).Active(); !ok || active.ID != late.ID {
+		t.Fatal("no runnable follow-up")
+	}
+	complete(late.ID)
+	other := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "other"}))
+	if _, err := f.a.Steer(f.ctx, "u", th.ID, other.ID, in); err == nil {
+		t.Fatal("reused request on another turn")
+	}
+	complete(other.ID)
+	retry := must[conversation.Turn](t)(f.a.Steer(f.ctx, "u", th.ID, first.ID, in))
+	if retry.ID != late.ID || len(f.view(th.ID).Turns) != 3 {
+		t.Fatal("retry created new work")
+	}
+}

@@ -31,7 +31,7 @@ type Work struct {
 func Threads(runThread func(ctx context.Context, thread string) error) Work {
 	return Work{
 		Noun:  "turn",
-		Queue: store.Reader.Runnable,
+		Queue: threadQueue,
 		Run:   runThread,
 		Fail:  failTurn,
 		Heard: threadHeard,
@@ -100,11 +100,10 @@ func launchesTask(entry conversation.Entry) bool {
 }
 
 type Scheduler struct {
-	st        store.Store
-	work      Work
-	slots     int
-	userSlots int
-	limit     time.Duration
+	st     store.Store
+	work   Work
+	policy admissionPolicy
+	limit  time.Duration
 
 	wake   chan struct{}
 	failed chan error
@@ -121,7 +120,7 @@ type worker struct {
 }
 
 func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *Scheduler {
-	return &Scheduler{st: st, work: work, slots: slots, userSlots: userSlots, limit: limit,
+	return &Scheduler{st: st, work: work, policy: admissionPolicy{slots: slots, userSlots: userSlots}, limit: limit,
 		wake: make(chan struct{}, 1), failed: make(chan error, 1), runs: map[string]*worker{}, ofUser: map[string]int{}}
 }
 
@@ -175,21 +174,14 @@ func (s *Scheduler) hear(e store.Event) {
 
 func (s *Scheduler) admit(ctx context.Context) error {
 	s.mu.Lock()
-	free := s.slots - len(s.runs)
-	var full []string
-	for u, n := range s.ofUser {
-		if n >= s.userSlots {
-			full = append(full, u)
-		}
-	}
-	running := len(s.runs)
+	limit, full := s.policy.candidates(len(s.runs), s.ofUser)
 	s.mu.Unlock()
-	if free <= 0 {
+	if limit <= 0 {
 		return nil
 	}
 	var queued []store.Runnable
 	err := s.st.Read(ctx, func(r store.Reader) (err error) {
-		queued, err = s.work.Queue(r, free+running, full)
+		queued, err = s.work.Queue(r, limit, full)
 		return err
 	})
 	if err != nil {
@@ -197,11 +189,7 @@ func (s *Scheduler) admit(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, job := range queued {
-		_, busy := s.runs[job.ID]
-		if busy || len(s.runs) >= s.slots || s.ofUser[job.User] >= s.userSlots {
-			continue
-		}
+	for _, job := range s.policy.selectJobs(queued, s.runs, s.ofUser) {
 		s.start(ctx, job)
 	}
 	return nil

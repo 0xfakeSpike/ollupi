@@ -162,7 +162,7 @@ func itemRow(it conversation.Item) ItemRow {
 	}
 	if it.From != nil {
 		row.SentByThreadID = it.From.Thread
-		row.FromRadar = it.From.Radar
+		row.FromRadar = it.From.Review
 	}
 	if a := it.Approval; a != nil {
 		row.Approval = &Approval{ApprovalID: a.Approval, Reason: a.Reason, Rule: a.Rule, Content: a.Content, SuggestedRules: a.Suggested,

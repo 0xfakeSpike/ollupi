@@ -16,11 +16,9 @@ const (
 	GeneralSub  Name = "general-sub-agent"
 	ExploreSub  Name = "explore-sub-agent"
 	VerifySub   Name = "verify-sub-agent"
-	RadarMain   Name = "radar-main-agent"
-	HubMain     Name = "hub-main-agent"
 )
 
-var Names = []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub, HubMain, RadarMain}
+var Names = []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub}
 
 // Kind says where a role's reply goes: back to the agent that launched it, or to the user.
 type Kind string
@@ -69,8 +67,6 @@ const (
 	CronProvider            = "cron"
 	WorkspaceProvider       = "workspace"
 	ConversationsProvider   = "conversations"
-	RadarProvider           = "radar"
-	HubProvider             = "hub"
 	compactBelowTokens      = 16_384
 )
 
@@ -81,6 +77,11 @@ type Role struct {
 	Own     []policy.Layer
 	Core    []string
 	Recalls bool
+	// A role may supply its own browser instructions, request a fresh
+	// transcript on scheduled runs or defer opening a directory until needed.
+	OwnBrowserRules bool
+	FreshScheduled  bool
+	LazyWorkspace   bool
 	Limits
 }
 
@@ -111,37 +112,13 @@ var coreTools = []string{RunCommandTool, ReadFileTool, EditFileTool, WriteFileTo
 // readCoreTools is coreTools for a role that may not change files.
 var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, ReadOutputTool}
 
-// hubCoreTools is what the hub keeps: the conversations it starts and answers,
-// what it reads of them, and the plan and questions it shares with a main agent.
-var hubCoreTools = []string{StartConversationTool, SendMessageTool, ListModelsTool, SetModelTool, FindConversationsTool, ReadTraceTool,
-	PlanTool, AskTool}
-
-// Explicitly opt in to reading tools. New browser actions must not silently
-// acquire access to an unattended account.
-var radarBrowserReads = []string{
-	"browser_x_feed", "browser_x_photo",
-	"browser_tabs", "browser_snapshot", "browser_scroll", "browser_screenshot",
-	"browser_navigate", "browser_open", "browser_back",
-}
-
-var radarTools = slices.Concat(radarBrowserReads, []string{"radar_projects", "radar_decide"})
-
-// RadarBrowserRead is the set of browser actions trusted for unattended reading.
-func RadarBrowserRead(name string) bool {
-	return slices.Contains(radarBrowserReads, name)
-}
-
 var roles = map[Name]Role{
-	RadarMain: {Name: RadarMain, Kind: MainKind, Rules: radarRules, Core: radarTools, Own: []policy.Layer{{Of: "Radar", Providers: []string{RadarProvider, BrowserProvider}, OnlyTools: radarTools, Settings: policy.Settings{Rules: policy.Rules{Allow: []string{"radar_decide"}}}}}, Limits: Limits{MaxModelCalls: 36, MaxToolCalls: 65, MaxConsecutiveFailures: 3}},
 	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,
-		Own: []policy.Layer{{Of: "the main agent's role", Without: []string{HubProvider, RadarProvider}}}, Limits: standard},
+		Own: []policy.Layer{{Of: "the main agent's role"}}, Limits: standard},
 	CompactMain: {Name: CompactMain, Kind: MainKind, Rules: compactMainRules, Recalls: true, Core: []string{ReadFileTool, RunCommandTool},
-		Own: []policy.Layer{{Of: "the main agent's role", Without: []string{HubProvider, RadarProvider}}}, Limits: standard},
-	HubMain: {Name: HubMain, Kind: MainKind, Rules: hubMainRules, Recalls: true, Core: hubCoreTools,
-		Own: []policy.Layer{{Of: "the hub's role", Without: []string{SubagentsProvider, BrowserProvider, RadarProvider},
-			Settings: policy.Settings{Rules: policy.Rules{Allow: []string{StartConversationTool, SendMessageTool, SetModelTool}}}}}, Limits: standard},
+		Own: []policy.Layer{{Of: "the main agent's role"}}, Limits: standard},
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
-		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider, HubProvider, RadarProvider}}}, Limits: deep},
+		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider}}}, Limits: deep},
 	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true, Core: readCoreTools,
 		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
 			Settings: readOnly}}, Limits: deep},
@@ -160,9 +137,6 @@ func RoleOf(name Name) (Role, bool) {
 func Having(t policy.Tool) []Name {
 	out := []Name{}
 	for _, name := range Names {
-		if t.Name == ArchiveSelfTool && name != FullMain && name != CompactMain {
-			continue
-		}
 		if policy.Kept(roles[name].Own, t) {
 			out = append(out, name)
 		}

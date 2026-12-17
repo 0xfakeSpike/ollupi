@@ -35,7 +35,17 @@ type Lifecycle interface {
 	TurnEnded(ctx context.Context, th store.Thread, ws account.Workspace, turn string, status conversation.End) error
 }
 
+// Profile adapts a deployment's roles to the generic execution loop.
+// Configure may narrow or describe the per-step tools. Completed runs in
+// the normal completion transaction and must not perform external I/O.
+type Profile interface {
+	Resolve(agent.Name) (agent.Role, bool)
+	Configure(store.Thread, account.Workspace, conversation.View, conversation.Turn, agent.Role, map[string]tool.Spec) agent.Role
+	Completed(store.Tx, store.Thread, conversation.View) error
+}
+
 type Runner struct {
+	profile          Profile
 	st               store.Store
 	models           Models
 	tools            tool.Tools
@@ -52,6 +62,7 @@ type Runner struct {
 }
 
 type Deployment struct {
+	Profile     Profile
 	Name        string
 	Prompt      string
 	Permissions policy.Settings
@@ -69,7 +80,7 @@ type Deployment struct {
 }
 
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
-	return &Runner{st: st, models: models, tools: tools, attachments: attachments,
+	return &Runner{profile: d.Profile, st: st, models: models, tools: tools, attachments: attachments,
 		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
 		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace, lifecycle: d.Lifecycle}
 }
@@ -102,7 +113,7 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 		r.turnEnded(endCtx, current, status)
 	}()
 	for {
-		s, err := r.load(ctx, thread)
+		s, err := r.load(ctx, thread, set)
 		if err != nil || s == nil {
 			return err
 		}
@@ -115,8 +126,12 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 			// load() stops before it reads the workspace of a finishing turn;
 			// keep the one the turn worked in for the end snapshot.
 			s.workspace = last
+			resume, err := r.finish(ctx, s)
+			if resume && err == nil {
+				continue
+			}
 			ended = true
-			return r.finish(ctx, s)
+			return err
 		case agent.SkipTools:
 			if err := r.skip(ctx, s, a); err != nil {
 				return err
@@ -165,7 +180,7 @@ const stranded = "the call was cut off when the run that made it stopped; it may
 
 func (r *Runner) closeStranded(ctx context.Context, thread string) error {
 	return r.st.Update(ctx, func(tx store.Tx) error {
-		v, err := tx.View(thread)
+		v, err := tx.WorkingView(thread)
 		if err != nil {
 			return err
 		}
@@ -184,8 +199,7 @@ func (r *Runner) closeStranded(ctx context.Context, thread string) error {
 		if len(entries) == 0 {
 			return nil
 		}
-		_, err = tx.Append(thread, entries...)
-		return err
+		return tx.Advance(thread, entries...)
 	})
 }
 
@@ -209,28 +223,39 @@ type step struct {
 	deferred []prompt.Tool
 }
 
-func (r *Runner) load(ctx context.Context, thread string) (*step, error) {
+func (r *Runner) load(ctx context.Context, thread string, set tool.Set) (*step, error) {
 	s := &step{}
 	var active bool
 	err := r.st.Read(ctx, func(rd store.Reader) (err error) {
 		if s.th, err = rd.Thread(thread); err != nil {
 			return err
 		}
-		if s.v, err = rd.View(thread); err != nil {
+		if s.v, err = rd.WorkingView(thread); err != nil {
 			return err
 		}
 		if s.turn, active = s.v.Active(); !active {
 			return nil
 		}
-		role, ok := agent.RoleOf(agent.Name(s.turn.Role))
+		resolve := agent.RoleOf
+		if r.profile != nil {
+			resolve = r.profile.Resolve
+		}
+		role, ok := resolve(agent.Name(s.turn.Role))
 		if !ok {
-			return fmt.Errorf("run: turn %s names role %q, which is none of %q", s.turn.ID, s.turn.Role, agent.Names)
+			return fmt.Errorf("run: turn %s names unknown role %q", s.turn.ID, s.turn.Role)
 		}
 		s.role = role
 		s.action = agent.Next(s.v, role)
 		switch s.action.(type) {
 		case agent.Wait, agent.Finish, agent.SkipTools:
 			return nil
+		}
+		// Full prompt construction, device affinity and session approvals
+		// can refer to earlier turns. Keep both reads in the same snapshot.
+		if _, model := s.action.(agent.CallModel); model || needsToolHistory(s.action, set) {
+			if s.v, err = rd.View(thread); err != nil {
+				return err
+			}
 		}
 		if s.settings, err = rd.Settings(s.th.User); err != nil {
 			return err
@@ -242,6 +267,22 @@ func (r *Runner) load(ctx context.Context, thread string) (*step, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func needsToolHistory(action agent.Action, set tool.Set) bool {
+	tools, ok := action.(agent.RunTools)
+	if !ok {
+		return false
+	}
+	// On a resumed run the tool set hasn't been resolved yet. Preserve the
+	// full history until we know whether a device or loader needs it.
+	if set == nil {
+		return true
+	}
+	specs := set.Specs()
+	return slices.ContainsFunc(tools.Calls, func(it conversation.Item) bool {
+		return it.Call.Tool == agent.LoadToolsTool || it.Client != nil || slices.ContainsFunc(specs, func(t tool.Spec) bool { return t.Name == it.Call.Tool && t.Client })
+	})
 }
 
 func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
@@ -261,12 +302,9 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 	}
 	s.window = prompt.NewWindow(s.turn.Model.Name, limits)
 	s.items = prompt.Transcript(s.v)
-	// Scheduled Radar scans share a tab and durable evidence, not yesterday's feed.
-	if s.role.Name == agent.RadarMain && s.turn.CronJob != "" {
+	if s.role.FreshScheduled && s.turn.CronJob != "" {
 		s.items = s.v.ItemsOf(s.turn.ID)
 	}
-	layers := slices.Concat(s.role.Own, account.Layers(account.Deployment(r.deployment), r.optIn,
-		s.settings, s.workspace, s.th.Layer()))
 	box := tool.Toolbox(set)
 	s.specs = map[string]tool.Spec{}
 	var allowlist []string
@@ -279,35 +317,25 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 			allowlist = append(allowlist, t.Name)
 		}
 	}
-	offerArchive, _ := radarArchive(s.th, s.v)
-	offerArchive = offerArchive && s.workspace.Kind == account.ProjectWorkspace && s.specs[agent.ArchiveSelfTool].Provider == agent.ConversationsProvider
-	core := s.role.Core
-	if offerArchive {
-		core = slices.Concat(core, []string{agent.ArchiveSelfTool})
-		layers = append(layers, policy.Layer{Of: "Radar review", Settings: policy.Settings{Rules: policy.Rules{Allow: []string{agent.ArchiveSelfTool}}}})
+	if r.profile != nil {
+		s.role = r.profile.Configure(s.th, s.workspace, s.v, s.turn, s.role, s.specs)
 	}
+	layers := slices.Concat(s.role.Own, account.Layers(account.Deployment(r.deployment), r.optIn,
+		s.settings, s.workspace, s.th.Layer()))
 	checker, err := policy.New(layers, allowlist, box)
 	if err != nil {
 		return fmt.Errorf("run: the permission settings: %w", err)
 	}
 	var visible []prompt.Tool
 	for _, t := range agent.Launchable(checker.Tools()) {
-		if t.Name == agent.ArchiveSelfTool && !offerArchive {
+		spec, ok := s.specs[t.Name]
+		if !ok {
 			continue
 		}
-		radarScreenshot := s.role.Name == agent.RadarMain && t.Name == "browser_screenshot"
-		if !s.turn.Model.Images && (t.Name == "browser_x_photo" || radarScreenshot) {
-			continue
-		}
-		spec := s.specs[t.Name]
-		description := spec.Description
-		if radarScreenshot {
-			description = "View the current browser tab as an image for the next inference. Prefer a text snapshot for reading."
-		}
-		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: description, Schema: spec.Schema})
+		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: spec.Description, Schema: spec.Schema})
 	}
 	s.set, s.checker = set, checker
-	s.sent, s.deferred = s.window.Offer(visible, core, s.items)
+	s.sent, s.deferred = s.window.Offer(visible, s.role.Core, s.items)
 	return nil
 }
 
@@ -340,7 +368,6 @@ func (r *Runner) turnEnded(ctx context.Context, s *step, status conversation.End
 
 func (r *Runner) append(ctx context.Context, thread string, entries ...conversation.Entry) error {
 	return r.st.Update(ctx, func(tx store.Tx) error {
-		_, err := tx.Append(thread, entries...)
-		return err
+		return tx.Advance(thread, entries...)
 	})
 }

@@ -143,7 +143,7 @@ func (c *conn) turnSteer(ctx context.Context, p TurnSteerParams) (TurnSteerResul
 	if err != nil {
 		return TurnSteerResult{}, err
 	}
-	in.RequestID = p.ClientRequestID
+	in.RequestID, in.Device = p.ClientRequestID, c.device
 	turn, err := c.s.app.Steer(ctx, c.user, p.ThreadID, p.ExpectedTurnID, in)
 	return TurnSteerResult{TurnID: turn.ID}, err
 }

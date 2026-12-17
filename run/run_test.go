@@ -18,6 +18,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -74,9 +75,9 @@ var schema = map[string]any{"type": "object"}
 
 func (set) Specs() []tool.Spec {
 	return []tool.Spec{
-		{Name: agent.StartConversationTool, Provider: agent.HubProvider, Schema: schema},
-		{Name: agent.SendMessageTool, Provider: agent.HubProvider, Schema: schema},
-		{Name: agent.SetModelTool, Provider: agent.HubProvider, Schema: schema},
+		{Name: agent.StartConversationTool, Provider: products.HubProvider, Schema: schema},
+		{Name: agent.SendMessageTool, Provider: products.HubProvider, Schema: schema},
+		{Name: agent.SetModelTool, Provider: products.HubProvider, Schema: schema},
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true},
 			Background: tool.BackgroundOptional},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Schema: schema, Content: true},
@@ -107,7 +108,7 @@ func setup(t *testing.T, invoke func(tool.Call) tool.Result) *fixture {
 	t.Cleanup(func() { st.Close() })
 	m := &model{}
 	tools := func(context.Context, string) (tool.Set, error) { return set{invoke: invoke}, nil }
-	r := New(st, models{m}, tools, noFiles{}, Deployment{Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}})
+	r := New(st, models{m}, tools, noFiles{}, Deployment{Profile: products.Profile{}, Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}})
 	return &fixture{t: t, st: st, r: r, m: m}
 }
 
@@ -271,7 +272,7 @@ func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
 
 func TestProgressReminderStatesOnlyTheTurnsLengthToMainRoles(t *testing.T) {
 	s := step{sent: []prompt.Tool{{Name: agent.PlanTool}}, deferred: []prompt.Tool{{Name: string(agent.VerifySub)}}}
-	for _, name := range agent.Names {
+	for _, name := range products.Names {
 		s.role.Name = name
 		early, late, between := s.progressReminder(8), s.progressReminder(20), s.progressReminder(9)
 		if between != "" {
@@ -333,7 +334,7 @@ func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
 			return err
 		}
 		_, err := tx.Append("th",
-			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(agent.HubMain)}},
+			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(products.HubMain)}},
 			conversation.Entry{Turn: "t1", Item: "m1", Body: conversation.UserMessage{Text: "read my note"}})
 		return err
 	})

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
@@ -26,7 +25,8 @@ const (
 )
 
 type Extractor struct {
-	st store.Store
+	st            store.Store
+	excludedRoles []string
 	// memory names the model that learns for a user; false for a user with
 	// none of its own to learn with.
 	memory func(user string) (llm.Model, bool)
@@ -39,8 +39,8 @@ type Extractor struct {
 
 // New builds an extractor: each user learns with the model memory names for
 // it, and one it names none for learns nothing.
-func New(st store.Store, memory func(user string) (llm.Model, bool), client func(user string, m llm.Model) (llm.Client, error)) *Extractor {
-	return &Extractor{st: st, memory: memory, client: client, wake: make(chan struct{}, 1), dirty: map[string]bool{}}
+func New(st store.Store, memory func(user string) (llm.Model, bool), client func(user string, m llm.Model) (llm.Client, error), excludedRoles ...string) *Extractor {
+	return &Extractor{st: st, excludedRoles: slices.Clone(excludedRoles), memory: memory, client: client, wake: make(chan struct{}, 1), dirty: map[string]bool{}}
 }
 
 func (x *Extractor) Run(ctx context.Context) error {
@@ -348,7 +348,7 @@ func (x *Extractor) batch(ctx context.Context, user string, job memory.Job) (b m
 		if err != nil {
 			return err
 		}
-		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" || t.Role == string(agent.RadarMain) {
+		if t, ok := v.TurnOf(turn.Turn); !ok || t.CronJob != "" || slices.Contains(x.excludedRoles, t.Role) {
 			return nil
 		}
 		places = []memory.Place{memory.GlobalPlace, memory.Local(th.Workspace)}
