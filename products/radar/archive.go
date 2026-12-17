@@ -1,4 +1,4 @@
-package products
+package radar
 
 import (
 	"github.com/0xfakeSpike/ollupi/account"
@@ -34,7 +34,7 @@ func radarArchive(th store.Thread, v conversation.View) (offer, requested bool) 
 				return false, false
 			}
 			c := it.Call
-			if c.Server == agent.ConversationsProvider && c.Tool == agent.ArchiveSelfTool {
+			if c.Server == agent.ConversationsProvider && c.Tool == ArchiveSelfTool {
 				// A batched request cannot have considered the other results.
 				if previousCall == c.Response || it.Result == nil {
 					return false, false
@@ -56,7 +56,7 @@ func reviewRead(c *conversation.ToolCall) bool {
 	case agent.WorkspaceProvider:
 		return c.Tool == agent.ReadFileTool || c.Tool == agent.GrepTool || c.Tool == agent.GlobTool
 	case agent.BrowserProvider:
-		return RadarBrowserRead(c.Tool)
+		return BrowserRead(c.Tool)
 	case agent.WebProvider:
 		return c.Tool == "web_fetch"
 	case agent.ConversationsProvider:

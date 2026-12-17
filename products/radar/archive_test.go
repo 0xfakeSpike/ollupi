@@ -1,4 +1,4 @@
-package products
+package radar
 
 import (
 	"testing"
@@ -15,7 +15,7 @@ func TestRadarArchiveGuards(t *testing.T) {
 		return conversation.Item{Kind: conversation.ItemToolCall, Status: conversation.Done, Result: &conversation.Result{},
 			Call: &conversation.ToolCall{Server: provider, Tool: name, Response: name}}
 	}
-	archive := call(agent.ConversationsProvider, agent.ArchiveSelfTool)
+	archive := call(agent.ConversationsProvider, ArchiveSelfTool)
 	read := call(agent.WebProvider, "web_fetch")
 	write := call(agent.WorkspaceProvider, agent.WriteFileTool)
 	cmd := call(agent.WorkspaceProvider, agent.RunCommandTool)
@@ -33,7 +33,7 @@ func TestRadarArchiveGuards(t *testing.T) {
 		{"write", []conversation.Item{lead, write, archive}},
 		{"command", []conversation.Item{lead, cmd, archive}},
 		{"unknown", []conversation.Item{lead, call("custom", "read_file"), archive}},
-		{"other provider", []conversation.Item{lead, call("custom", agent.ArchiveSelfTool)}},
+		{"other provider", []conversation.Item{lead, call("custom", ArchiveSelfTool)}},
 		{"failed call", []conversation.Item{lead, failed}},
 		{"batched", []conversation.Item{lead, batch, archive}},
 		{"continued", []conversation.Item{lead, archive, read}},

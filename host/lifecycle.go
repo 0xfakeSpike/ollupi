@@ -57,7 +57,7 @@ func (e *turnEnd) BeforeEnd(ctx context.Context, thread, expected string, status
 		if th, err = r.Thread(thread); err != nil {
 			return err
 		}
-		v, err := r.View(thread)
+		v, err := r.WorkingView(thread)
 		if err != nil {
 			return err
 		}

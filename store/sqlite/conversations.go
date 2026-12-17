@@ -503,6 +503,13 @@ func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pen
 			thread, it.ID, it.Turn, it.Seq, it.Updated, string(it.Kind), string(it.Status), it.StartedAt, text, string(body)).Error; err != nil {
 			return err
 		}
+		// Attachments are fixed when the message or tool result is recorded.
+		for slot, att := range it.Attachments {
+			if err := t.g.Exec(`INSERT INTO attachment_refs(thread_id,id,seq,item_id,slot)
+ VALUES (?,?,?,?,?) ON CONFLICT(thread_id,id,seq) DO NOTHING`, thread, att.ID, it.Seq, it.ID, slot).Error; err != nil {
+				return err
+			}
+		}
 	}
 	for _, r := range v.Responses {
 		if !w.seqs[r.Seq] {

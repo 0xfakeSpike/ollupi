@@ -146,14 +146,7 @@ func (a *App) pickModel(r store.Reader, user, connection string) (llm.Model, err
 }
 
 func thread(r store.Reader, user, id string) (store.Thread, error) {
-	th, err := r.Thread(id)
-	if err != nil {
-		return store.Thread{}, err
-	}
-	if th.User != user {
-		return store.Thread{}, fmt.Errorf("thread %s: %w", id, store.ErrNotFound)
-	}
-	return th, nil
+	return store.UserThread(r, user, id)
 }
 
 func edit[T any](ctx context.Context, st store.Store, get func(store.Tx) (T, error), change func(store.Tx, *T) error, put func(store.Tx, T) error) (T, error) {
@@ -170,11 +163,11 @@ func edit[T any](ctx context.Context, st store.Store, get func(store.Tx) (T, err
 	return v, err
 }
 
-func view(r store.Reader, user, id string) (conversation.View, error) {
+func workingView(r store.Reader, user, id string) (conversation.View, error) {
 	if _, err := thread(r, user, id); err != nil {
 		return conversation.View{}, err
 	}
-	return r.View(id)
+	return r.WorkingView(id)
 }
 
 func (a *App) toolbox(ctx context.Context, user string) (policy.Toolbox, error) {

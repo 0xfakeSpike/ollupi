@@ -14,7 +14,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
 
 type fixture struct {
@@ -248,21 +247,5 @@ func TestTheToolsStayInsideTheUsersConversations(t *testing.T) {
 	}
 	if _, err := f.call("t-swift", agent.ReadTraceTool, map[string]any{"conversation": "t-theirs"}); err == nil || !strings.Contains(err.Error(), `the user has no conversation "t-theirs"`) {
 		t.Errorf("another user's conversation: %v", err)
-	}
-}
-
-func TestArchiveSelfRequiresReasonAndCannotTargetAnotherThread(t *testing.T) {
-	registry, err := kit.New(t.Context(), nil, New(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range []map[string]any{
-		{}, {"reason": "  "}, {"reason": strings.Repeat("x", 501)},
-		{"reason": "duplicate", "threadId": "other"},
-	} {
-		res := registry.Invoke(t.Context(), tool.Call{Tool: agent.ArchiveSelfTool, Arguments: args})
-		if res.Error == "" {
-			t.Fatalf("accepted archive request with %v", args)
-		}
 	}
 }

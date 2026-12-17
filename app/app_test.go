@@ -24,6 +24,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/products"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -46,7 +47,7 @@ type set struct{}
 
 func (set) Specs() []tool.Spec {
 	return []tool.Spec{{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Content: true},
-		{Name: agent.StartConversationTool, Provider: products.HubProvider}}
+		{Name: hubrole.StartConversationTool, Provider: products.HubProvider}}
 }
 func (set) Unavailable() []string                                      { return nil }
 func (set) Content(context.Context, tool.Call) (policy.Content, error) { return policy.Content{}, nil }
@@ -330,6 +331,7 @@ func (f *fixture) launch(parent store.Thread, id string, role agent.Name, task s
 
 func TestAnswersMustAnswerEveryQuestionAsked(t *testing.T) {
 	f := setup(t)
+	f.a.st = workingStore{f.st}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", ""))
 	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "plan a trip"}))
 	request, _ := json.Marshal(ask.Request{Questions: []ask.Question{{ID: "where", Header: "Where", Question: "Where to?"}}})
@@ -364,6 +366,10 @@ func TestAttachmentsAreCopiedAndGoWithTheirConversation(t *testing.T) {
 	}
 	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "read this", Attachments: []AttachmentInput{{Upload: up.ID}}}))
 	att := f.view(th.ID).ItemsOf(turn.ID)[0].Attachments[0]
+	f.a.st = workingStore{f.st}
+	if _, _, err := f.a.ReadAttachment(f.ctx, "v", th.ID, att.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("another user's attachment: %v", err)
+	}
 	got, data, err := f.a.ReadAttachment(f.ctx, "u", th.ID, att.ID)
 	if err != nil || got.Name != "notes.txt" || string(data) != "remember the milk" {
 		t.Fatalf("the attachment %+v %q %v", got, data, err)

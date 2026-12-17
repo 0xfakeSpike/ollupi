@@ -8,6 +8,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/policy"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 )
 
 // Every role takes the runtime's own notices as instructions, and a role is told
@@ -31,13 +32,13 @@ func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
 func TestOnlyTheHubHandsOutWork(t *testing.T) {
 	box := policy.Toolbox{Tools: []policy.Tool{
 		{Name: "radar_decide", Provider: RadarProvider},
-		{Name: agent.StartConversationTool, Provider: HubProvider},
-		{Name: agent.SendMessageTool, Provider: HubProvider},
-		{Name: agent.ListModelsTool, Provider: HubProvider},
-		{Name: agent.SetModelTool, Provider: HubProvider},
-		{Name: agent.AddTodoTool, Provider: HubProvider},
-		{Name: agent.UpdateTodoTool, Provider: HubProvider},
-		{Name: agent.ListTodosTool, Provider: HubProvider},
+		{Name: hubrole.StartConversationTool, Provider: HubProvider},
+		{Name: hubrole.SendMessageTool, Provider: HubProvider},
+		{Name: hubrole.ListModelsTool, Provider: HubProvider},
+		{Name: hubrole.SetModelTool, Provider: HubProvider},
+		{Name: hubrole.AddTodoTool, Provider: HubProvider},
+		{Name: hubrole.UpdateTodoTool, Provider: HubProvider},
+		{Name: hubrole.ListTodosTool, Provider: HubProvider},
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider},
 		{Name: agent.WriteFileTool, Provider: agent.WorkspaceProvider, Content: true},
 		{Name: agent.EditFileTool, Provider: agent.WorkspaceProvider, Content: true},
@@ -55,18 +56,21 @@ func TestOnlyTheHubHandsOutWork(t *testing.T) {
 		for _, tl := range checker.Tools() {
 			visible = append(visible, tl.Name)
 		}
-		for _, tool := range []string{agent.StartConversationTool, agent.SendMessageTool, agent.ListModelsTool, agent.SetModelTool} {
+		for _, tool := range []string{hubrole.StartConversationTool, hubrole.SendMessageTool, hubrole.ListModelsTool, hubrole.SetModelTool} {
 			if slices.Contains(visible, tool) != (name == HubMain) {
 				t.Errorf("%s: wrong visibility for %s in %q", name, tool, visible)
 			}
 		}
+		if slices.Contains(visible, "radar_decide") != (name == RadarMain) {
+			t.Errorf("%s: wrong visibility for radar_decide in %q", name, visible)
+		}
 		if name == HubMain {
-			for _, free := range []string{agent.SendMessageTool, agent.SetModelTool} {
+			for _, free := range []string{hubrole.SendMessageTool, hubrole.SetModelTool} {
 				if d := checker.Decide(policy.Call{Tool: free}, conversation.View{}); d.Verdict != policy.Run {
 					t.Errorf("the hub's %s: %+v", free, d)
 				}
 			}
-			for _, todo := range []string{agent.AddTodoTool, agent.UpdateTodoTool, agent.ListTodosTool} {
+			for _, todo := range []string{hubrole.AddTodoTool, hubrole.UpdateTodoTool, hubrole.ListTodosTool} {
 				if !slices.Contains(visible, todo) {
 					t.Errorf("the hub cannot keep its todos with %s: it sees %q", todo, visible)
 				}

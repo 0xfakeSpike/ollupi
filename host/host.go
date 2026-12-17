@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 	"time"
 
@@ -28,18 +27,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/schedule"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/ask"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/cronjobs"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/loader"
-	memorytool "github.com/0xfakeSpike/ollupi/tool/builtin/memory"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/outputs"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/radar"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/skills"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/web"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/workspace"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/0xfakeSpike/ollupi/tool/mcp"
@@ -139,14 +126,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	}
 	files := blob.Dir(filepath.Join(cfg.Home, "attachments"))
 	h := &Host{Store: st, models: modelSet, envs: envs, cal: cron.NewCalendar(cmp.Or(cfg.Location, time.Local))}
-	radarTools := &radar.Provider{}
-	hubTools := &hub.Provider{St: st}
-	builtins := append(slices.Clone(cfg.Tools), commands, radarTools, plan.Provider{}, ask.Provider{}, loader.Provider{}, subagent.Provider{},
-		outputs.New(st), memorytool.New(st), web.New(envs.In), skills.New(st, envs.In), conversations.New(st))
-	if cfg.Hub {
-		builtins = append(builtins, hubTools)
-	}
-	builtins = append(builtins, cronjobs.New(st, h.cal))
+	builtins, bind := h.builtins(cfg, commands)
 	h.Devices = device.New()
 	h.Users = mcp.NewUsers(ctx, mcp.Client{Name: cfg.Name, Version: version()}, st, envs.In, h.Devices, builtins...)
 	h.App = app.New(st, modelSet, h.Users.Tools, h.Users.Statuses, envs, files, h.cal, cfg.Permissions, cfg.Hub)
@@ -154,8 +134,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 		slog.Warn("host: the uploads of an earlier run are left in the store", "error", err)
 	}
 	h.usage = usage.New(st)
-	hubTools.App = h.App
-	radarTools.App = h.App
+	bind(h.App)
 	hist := history.New(st, envs.In)
 	lifecycle := turnLifecycle{rec: hist}
 	ending := &turnEnd{st: st, lifecycle: lifecycle, prepare: h.App.PrepareWorkspace}

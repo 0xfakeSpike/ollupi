@@ -26,6 +26,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/products"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
@@ -67,29 +68,29 @@ type toolSchemas struct {
 }
 
 var builtinTools = map[string]struct{ arguments, output reflect.Type }{
-	"radar_projects":              {arguments: reflect.TypeFor[radar.Projects]()},
-	"radar_decide":                {arguments: reflect.TypeFor[radar.Decisions]()},
-	agent.PlanTool:                {arguments: reflect.TypeFor[plan.Plan]()},
-	string(agent.GeneralSub):      {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
-	string(agent.ExploreSub):      {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
-	string(agent.VerifySub):       {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
-	ask.Tool:                      {arguments: reflect.TypeFor[ask.Request](), output: reflect.TypeFor[ask.Answers]()},
-	agent.ReadWorkspaceReadmeTool: {arguments: reflect.TypeFor[hub.ReadmeArgs](), output: reflect.TypeFor[hub.Readme]()},
-	agent.ListModelsTool:          {output: reflect.TypeFor[hub.Models]()},
-	agent.SetModelTool:            {arguments: reflect.TypeFor[hub.SetModelArgs](), output: reflect.TypeFor[hub.SetModelArgs]()},
-	agent.ListWorkspacesTool:      {output: reflect.TypeFor[hub.Workspaces]()},
-	agent.StartConversationTool:   {arguments: reflect.TypeFor[hub.StartArgs](), output: reflect.TypeFor[hub.Started]()},
-	agent.SendMessageTool:         {arguments: reflect.TypeFor[hub.SendArgs](), output: reflect.TypeFor[hub.Started]()},
-	agent.ListConversationsTool:   {arguments: reflect.TypeFor[hub.ListArgs](), output: reflect.TypeFor[hub.Conversations]()},
-	agent.ReadConversationTool:    {arguments: reflect.TypeFor[hub.ReadArgs](), output: reflect.TypeFor[hub.Turns]()},
-	agent.FindConversationsTool:   {arguments: reflect.TypeFor[conversations.FindArgs](), output: reflect.TypeFor[conversations.Found]()},
-	agent.ReadTraceTool:           {arguments: reflect.TypeFor[conversations.TraceArgs](), output: reflect.TypeFor[conversations.Trace]()},
-	workspace.ToolRunCommand:      {output: reflect.TypeFor[workspace.CommandOutput]()},
-	workspace.ToolEditFile:        {output: reflect.TypeFor[workspace.FileOutput]()},
-	workspace.ToolWriteFile:       {output: reflect.TypeFor[workspace.FileOutput]()},
-	workspace.ToolReadFile:        {arguments: reflect.TypeFor[workspace.ReadFile](), output: reflect.TypeFor[workspace.ReadFileOutput]()},
-	workspace.ToolGlob:            {arguments: reflect.TypeFor[workspace.Glob](), output: reflect.TypeFor[workspace.GlobOutput]()},
-	workspace.ToolGrep:            {arguments: reflect.TypeFor[workspace.Grep](), output: reflect.TypeFor[workspace.GrepOutput]()},
+	"radar_projects":                {arguments: reflect.TypeFor[radar.Projects]()},
+	"radar_decide":                  {arguments: reflect.TypeFor[radar.Decisions]()},
+	agent.PlanTool:                  {arguments: reflect.TypeFor[plan.Plan]()},
+	string(agent.GeneralSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
+	string(agent.ExploreSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
+	string(agent.VerifySub):         {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
+	ask.Tool:                        {arguments: reflect.TypeFor[ask.Request](), output: reflect.TypeFor[ask.Answers]()},
+	hubrole.ReadWorkspaceReadmeTool: {arguments: reflect.TypeFor[hub.ReadmeArgs](), output: reflect.TypeFor[hub.Readme]()},
+	hubrole.ListModelsTool:          {output: reflect.TypeFor[hub.Models]()},
+	hubrole.SetModelTool:            {arguments: reflect.TypeFor[hub.SetModelArgs](), output: reflect.TypeFor[hub.SetModelArgs]()},
+	hubrole.ListWorkspacesTool:      {output: reflect.TypeFor[hub.Workspaces]()},
+	hubrole.StartConversationTool:   {arguments: reflect.TypeFor[hub.StartArgs](), output: reflect.TypeFor[hub.Started]()},
+	hubrole.SendMessageTool:         {arguments: reflect.TypeFor[hub.SendArgs](), output: reflect.TypeFor[hub.Started]()},
+	hubrole.ListConversationsTool:   {arguments: reflect.TypeFor[hub.ListArgs](), output: reflect.TypeFor[hub.Conversations]()},
+	hubrole.ReadConversationTool:    {arguments: reflect.TypeFor[hub.ReadArgs](), output: reflect.TypeFor[hub.Turns]()},
+	agent.FindConversationsTool:     {arguments: reflect.TypeFor[conversations.FindArgs](), output: reflect.TypeFor[conversations.Found]()},
+	agent.ReadTraceTool:             {arguments: reflect.TypeFor[conversations.TraceArgs](), output: reflect.TypeFor[conversations.Trace]()},
+	workspace.ToolRunCommand:        {output: reflect.TypeFor[workspace.CommandOutput]()},
+	workspace.ToolEditFile:          {output: reflect.TypeFor[workspace.FileOutput]()},
+	workspace.ToolWriteFile:         {output: reflect.TypeFor[workspace.FileOutput]()},
+	workspace.ToolReadFile:          {arguments: reflect.TypeFor[workspace.ReadFile](), output: reflect.TypeFor[workspace.ReadFileOutput]()},
+	workspace.ToolGlob:              {arguments: reflect.TypeFor[workspace.Glob](), output: reflect.TypeFor[workspace.GlobOutput]()},
+	workspace.ToolGrep:              {arguments: reflect.TypeFor[workspace.Grep](), output: reflect.TypeFor[workspace.GrepOutput]()},
 }
 
 var preparedExecution = reflect.TypeFor[workspace.Prepared]()
@@ -157,6 +158,7 @@ var arrays = []field{
 }
 
 var defNames = map[reflect.Type]string{
+	reflect.TypeFor[app.RadarDecision]():      "RadarDecision",
 	reflect.TypeFor[policy.Policy]():          "ApprovalPolicy",
 	reflect.TypeFor[policy.Settings]():        "PermissionSettings",
 	reflect.TypeFor[policy.Rules]():           "PermissionRules",
@@ -230,11 +232,13 @@ func TestEnumValuesMatchConstants(t *testing.T) {
 			t.Fatal(err)
 		}
 		if typ == reflect.TypeFor[agent.Name]() {
-			extra, err := constants("../products", "agent.Name")
-			if err != nil {
-				t.Fatal(err)
+			for _, dir := range []string{"../products/hub", "../products/radar"} {
+				extra, err := constants(dir, "agent.Name")
+				if err != nil {
+					t.Fatal(err)
+				}
+				declared = append(declared, extra...)
 			}
-			declared = append(declared, extra...)
 		}
 		listed := enumValues(list)
 		slices.Sort(declared)

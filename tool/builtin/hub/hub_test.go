@@ -22,6 +22,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/products"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -109,7 +110,7 @@ func (f *fixture) recordStart(hub string, out json.RawMessage) {
 			conversation.Entry{Turn: "h1", Body: conversation.TurnQueued{Model: llm.Model{Name: "big"}, Role: string(products.HubMain)}},
 			conversation.Entry{Turn: "h1", Item: "hm", Body: conversation.UserMessage{Text: "write the release notes in docs"}},
 			conversation.Entry{Turn: "h1", Body: conversation.ModelResponded{Response: "r"}},
-			conversation.Entry{Turn: "h1", Item: "hc", Body: conversation.ToolCall{Tool: agent.StartConversationTool, Response: "r"}},
+			conversation.Entry{Turn: "h1", Item: "hc", Body: conversation.ToolCall{Tool: hubrole.StartConversationTool, Response: "r"}},
 			conversation.Entry{Turn: "h1", Item: "hc", Body: conversation.ToolStarted{}},
 			conversation.Entry{Turn: "h1", Item: "hc", Body: conversation.ToolResult{Output: out}})
 		return err
@@ -130,14 +131,14 @@ func TestTheHubHandsOutWorkAndFollowsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.call(hub.ID, agent.ListWorkspacesTool, map[string]any{})
+	out, err := f.call(hub.ID, hubrole.ListWorkspacesTool, map[string]any{})
 	if err != nil || !strings.Contains(string(out), `"kind":"hub"`) || !strings.Contains(string(out), `"kind":"project"`) {
 		t.Fatalf("the workspaces %s, %v", out, err)
 	}
-	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": home.ID, "title": "x", "message": "x"}); err == nil {
+	if _, err := f.call(hub.ID, hubrole.StartConversationTool, map[string]any{"workspace": home.ID, "title": "x", "message": "x"}); err == nil {
 		t.Error("work handed to the hub itself")
 	}
-	out, err = f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "release notes", "message": "write the release notes"})
+	out, err = f.call(hub.ID, hubrole.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "release notes", "message": "write the release notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,15 +165,15 @@ func TestTheHubHandsOutWorkAndFollowsIt(t *testing.T) {
 		t.Errorf("the model reads %q, %v", r.Messages[0].Content, err)
 	}
 	f.recordStart(hub.ID, out)
-	if _, err := f.call(hub.ID, agent.SendMessageTool, map[string]any{"conversation": hub.ID, "message": "x"}); err == nil {
+	if _, err := f.call(hub.ID, hubrole.SendMessageTool, map[string]any{"conversation": hub.ID, "message": "x"}); err == nil {
 		t.Error("a message sent to a hub conversation")
 	}
-	out, err = f.call(hub.ID, agent.SendMessageTool, map[string]any{"conversation": th.ID, "message": "and the changelog"})
+	out, err = f.call(hub.ID, hubrole.SendMessageTool, map[string]any{"conversation": th.ID, "message": "and the changelog"})
 	if err != nil || !strings.Contains(string(out), `"queued":true`) {
 		t.Fatalf("the follow-up %s, %v", out, err)
 	}
 	for _, args := range []map[string]any{{}, {"workspace": docs.ID}, {"conversations": []any{th.ID}}} {
-		out, err = f.call(hub.ID, agent.ListConversationsTool, args)
+		out, err = f.call(hub.ID, hubrole.ListConversationsTool, args)
 		var got Conversations
 		json.Unmarshal(out, &got)
 		listed := got.Conversations
@@ -184,13 +185,18 @@ func TestTheHubHandsOutWorkAndFollowsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = f.call(nextWeek.ID, agent.ListConversationsTool, map[string]any{})
+	out, err = f.call(nextWeek.ID, hubrole.ListConversationsTool, map[string]any{})
 	if err != nil || !strings.Contains(string(out), th.ID) {
 		t.Errorf("another hub conversation lists %s, %v", out, err)
 	}
-	out, err = f.call(hub.ID, agent.ReadConversationTool, map[string]any{"conversation": th.ID})
+	out, err = f.call(hub.ID, hubrole.ReadConversationTool, map[string]any{"conversation": th.ID})
 	if err != nil || !strings.Contains(string(out), `"text":"and the changelog","from":"`+hub.ID+`"`) || !strings.Contains(string(out), "write the release notes") {
 		t.Errorf("read %s, %v", out, err)
+	}
+	out, err = f.call(hub.ID, hubrole.ReadConversationTool, map[string]any{"conversation": th.ID, "turns": 1})
+	var recent Turns
+	if err != nil || json.Unmarshal(out, &recent) != nil || len(recent.Turns) != 1 || len(recent.Turns[0].Messages) != 1 || recent.Turns[0].Messages[0].Text != "and the changelog" {
+		t.Fatalf("latest queued turn: %s, %v", out, err)
 	}
 }
 
@@ -203,15 +209,15 @@ func TestTheHubKeepsItsTodosInTheApp(t *testing.T) {
 	var names []string
 	for _, s := range specs {
 		names = append(names, s.Name)
-		if s.Name == agent.StartConversationTool {
+		if s.Name == hubrole.StartConversationTool {
 			args, ok := s.InputSchema.(*jsonschema.Schema)
 			if !ok || args.Properties["todo"] == nil {
 				t.Errorf("%s does not take a todo: %v", s.Name, s.InputSchema)
 			}
 		}
 	}
-	want := []string{agent.ListModelsTool, agent.SetModelTool, agent.ListWorkspacesTool, agent.ReadWorkspaceReadmeTool, agent.StartConversationTool, agent.SendMessageTool,
-		agent.ListConversationsTool, agent.ReadConversationTool, agent.AddTodoTool, agent.UpdateTodoTool, agent.ListTodosTool}
+	want := []string{hubrole.ListModelsTool, hubrole.SetModelTool, hubrole.ListWorkspacesTool, hubrole.ReadWorkspaceReadmeTool, hubrole.StartConversationTool, hubrole.SendMessageTool,
+		hubrole.ListConversationsTool, hubrole.ReadConversationTool, hubrole.AddTodoTool, hubrole.UpdateTodoTool, hubrole.ListTodosTool}
 	for _, name := range want {
 		if !slices.Contains(names, name) {
 			t.Errorf("the hub offers %q, not %q", names, name)
@@ -249,16 +255,16 @@ func TestAHandOffStartsLinksAndSendsTogetherOrNotAtAll(t *testing.T) {
 		}
 		return threads
 	}
-	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": " ", "todo": todo.ID}); err == nil {
+	if _, err := f.call(hub.ID, hubrole.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": " ", "todo": todo.ID}); err == nil {
 		t.Fatal("a hand-off with a blank message was taken")
 	}
-	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": "write", "todo": todo.ID, "connection": "missing/model"}); err == nil {
+	if _, err := f.call(hub.ID, hubrole.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": "write", "todo": todo.ID, "connection": "missing/model"}); err == nil {
 		t.Fatal("hand-off with an unavailable model was accepted")
 	}
 	if left, _ := f.a.Todo(f.ctx, "u", todo.ID); len(inDocs()) != 0 || left.Status != account.TodoOpen || left.Thread != "" {
 		t.Fatalf("a refused hand-off left %d conversations and the todo %+v", len(inDocs()), left)
 	}
-	out, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": "write them", "todo": todo.ID})
+	out, err := f.call(hub.ID, hubrole.StartConversationTool, map[string]any{"workspace": docs.ID, "title": "notes", "message": "write them", "todo": todo.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +289,7 @@ func TestWorkspaceReadme(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(id string) (json.RawMessage, error) {
-		return f.call(th.ID, agent.ReadWorkspaceReadmeTool, map[string]any{"workspace": id})
+		return f.call(th.ID, hubrole.ReadWorkspaceReadmeTool, map[string]any{"workspace": id})
 	}
 	path := filepath.Join(w.Root, "readme.md")
 	for _, want := range []string{"", "first", "updated"} {
@@ -335,23 +341,23 @@ func TestHubSelectsModelsPerConversation(t *testing.T) {
 		}
 	}
 	var models Models
-	call(agent.ListModelsTool, map[string]any{}, &models)
+	call(hubrole.ListModelsTool, map[string]any{}, &models)
 	if models.Default != "main/big" || len(models.Models) != 2 || models.Models[1].Connection != "main/small" {
 		t.Fatalf("available models %+v", models)
 	}
 	var first, second, sent Started
-	call(agent.StartConversationTool, map[string]any{"workspace": w.ID, "title": "one", "message": "plan", "connection": "main/small"}, &first)
-	call(agent.StartConversationTool, map[string]any{"workspace": w.ID, "title": "two", "message": "plan"}, &second)
+	call(hubrole.StartConversationTool, map[string]any{"workspace": w.ID, "title": "one", "message": "plan", "connection": "main/small"}, &first)
+	call(hubrole.StartConversationTool, map[string]any{"workspace": w.ID, "title": "two", "message": "plan"}, &second)
 	if first.Connection != "main/small" || second.Connection != models.Default {
 		t.Fatalf("starts %+v %+v", first, second)
 	}
 	id := first.Conversation
-	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "review"}, &sent)
+	call(hubrole.SendMessageTool, map[string]any{"conversation": id, "message": "review"}, &sent)
 	if !sent.Queued || sent.Connection != first.Connection {
 		t.Fatalf("follow up %+v", sent)
 	}
 	var choice SetModelArgs
-	call(agent.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
+	call(hubrole.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
 	if choice.Conversation != id || choice.Connection != "main/big" {
 		t.Fatalf("choice %+v", choice)
 	}
@@ -360,23 +366,23 @@ func TestHubSelectsModelsPerConversation(t *testing.T) {
 		{"conversation": id, "connection": "missing/model"},
 		{"conversation": id, "connection": ""},
 	} {
-		if _, err := f.call(hub.ID, agent.SetModelTool, bad); err == nil {
+		if _, err := f.call(hub.ID, hubrole.SetModelTool, bad); err == nil {
 			t.Fatalf("accepted %v", bad)
 		}
 	}
 	if err := f.a.SetConversationModel(f.ctx, "other", id, "main/small"); err == nil {
 		t.Fatal("modified another user's conversation")
 	}
-	if _, err := f.call(hub.ID, agent.SendMessageTool, map[string]any{"conversation": id, "message": "bad", "connection": "missing/model"}); err == nil {
+	if _, err := f.call(hub.ID, hubrole.SendMessageTool, map[string]any{"conversation": id, "message": "bad", "connection": "missing/model"}); err == nil {
 		t.Fatal("accepted missing model")
 	}
 	var status Conversations
-	call(agent.ListConversationsTool, map[string]any{"conversations": []string{id, second.Conversation}}, &status)
+	call(hubrole.ListConversationsTool, map[string]any{"conversations": []string{id, second.Conversation}}, &status)
 	if len(status.Conversations) != 2 || status.Conversations[0].Connection != "main/big" || status.Conversations[1].Connection != second.Connection {
 		t.Fatalf("status %+v", status)
 	}
 	var history Turns
-	call(agent.ReadConversationTool, map[string]any{"conversation": id}, &history)
+	call(hubrole.ReadConversationTool, map[string]any{"conversation": id}, &history)
 	if len(history.Turns) != 2 || history.Turns[0].Connection != first.Connection || history.Turns[1].Connection != first.Connection {
 		t.Fatalf("changed existing turns %+v", history)
 	}
@@ -384,12 +390,12 @@ func TestHubSelectsModelsPerConversation(t *testing.T) {
 	if err != nil || turn.Model.Connection != "main/big" {
 		t.Fatalf("client send %+v %v", turn, err)
 	}
-	call(agent.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
-	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "finish", "connection": "main/small"}, &sent)
+	call(hubrole.SetModelTool, map[string]any{"conversation": id, "connection": "main/big"}, &choice)
+	call(hubrole.SendMessageTool, map[string]any{"conversation": id, "message": "finish", "connection": "main/small"}, &sent)
 	if sent.Connection != "main/small" {
 		t.Fatalf("explicit switch %+v", sent)
 	}
-	call(agent.SendMessageTool, map[string]any{"conversation": id, "message": "again"}, &sent)
+	call(hubrole.SendMessageTool, map[string]any{"conversation": id, "message": "again"}, &sent)
 	if sent.Connection != "main/small" {
 		t.Fatalf("stale model %+v", sent)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/products"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
 	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -165,7 +166,7 @@ func TestMacHubWorksWithoutOpeningTheRunner(t *testing.T) {
 			defer s.Close()
 			specs, err := s.App.Tools(ctx, "u")
 			if err != nil || !slices.ContainsFunc(specs, func(spec tool.Spec) bool {
-				return spec.Name == agent.StartConversationTool && spec.Provider == products.HubProvider
+				return spec.Name == hubrole.StartConversationTool && spec.Provider == products.HubProvider
 			}) {
 				t.Fatalf("hub tools missing: %v", err)
 			}

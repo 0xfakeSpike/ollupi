@@ -67,14 +67,14 @@ func TestAProjectTurnTellsTheLifecycleWhenItStartsAndEnds(t *testing.T) {
 	}
 }
 
-// The runtime does not decide what is worth keeping: a hub, a scratch folder
+// The runtime does not decide what is worth keeping: a custom workspace, a scratch folder
 // and a subagent all reach the lifecycle, and the lifecycle (the workspace
 // history) decides. This is what keeps bench policy out of the agent loop.
 func TestTheRuntimeDoesNotDecideWhatIsWorthKeeping(t *testing.T) {
 	lifecycle := &recordLifecycle{}
 	r := &Runner{lifecycle: lifecycle}
 	steps := []*step{
-		{th: store.Thread{Thread: account.Thread{ID: "th"}}, workspace: account.Workspace{Kind: account.HubWorkspace}, turn: conversation.Turn{ID: "t1"}},
+		{th: store.Thread{Thread: account.Thread{ID: "th"}}, workspace: account.Workspace{Kind: "custom"}, turn: conversation.Turn{ID: "t1"}},
 		{th: store.Thread{Thread: account.Thread{ID: "th"}}, workspace: account.Workspace{Kind: account.ScratchWorkspace}, turn: conversation.Turn{ID: "t2"}},
 		{th: store.Thread{Thread: account.Thread{ID: "th", Parent: "p"}}, workspace: account.Workspace{Kind: account.ProjectWorkspace}, turn: conversation.Turn{ID: "t3"}},
 		{th: store.Thread{Thread: account.Thread{ID: "th"}}, workspace: account.Workspace{Kind: account.ProjectWorkspace}, turn: conversation.Turn{ID: "t4"}},

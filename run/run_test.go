@@ -18,7 +18,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
@@ -75,9 +74,6 @@ var schema = map[string]any{"type": "object"}
 
 func (set) Specs() []tool.Spec {
 	return []tool.Spec{
-		{Name: agent.StartConversationTool, Provider: products.HubProvider, Schema: schema},
-		{Name: agent.SendMessageTool, Provider: products.HubProvider, Schema: schema},
-		{Name: agent.SetModelTool, Provider: products.HubProvider, Schema: schema},
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true},
 			Background: tool.BackgroundOptional},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Schema: schema, Content: true},
@@ -108,7 +104,7 @@ func setup(t *testing.T, invoke func(tool.Call) tool.Result) *fixture {
 	t.Cleanup(func() { st.Close() })
 	m := &model{}
 	tools := func(context.Context, string) (tool.Set, error) { return set{invoke: invoke}, nil }
-	r := New(st, models{m}, tools, noFiles{}, Deployment{Profile: products.Profile{}, Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}})
+	r := New(st, models{m}, tools, noFiles{}, Deployment{Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}})
 	return &fixture{t: t, st: st, r: r, m: m}
 }
 
@@ -272,7 +268,7 @@ func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
 
 func TestProgressReminderStatesOnlyTheTurnsLengthToMainRoles(t *testing.T) {
 	s := step{sent: []prompt.Tool{{Name: agent.PlanTool}}, deferred: []prompt.Tool{{Name: string(agent.VerifySub)}}}
-	for _, name := range products.Names {
+	for _, name := range agent.Names {
 		s.role.Name = name
 		early, late, between := s.progressReminder(8), s.progressReminder(20), s.progressReminder(9)
 		if between != "" {
@@ -296,7 +292,19 @@ func TestProgressReminderStatesOnlyTheTurnsLengthToMainRoles(t *testing.T) {
 	}
 }
 
-func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
+type lazyProfile struct{}
+
+func (lazyProfile) Resolve(name agent.Name) (agent.Role, bool) {
+	role, ok := agent.RoleOf(name)
+	role.LazyWorkspace = true
+	return role, ok
+}
+func (lazyProfile) Configure(_ store.Thread, _ account.Workspace, _ conversation.View, _ conversation.Turn, r agent.Role, _ map[string]tool.Spec) agent.Role {
+	return r
+}
+func (lazyProfile) Completed(store.Tx, store.Thread, conversation.View) error { return nil }
+
+func TestLazyWorkspaceOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
 	root := t.TempDir()
 	f := setup(t, func(c tool.Call) tool.Result {
 		if c.Root != root {
@@ -304,6 +312,7 @@ func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
 		}
 		return tool.Result{Output: json.RawMessage(`"ok"`)}
 	})
+	f.r.profile = lazyProfile{}
 	f.r.environment = func(context.Context, string, string) (string, error) {
 		return "", errors.New("the runner is unavailable while planning")
 	}
@@ -327,20 +336,20 @@ func TestHubOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.T) {
 		if err := tx.EnsureUser("u", account.Environment{ID: "mac", Name: "Mac", Provider: "mac"}); err != nil {
 			return err
 		}
-		if err := tx.PutWorkspace("u", account.Workspace{ID: "hub", Name: "Super Agent", Kind: account.HubWorkspace, Environment: "mac", Created: now, Updated: now}); err != nil {
+		if err := tx.PutWorkspace("u", account.Workspace{ID: "lazy", Name: "Lazy", Kind: account.ProjectWorkspace, Environment: "mac", Created: now, Updated: now}); err != nil {
 			return err
 		}
-		if err := tx.CreateThread(store.Thread{User: "u", Thread: account.Thread{ID: "th", Workspace: "hub", Environment: "mac", Created: now, Updated: now}}); err != nil {
+		if err := tx.CreateThread(store.Thread{User: "u", Thread: account.Thread{ID: "th", Workspace: "lazy", Environment: "mac", Created: now, Updated: now}}); err != nil {
 			return err
 		}
 		_, err := tx.Append("th",
-			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(products.HubMain)}},
+			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(agent.FullMain)}},
 			conversation.Entry{Turn: "t1", Item: "m1", Body: conversation.UserMessage{Text: "read my note"}})
 		return err
 	})
 	f.run("th")
 	if prepared != 1 || kinds(f.view("th")) != "userMessage:completed,toolCall:completed,agentMessage:completed" {
-		t.Fatalf("hub prepared %d times, items %s", prepared, kinds(f.view("th")))
+		t.Fatalf("workspace prepared %d times, items %s", prepared, kinds(f.view("th")))
 	}
 }
 

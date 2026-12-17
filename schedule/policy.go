@@ -1,50 +1,64 @@
 package schedule
 
-import (
-	"maps"
+import "github.com/0xfakeSpike/ollupi/store"
 
-	"github.com/0xfakeSpike/ollupi/store"
-)
-
-// Choose the indexed order before SQLite limits the candidate set.
+// Choose the indexed order before the store limits the candidate set.
+// Threads prioritize roots, then runnable time. Tasks use creation order.
 func threadQueue(r store.Reader, limit int, full []string) ([]store.Runnable, error) {
 	return r.RunnableBy(limit, full, store.RootsFirst)
 }
 
-// admissionPolicy owns the candidate window, capacity and per-user limits.
-// Scheduler owns the worker lifecycle and synchronization.
+func taskQueue(r store.Reader, limit int, full []string) ([]store.Runnable, error) {
+	return r.Tasks(limit, full)
+}
+
+// admissionPolicy reads snapshots of jobs, independent of worker lifetimes.
+// The snapshot can change while the scheduler is reading the queue.
 type admissionPolicy struct{ slots, userSlots int }
 
-func (p admissionPolicy) candidates(running int, counts map[string]int) (int, []string) {
-	if running >= p.slots {
-		return 0, nil
+func userCounts(running []store.Runnable) map[string]int {
+	counts := make(map[string]int)
+	for _, job := range running {
+		counts[job.User]++
+	}
+	return counts
+}
+
+// candidates owns the number and size of queue reads, so changing the
+// fairness algorithm does not require changing the worker loop.
+func (p admissionPolicy) candidates(running []store.Runnable, read func(limit int, full []string) ([]store.Runnable, error)) ([]store.Runnable, error) {
+	if len(running) >= p.slots {
+		return nil, nil
 	}
 	var full []string
-	for user, n := range counts {
+	for user, n := range userCounts(running) {
 		if n >= p.userSlots {
 			full = append(full, user)
 		}
 	}
 	// Running entries may still appear in the queue.
-	return p.slots, full
+	return read(p.slots, full)
 }
 
-func (p admissionPolicy) selectJobs(queued []store.Runnable, running map[string]*worker, counts map[string]int) []store.Runnable {
+func (p admissionPolicy) selectJobs(queued, running []store.Runnable) []store.Runnable {
 	if len(queued) == 0 {
 		return nil
 	}
-	used := maps.Clone(counts)
-	selected := make(map[string]bool)
+	used := userCounts(running)
+	busy := make(map[string]bool)
+	for _, job := range running {
+		busy[job.ID] = true
+	}
 	var jobs []store.Runnable
 	for _, job := range queued {
 		if len(jobs)+len(running) >= p.slots {
 			break
 		}
-		if _, busy := running[job.ID]; busy || selected[job.ID] || used[job.User] >= p.userSlots {
+		if busy[job.ID] || used[job.User] >= p.userSlots {
 			continue
 		}
 		jobs = append(jobs, job)
-		selected[job.ID] = true
+		busy[job.ID] = true
 		used[job.User]++
 	}
 	return jobs

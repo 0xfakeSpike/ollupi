@@ -9,6 +9,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
 )
@@ -73,7 +74,7 @@ func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment
 		if e != nil {
 			return e
 		}
-		// A concurrent hub start won. Never overwrite its permissions.
+		// A concurrent start won. Never overwrite its permissions.
 		if th.ID != id {
 			return nil
 		}
@@ -98,20 +99,12 @@ func (a *App) StartWithMessage(ctx context.Context, user, workspace, environment
 		if len(atts) != 0 {
 			atts, attachErr = a.moveAttachments(ctx, th.ID, atts)
 		}
-		turnID, _ := submissionID(th.ID, "hub:"+id)
+		turnID, _ := submissionID(th.ID, products.RedirectKey(id))
 		_, _, err = a.sendAttached(ctx, user, th.ID, in, turnID, atts, attachErr)
 	} else if err != nil || !created {
 		a.detach(ctx, atts)
 	}
 	return th, err
-}
-
-func currentHubThread(tx store.Tx, user, workspace string) (store.Thread, error) {
-	rows, _, err := tx.Threads(user, store.ThreadFilter{Workspace: &workspace, Limit: 1})
-	if err != nil || len(rows) == 0 {
-		return store.Thread{}, err
-	}
-	return rows[0], nil
 }
 
 func createThread(tx store.Tx, user, workspace, environment, title, id string, first bool) (store.Thread, error) {
@@ -139,31 +132,21 @@ func createThread(tx store.Tx, user, workspace, environment, title, id string, f
 	}
 	now := time.Now().UTC()
 	th := store.Thread{User: user, Thread: account.Thread{ID: id, Title: title, Workspace: w.ID, Environment: env.ID, Created: now, Updated: now}}
-	if w.Kind == account.HubWorkspace {
-		current, err := currentHubThread(tx, user, w.ID)
+	if start := products.ForWorkspace(w.Kind).Start; start != nil {
+		existing, err := start(tx, &th, first)
 		if err != nil {
 			return store.Thread{}, err
 		}
-		if first {
-			bound, err := tx.BindHubStart(user, id, current.ID)
+		if existing != "" {
+			original, err := thread(tx, user, existing)
 			if err != nil {
 				return store.Thread{}, err
 			}
-			if bound != "" && bound != current.ID {
-				original, err := thread(tx, user, bound)
-				if err != nil {
-					return store.Thread{}, err
-				}
-				if original.Workspace != w.ID {
-					return store.Thread{}, ErrInvalidMessage
-				}
-				return original, nil
+			if original.Workspace != w.ID {
+				return store.Thread{}, ErrInvalidMessage
 			}
+			return original, nil
 		}
-		if current.ID != "" {
-			return current, nil
-		}
-		th.HubCurrent = new(true)
 	}
 	if err := tx.CreateThread(th); err != nil {
 		return store.Thread{}, err
@@ -275,16 +258,8 @@ func (a *App) MarkThreadRead(ctx context.Context, user, id string) (store.Thread
 
 func (a *App) ArchiveThread(ctx context.Context, user, id string, archived bool) (store.Thread, error) {
 	return a.changeThread(ctx, user, id, func(tx store.Tx, th *store.Thread) error {
-		if th.HubCurrent != nil && (th.Archived != nil) != archived {
-			if archived {
-				th.HubCurrent = new(false)
-			} else {
-				current, err := currentHubThread(tx, user, th.Workspace)
-				if err != nil {
-					return err
-				}
-				th.HubCurrent = new(current.ID == "")
-			}
+		if err := products.BeforeArchive(tx, th, archived); err != nil {
+			return err
 		}
 		th.Archived = nil
 		if !archived {

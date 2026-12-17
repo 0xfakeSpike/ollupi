@@ -10,7 +10,6 @@ import (
 	_ "image/png"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -203,25 +202,19 @@ func (a *App) detach(ctx context.Context, atts []conversation.Attachment) {
 }
 
 func (a *App) ReadAttachment(ctx context.Context, user, threadID, id string) (conversation.Attachment, []byte, error) {
-	var att *conversation.Attachment
-	err := a.st.Read(ctx, func(r store.Reader) error {
-		v, err := view(r, user, threadID)
-		if err != nil {
+	var att conversation.Attachment
+	err := a.st.Read(ctx, func(r store.Reader) (err error) {
+		if _, err = thread(r, user, threadID); err != nil {
 			return err
 		}
-		named := func(x conversation.Attachment) bool { return x.ID == id }
-		for _, it := range v.Items {
-			if i := slices.IndexFunc(it.Attachments, named); i >= 0 {
-				att = &it.Attachments[i]
-			}
+		att, err = r.Attachment(threadID, id)
+		if err != nil {
+			return fmt.Errorf("attachment %s: %w", id, err)
 		}
 		return nil
 	})
 	if err != nil {
 		return conversation.Attachment{}, nil, err
-	}
-	if att == nil {
-		return conversation.Attachment{}, nil, fmt.Errorf("attachment %s: %w", id, store.ErrNotFound)
 	}
 	ctx, cancel := context.WithTimeout(ctx, attachmentTimeout)
 	defer cancel()
@@ -229,7 +222,7 @@ func (a *App) ReadAttachment(ctx context.Context, user, threadID, id string) (co
 	if err != nil {
 		return conversation.Attachment{}, nil, fmt.Errorf("attachment %s: %w", id, err)
 	}
-	return *att, data, nil
+	return att, data, nil
 }
 
 // moveAttachments rehomes uploads when a hub start resolves to an existing

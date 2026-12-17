@@ -11,7 +11,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/products"
 )
 
 type log struct {
@@ -75,17 +74,17 @@ func TestATurnReadsAsMessagesCallsAndResults(t *testing.T) {
 	}
 }
 
-func TestAMessageTheHubSentNamesTheHubConversation(t *testing.T) {
+func TestForwardedMessageNamesTheSendingConversation(t *testing.T) {
 	l := &log{t: t}
 	l.add("t", "", conversation.TurnQueued{})
 	l.add("t", "m", conversation.UserMessage{Text: "write the release notes", From: &conversation.Sender{Thread: "h", Title: "plan"}})
 	l.add("t", "s", conversation.UserMessage{Text: "and the changelog"})
 	r := build(t, wide, l.v)
-	hub, user := r.Messages[0].Content, r.Messages[1].Content
-	if !strings.HasPrefix(hub, "[sent ") || !strings.HasSuffix(hub, ` by the conversation "plan" on the user's behalf]`+"\nwrite the release notes") {
-		t.Errorf("the hub's message: %q", hub)
+	forwarded, user := r.Messages[0].Content, r.Messages[1].Content
+	if !strings.HasPrefix(forwarded, "[sent ") || !strings.HasSuffix(forwarded, ` by the conversation "plan" on the user's behalf]`+"\nwrite the release notes") {
+		t.Errorf("the forwarded message: %q", forwarded)
 	}
-	if strings.Contains(user, "hub") {
+	if strings.Contains(user, "on the user's behalf") {
 		t.Errorf("the user's message: %q", user)
 	}
 }
@@ -301,21 +300,21 @@ func TestToolsThatDoNotFitAreNamedAndLoadedOnes(t *testing.T) {
 }
 
 // The default persona is a general assistant's, so only the general main
-// roles get it: the hub and Radar say who they are in their own rules.
+// roles get it: custom roles say who they are in their own rules.
 func TestOnlyTheGeneralMainRolesGetTheDefaultPersona(t *testing.T) {
-	for _, name := range products.Names {
+	for _, name := range agent.Names {
 		got := strings.Contains(wide.System(System{Role: mustRole(name), Agent: "Ollupi"}, nil), "a personal assistant")
 		if want := name == agent.FullMain || name == agent.CompactMain; got != want {
 			t.Errorf("%s: default persona %v, want %v", name, got, want)
 		}
 	}
-	if text := wide.System(System{Role: mustRole(products.HubMain), Prompt: "Be terse."}, nil); !strings.HasPrefix(text, "Be terse.") {
-		t.Errorf("the hub lost its own prompt: %.40q", text)
+	if text := wide.System(System{Role: agent.Role{Name: "custom", Kind: agent.MainKind}, Prompt: "Be terse."}, nil); !strings.HasPrefix(text, "Be terse.") {
+		t.Errorf("the custom role lost its own prompt: %.40q", text)
 	}
 }
 
 func mustRole(name agent.Name) agent.Role {
-	r, _ := products.RoleOf(name)
+	r, _ := agent.RoleOf(name)
 	return r
 }
 

@@ -3,14 +3,16 @@ package products
 import (
 	"go/build"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// Walk production imports, including indirect dependencies. Integration tests
-// may install the application profile without coupling the runtime to it.
+// Include each runtime package's own tests and all their production dependencies.
+// Tests that exercise a particular product profile belong with that product.
 func TestRuntimeDoesNotImportProducts(t *testing.T) {
 	const module = "github.com/0xfakeSpike/ollupi/"
+	roots := []string{"run", "agent", "prompt", "schedule", "conversation", "extract", "tool/builtin/conversations"}
 	seen := map[string]bool{}
 	var visit func(string)
 	visit = func(dir string) {
@@ -22,20 +24,25 @@ func TestRuntimeDoesNotImportProducts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range pkg.Imports {
+		imports := pkg.Imports
+		if slices.Contains(roots, dir) {
+			imports = slices.Concat(imports, pkg.TestImports, pkg.XTestImports)
+		}
+		for _, path := range imports {
 			dep, ok := strings.CutPrefix(path, module)
 			if !ok {
 				continue
 			}
-			switch strings.Split(dep, "/")[0] {
-			case "products", "app", "host", "gateway":
+			switch {
+			case slices.Contains([]string{"products", "app", "host", "gateway"}, strings.Split(dep, "/")[0]),
+				dep == "tool/builtin/hub", dep == "tool/builtin/radar":
 				t.Errorf("runtime package %s depends on %s", dir, dep)
 			default:
 				visit(dep)
 			}
 		}
 	}
-	for _, dir := range []string{"run", "agent", "prompt", "schedule", "conversation", "extract"} {
+	for _, dir := range roots {
 		visit(dir)
 	}
 }

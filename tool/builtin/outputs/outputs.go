@@ -55,11 +55,14 @@ func (p Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
-	var v conversation.View
-	if err := p.st.Read(ctx, func(r store.Reader) (err error) { v, err = r.View(c.Thread); return err }); err != nil {
+	var it conversation.Item
+	var ok bool
+	if err := p.st.Read(ctx, func(r store.Reader) (err error) {
+		it, ok, err = r.LookupItem(c.Thread, args.OutputID)
+		return err
+	}); err != nil {
 		return kit.Result{}, err
 	}
-	it, ok := v.ItemOf(args.OutputID)
 	if !ok || it.Result == nil || (it.Kind != conversation.ItemToolCall && it.Kind != conversation.ItemReport) {
 		return kit.Result{}, fmt.Errorf("this conversation has no tool output %q", args.OutputID)
 	}

@@ -85,7 +85,7 @@ func send(tx store.Tx, cal Calendar, submit Submit, due account.CronJob, now tim
 	if job.Paused || !job.NextRun.Equal(due.NextRun) {
 		return nil
 	}
-	v, err := tx.View(job.Thread)
+	v, err := tx.WorkingView(job.Thread)
 	if err != nil {
 		return err
 	}

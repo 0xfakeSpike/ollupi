@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/account"
@@ -78,8 +79,6 @@ type EnvironmentWriter interface {
 // WorkspaceReader reads a user's workspaces, the scratch one included. Reader
 // and Tx are the whole view of the store; this is one part of it.
 type WorkspaceReader interface {
-	RadarItem(owner, id string) (account.RadarItem, error)
-	RadarLog(owner string) ([]account.RadarItem, error)
 	Workspaces(user string) ([]account.Workspace, error)
 	Workspace(user, id string) (account.Workspace, error)
 	// Scratch is the scratch workspace of one of the user's environments.
@@ -89,7 +88,6 @@ type WorkspaceReader interface {
 // WorkspaceWriter writes workspaces. Reader and Tx are the whole view of the
 // store; this is one part of the writes Tx adds.
 type WorkspaceWriter interface {
-	PutRadarItem(owner string, item account.RadarItem) error
 	PutWorkspace(user string, w account.Workspace) error
 }
 
@@ -127,6 +125,11 @@ type ConversationReader interface {
 	// WorkingView contains open turns with their items and responses, plus
 	// only the most recent ended turn header. Never use it for full history.
 	WorkingView(thread string) (conversation.View, error)
+	// RecentMessages returns the latest turns with user messages, agent
+	// messages and reports, in chronological order.
+	RecentMessages(thread string, limit int) (Page, error)
+	LookupItem(thread, id string) (conversation.Item, bool, error)
+	Attachment(thread, id string) (conversation.Attachment, error)
 	LookupTurn(thread, id string) (conversation.Turn, bool, error)
 	ItemTurn(thread, item string) (string, error)
 	HasUserImages(thread string) (bool, error)
@@ -137,9 +140,6 @@ type ConversationReader interface {
 // conversations. Reader and Tx are the whole view of the store; this is one
 // part of the writes Tx adds.
 type ConversationWriter interface {
-	// BindHubStart remembers the current conversation that accepted another
-	// device's first message. A retry returns the original binding.
-	BindHubStart(user, request, current string) (string, error)
 	CreateThread(t Thread) error
 	UpdateThread(t Thread) error
 	Append(thread string, entries ...conversation.Entry) (conversation.View, error)
@@ -159,8 +159,10 @@ const (
 // threads and the tasks of deferred calls. Reader and Tx are the whole view of
 // the store; this is one part of it.
 type SchedulerReader interface {
+	// Runnable is the legacy roots-first query. Schedulers choose an explicit order with RunnableBy.
 	Runnable(limit int, except []string) ([]Runnable, error)
 	RunnableBy(limit int, except []string, order ThreadOrder) ([]Runnable, error)
+	// Tasks is ordered by creation time, then ID.
 	Tasks(limit int, except []string) ([]Runnable, error)
 	Task(id string) (Task, error)
 }
@@ -322,6 +324,7 @@ type Reader interface {
 	UserReader
 	EnvironmentReader
 	WorkspaceReader
+	RadarReader
 	CronReader
 	ConversationReader
 	SchedulerReader
@@ -344,6 +347,8 @@ type Tx interface {
 	UserWriter
 	EnvironmentWriter
 	WorkspaceWriter
+	RadarWriter
+	HubWriter
 	CronWriter
 	ConversationWriter
 	SchedulerWriter
@@ -625,4 +630,16 @@ type Hit struct {
 	Kind    conversation.ItemKind
 	Snippet string
 	At      time.Time
+}
+
+// UserThread conceals conversations owned by other users.
+func UserThread(r Reader, user, id string) (Thread, error) {
+	th, err := r.Thread(id)
+	if err != nil {
+		return Thread{}, err
+	}
+	if th.User != user {
+		return Thread{}, fmt.Errorf("thread %s: %w", id, ErrNotFound)
+	}
+	return th, nil
 }

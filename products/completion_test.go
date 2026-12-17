@@ -1,4 +1,4 @@
-package run
+package products_test
 
 import (
 	"testing"
@@ -7,13 +7,28 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/products"
+	"github.com/0xfakeSpike/ollupi/products/radar"
+	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/0xfakeSpike/ollupi/store/sqlite"
 )
 
 func TestRadarArchiveAtTurnEnd(t *testing.T) {
-	f := setup(t, nil)
+	st, err := sqlite.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	runner := run.New(st, nil, nil, nil, run.Deployment{Profile: products.Profile{}})
+	update := func(t *testing.T, fn func(store.Tx) error) {
+		t.Helper()
+		if err := st.Update(t.Context(), fn); err != nil {
+			t.Fatal(err)
+		}
+	}
 	now := time.Now()
-	f.update(func(tx store.Tx) error {
+	update(t, func(tx store.Tx) error {
 		if err := tx.EnsureUser("u", account.NewEnvironment("here", "local", nil)); err != nil {
 			return err
 		}
@@ -32,21 +47,23 @@ func TestRadarArchiveAtTurnEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			id := tc.name
 			events := make(chan store.Event, 1)
-			sub := f.st.Feed().Subscribe("u", func(e store.Event) {
+			sub := st.Feed().Subscribe("u", func(e store.Event) {
 				if e.Thread == id && e.Change != nil && len(e.Change.Turns) > 0 && e.Change.Turns[0].Ended != nil {
 					events <- e
 				}
 			})
 			defer sub.Close()
-			f.update(func(tx store.Tx) error {
+			update(t, func(tx store.Tx) error {
 				if err := tx.CreateThread(store.Thread{User: "u", Thread: account.Thread{ID: id, Workspace: "proj", Created: now, Updated: now}}); err != nil {
 					return err
 				}
 				entries := []conversation.Entry{
 					{Turn: "t", Body: conversation.TurnQueued{Role: string(agent.CompactMain)}},
 					{Turn: "t", Item: "lead", Body: conversation.UserMessage{From: &conversation.Sender{Thread: "scan", Review: true}}},
-					{Turn: "t", Item: "request", Body: conversation.ToolCall{Tool: agent.ArchiveSelfTool, Server: agent.ConversationsProvider, Response: "a", Arguments: `{"reason":"Duplicate"}`}},
+					{Turn: "t", Item: "request", Body: conversation.ToolCall{Tool: radar.ArchiveSelfTool, Server: agent.ConversationsProvider, Response: "a", Arguments: `{"reason":"Duplicate"}`}},
 					{Turn: "t", Item: "request", Body: conversation.ToolResult{Output: []byte(`"requested"`)}},
+					{Turn: "t", Body: conversation.ModelResponded{Response: "r"}},
+					{Turn: "t", Item: "answer", Body: conversation.AgentMessage{Response: "r", Text: "Duplicate."}},
 				}
 				if tc.queue {
 					entries = append(entries, conversation.Entry{Turn: "next", Body: conversation.TurnQueued{Role: string(agent.CompactMain)}})
@@ -54,8 +71,16 @@ func TestRadarArchiveAtTurnEnd(t *testing.T) {
 				if _, err := tx.Append(id, entries...); err != nil {
 					return err
 				}
-				return endTurn(tx, id, "t", tc.status, "", f.r.profile)
+				if tc.status != conversation.Completed {
+					return run.EndTurn(tx, id, "t", tc.status, "")
+				}
+				return nil
 			})
+			if tc.status == conversation.Completed {
+				if err := runner.Run(t.Context(), id); err != nil {
+					t.Fatal(err)
+				}
+			}
 			select {
 			case e := <-events:
 				th := e.Change.Header

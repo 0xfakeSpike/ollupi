@@ -12,6 +12,8 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/environment"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/products"
+	"github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
 )
@@ -235,9 +237,9 @@ func (a *App) UpdateWorkspaceProviders(ctx context.Context, user, id string, p a
 }
 
 // HubFolder is the directory within the environment for a newly created hub.
-const HubFolder = "super-agent"
+const HubFolder = hub.Folder
 
-const HubName = "Super Agent"
+const HubName = hub.Name
 
 // StartHub creates or restores the user's coordinator. Its conversations and
 // todos live in the store, so opening it needs no runner or filesystem.
@@ -245,13 +247,13 @@ func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, err
 	if !a.hubEnabled {
 		return account.Workspace{}, ErrNoHub
 	}
-	return a.startSystem(ctx, user, account.HubWorkspace, HubName)
+	return a.startSystem(ctx, user, account.HubWorkspace)
 }
 func (a *App) StartRadar(ctx context.Context, user string) (account.Workspace, error) {
-	return a.startSystem(ctx, user, account.RadarWorkspace, "Radar")
+	return a.startSystem(ctx, user, account.RadarWorkspace)
 }
-func (a *App) startSystem(ctx context.Context, user string, kind account.WorkspaceKind, name string) (account.Workspace, error) {
-	var hub account.Workspace
+func (a *App) startSystem(ctx context.Context, user string, kind account.WorkspaceKind) (account.Workspace, error) {
+	var workspace account.Workspace
 	err := a.st.Update(ctx, func(tx store.Tx) error {
 		all, err := tx.Workspaces(user)
 		if err != nil {
@@ -260,22 +262,22 @@ func (a *App) startSystem(ctx context.Context, user string, kind account.Workspa
 		now := time.Now().UTC()
 		for _, w := range all {
 			if w.Kind == kind {
-				hub = w
-				if hub.Archived == nil {
+				workspace = w
+				if workspace.Archived == nil {
 					return nil
 				}
-				hub.Archived, hub.Updated = nil, now
-				return tx.PutWorkspace(user, hub)
+				workspace.Archived, workspace.Updated = nil, now
+				return tx.PutWorkspace(user, workspace)
 			}
 		}
 		env, err := environmentOf(tx, user, "")
 		if err != nil {
 			return err
 		}
-		hub = account.Workspace{ID: uuid.NewString(), Name: name, Environment: env.ID, Kind: kind, Created: now, Updated: now}
-		return tx.PutWorkspace(user, hub)
+		workspace = account.Workspace{ID: uuid.NewString(), Name: products.ForWorkspace(kind).Name, Environment: env.ID, Kind: kind, Created: now, Updated: now}
+		return tx.PutWorkspace(user, workspace)
 	})
-	return hub, err
+	return workspace, err
 }
 
 // ArchiveWorkspace archives a workspace or restores it; the terminal of

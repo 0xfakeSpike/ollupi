@@ -10,6 +10,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/products"
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
@@ -74,11 +75,12 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 		return place{}, err
 	}
 	root := w.Root
+	product := products.ForWorkspace(w.Kind)
 	switch {
-	case w.Kind == account.RadarWorkspace:
-		return place{}, fmt.Errorf("Radar has no project folder")
-	case w.Kind == account.HubWorkspace && root == "":
-		root, err = a.prepareHubFolder(ctx, user, w, box)
+	case product.Managed() && product.Folder == "":
+		return place{}, fmt.Errorf("%s has no project folder", product.Name)
+	case product.Folder != "" && root == "":
+		root, err = a.prepareFolder(ctx, user, w, box, product.Folder)
 	case w.RepositoryProject() && use == prepareCheckout:
 		root, err = a.checkout(ctx, box, w, user, env.ID)
 		if err == nil {
@@ -103,20 +105,19 @@ func (a *App) place(ctx context.Context, user, workspace string, use checkoutUse
 	return place{workspace: w, box: box, root: root}, nil
 }
 
-// Keep a new hub's files inside its environment so a confined runner can serve
-// them. A hub with a saved root continues to use that folder.
-func (a *App) prepareHubFolder(ctx context.Context, user string, w account.Workspace, box sandbox.Box) (string, error) {
+// Keep a managed folder inside its environment so a confined runner can serve it.
+func (a *App) prepareFolder(ctx context.Context, user string, w account.Workspace, box sandbox.Box, folder string) (string, error) {
 	roots := box.Roots()
 	if len(roots) == 0 {
 		return "", fmt.Errorf("%w: no environment folder for %s", ErrInvalidPath, w.Name)
 	}
-	dir := filepath.Join(roots[0], HubFolder)
+	dir := filepath.Join(roots[0], folder)
 	canonical, err := box.Canonical(ctx, dir)
 	if err != nil {
 		return "", err
 	}
 	if canonical != dir {
-		return "", fmt.Errorf("%w: the hub folder resolves outside its expected location", ErrInvalidPath)
+		return "", fmt.Errorf("%w: the managed folder resolves outside its expected location", ErrInvalidPath)
 	}
 	if err := box.CheckWrite(roots, dir); err != nil {
 		return "", err
@@ -126,10 +127,10 @@ func (a *App) prepareHubFolder(ctx context.Context, user string, w account.Works
 	createErr := box.MakeDir(ctx, dir)
 	root, err := box.Directory(ctx, dir)
 	if err != nil {
-		return "", fmt.Errorf("prepare the hub folder: %w", errors.Join(createErr, err))
+		return "", fmt.Errorf("prepare the managed folder: %w", errors.Join(createErr, err))
 	}
 	if root != dir {
-		return "", fmt.Errorf("%w: the hub folder changed location", ErrInvalidPath)
+		return "", fmt.Errorf("%w: the managed folder changed location", ErrInvalidPath)
 	}
 	_, err = a.changeWorkspace(ctx, user, w.ID, func(_ store.Tx, latest *account.Workspace) error {
 		latest.Root = root
@@ -145,7 +146,7 @@ func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (acc
 	if err != nil {
 		return account.Workspace{}, err
 	}
-	if w.Kind != account.RadarWorkspace && w.Kind != account.HubWorkspace && (w.Root == "" || w.Environment != env.ID) {
+	if !products.ForWorkspace(w.Kind).Managed() && (w.Root == "" || w.Environment != env.ID) {
 		w.Root = a.envs.Root(user, env)
 		if w.RepositoryProject() && w.Root != "" {
 			w.Root, err = repositoryPath(w.Root, account.GitHubRepositoryKey(w.GitHubURL))
@@ -155,9 +156,9 @@ func (a *App) ResolveWorkspace(ctx context.Context, user, workspace string) (acc
 	return w, err
 }
 
-// PrepareWorkspace locates a repository checkout or binds a hub directory for file tools.
+// PrepareWorkspace locates a repository checkout or binds a managed directory for file tools.
 func (a *App) PrepareWorkspace(ctx context.Context, th store.Thread, w account.Workspace) (account.Workspace, error) {
-	if !w.RepositoryProject() && !(w.Kind == account.HubWorkspace && w.Root == "") {
+	if !w.RepositoryProject() && !(products.ForWorkspace(w.Kind).Folder != "" && w.Root == "") {
 		return w, nil
 	}
 	p, err := a.place(InWorkspaceEnvironment(ctx, th.Environment), th.User, w.ID, prepareCheckout)

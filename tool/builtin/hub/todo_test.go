@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 )
 
 func TestTheHubNamesTheSameTodoStatusesAsTheApp(t *testing.T) {
@@ -32,7 +32,7 @@ func TestTheHubKeepsTheUsersTodos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.call(hub.ID, agent.AddTodoTool, map[string]any{"title": "release notes", "notes": "after the freeze"})
+	out, err := f.call(hub.ID, hubrole.AddTodoTool, map[string]any{"title": "release notes", "notes": "after the freeze"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,11 +41,11 @@ func TestTheHubKeepsTheUsersTodos(t *testing.T) {
 	if added.ID != 1 || added.Status != TodoStatus(account.TodoOpen) || added.Notes != "after the freeze" {
 		t.Fatalf("added %s", out)
 	}
-	out, err = f.call(hub.ID, agent.ListTodosTool, map[string]any{})
+	out, err = f.call(hub.ID, hubrole.ListTodosTool, map[string]any{})
 	if err != nil || !strings.Contains(string(out), "release notes") {
 		t.Errorf("listed %s, %v", out, err)
 	}
-	out, err = f.call(hub.ID, agent.StartConversationTool, map[string]any{
+	out, err = f.call(hub.ID, hubrole.StartConversationTool, map[string]any{
 		"workspace": docs.ID, "title": "notes", "message": "write the release notes", "todo": added.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -55,19 +55,19 @@ func TestTheHubKeepsTheUsersTodos(t *testing.T) {
 	if started.Todo == nil || started.Todo.Status != TodoStatus(account.TodoHanded) || started.Todo.Conversation != started.Conversation {
 		t.Fatalf("started %s", out)
 	}
-	if _, err := f.call(hub.ID, agent.StartConversationTool, map[string]any{
+	if _, err := f.call(hub.ID, hubrole.StartConversationTool, map[string]any{
 		"workspace": docs.ID, "title": "x", "message": "x", "todo": 99}); err == nil {
 		t.Error("a conversation started for a todo that does not exist")
 	}
-	out, err = f.call(hub.ID, agent.UpdateTodoTool, map[string]any{"id": added.ID, "status": "done", "result": "shipped"})
+	out, err = f.call(hub.ID, hubrole.UpdateTodoTool, map[string]any{"id": added.ID, "status": "done", "result": "shipped"})
 	if err != nil || !strings.Contains(string(out), `"result":"shipped"`) || !strings.Contains(string(out), `"status":"done"`) {
 		t.Fatalf("finished %s, %v", out, err)
 	}
-	out, err = f.call(hub.ID, agent.ListTodosTool, map[string]any{})
+	out, err = f.call(hub.ID, hubrole.ListTodosTool, map[string]any{})
 	if err != nil || strings.Contains(string(out), "release notes") {
 		t.Errorf("a finished todo is listed by default: %s, %v", out, err)
 	}
-	out, err = f.call(hub.ID, agent.ListTodosTool, map[string]any{"statuses": []any{"done"}})
+	out, err = f.call(hub.ID, hubrole.ListTodosTool, map[string]any{"statuses": []any{"done"}})
 	if err != nil || !strings.Contains(string(out), "release notes") {
 		t.Errorf("the finished todo %s, %v", out, err)
 	}

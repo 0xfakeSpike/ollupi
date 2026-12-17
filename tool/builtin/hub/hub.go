@@ -8,11 +8,11 @@ import (
 	"slices"
 
 	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/app"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/products"
+	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
@@ -36,7 +36,7 @@ type Provider struct {
 }
 
 func (*Provider) Name() (string, string) {
-	return products.HubProvider, "Hands work to conversations in the user's project workspaces and follows how it stands."
+	return hubrole.Provider, "Hands work to conversations in the user's project workspaces and follows how it stands."
 }
 
 type Workspace struct {
@@ -260,44 +260,44 @@ type Message struct {
 func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{
 		{
-			Name:        agent.ListModelsTool,
+			Name:        hubrole.ListModelsTool,
 			Description: "Lists available model connections and the default for new conversations. Use the exact connection to select a model.",
 			InputSchema: kit.InputSchema[struct{}](),
 			Annotations: tool.Annotations{Title: "List models", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.SetModelTool,
+			Name:        hubrole.SetModelTool,
 			Description: "Selects the model for future messages in one project conversation without sending a message. Running and already queued turns keep their models.",
 			InputSchema: kit.InputSchema[SetModelArgs](),
 			Annotations: tool.Annotations{Title: "Set conversation model", IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.ListWorkspacesTool,
+			Name:        hubrole.ListWorkspacesTool,
 			Description: "Lists the user's workspaces with their ids, names, folders and kinds. Work can be handed only to a project workspace, never to a hub.",
 			InputSchema: kit.InputSchema[struct{}](),
 			Annotations: tool.Annotations{Title: "List workspaces", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.ReadWorkspaceReadmeTool,
+			Name:        hubrole.ReadWorkspaceReadmeTool,
 			Description: "Reads the current root README.md of a project workspace. Missing files yield empty content.",
 			InputSchema: kit.InputSchema[ReadmeArgs](),
 			Annotations: tool.Annotations{Title: "Read workspace README", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		}, {
-			Name: agent.StartConversationTool,
+			Name: hubrole.StartConversationTool,
 			Description: "Starts a conversation in a project workspace and sends it the first message, as the user would; the message is marked as sent by this hub. " +
 				"The conversation runs as an ordinary one, under its workspace's permissions, and the user can follow and write to it. Returns its id.",
 			InputSchema: kit.InputSchema[StartArgs](),
 			Annotations: tool.Annotations{Title: "Start a conversation", OpenWorldHint: new(false)},
 		},
 		{
-			Name: agent.SendMessageTool,
+			Name: hubrole.SendMessageTool,
 			Description: "Sends a message to a conversation in a project workspace, as the user would; the message is marked as sent by this hub. " +
 				"It starts a turn there, or waits behind the turns already queued.",
 			InputSchema: kit.InputSchema[SendArgs](),
 			Annotations: tool.Annotations{Title: "Send a message", OpenWorldHint: new(false)},
 		},
 		{
-			Name: agent.ListConversationsTool,
+			Name: hubrole.ListConversationsTool,
 			Description: "Shows how conversations stand: status (idle, active, waitingOnApproval, waitingOnUserInput), queued turns, how the last turn ended, " +
 				"whether the user has read the last answer, and its start. Without arguments it lists the conversations this hub workspace started, in any of its conversations; " +
 				"pass conversations or a workspace to look up any of the user's conversations.",
@@ -305,26 +305,26 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 			Annotations: tool.Annotations{Title: "List conversations", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.ReadConversationTool,
+			Name:        hubrole.ReadConversationTool,
 			Description: "Shows the messages of a conversation's latest turns: what was asked, what it answered, and the reports it got.",
 			InputSchema: kit.InputSchema[ReadArgs](),
 			Annotations: tool.Annotations{Title: "Read a conversation", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.AddTodoTool,
+			Name:        hubrole.AddTodoTool,
 			Description: "Records a todo of the user's, open until it is handed out. Returns it with its id.",
 			InputSchema: kit.InputSchema[AddTodoArgs](),
 			Annotations: tool.Annotations{Title: "Add a todo", OpenWorldHint: new(false)},
 		},
 		{
-			Name: agent.UpdateTodoTool,
+			Name: hubrole.UpdateTodoTool,
 			Description: "Changes one of the user's todos: its parent, title, status, notes, one-line result, or the conversation working on it. Fields left out stay as they are; " +
 				"set done or dropped only when the work has ended, and give a done todo the result it has in one line.",
 			InputSchema: kit.InputSchema[UpdateTodoArgs](),
 			Annotations: tool.Annotations{Title: "Update a todo", OpenWorldHint: new(false)},
 		},
 		{
-			Name:        agent.ListTodosTool,
+			Name:        hubrole.ListTodosTool,
 			Description: "Lists the user's todos, the open and handed ones by default: the unfinished first, then the finished by when they ended.",
 			InputSchema: kit.InputSchema[ListTodosArgs](),
 			Annotations: tool.Annotations{Title: "List todos", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
@@ -334,7 +334,7 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 	switch c.Tool {
-	case agent.ReadWorkspaceReadmeTool:
+	case hubrole.ReadWorkspaceReadmeTool:
 		args, err := kit.DecodeArguments[ReadmeArgs](c.Arguments)
 		if err != nil {
 			return kit.Result{}, err
@@ -344,7 +344,7 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 			return kit.Result{}, err
 		}
 		return kit.Result{Output: Readme{Content: content}}, nil
-	case agent.ListModelsTool:
+	case hubrole.ListModelsTool:
 		models, first, _, err := p.App.Models(ctx, c.User)
 		if err != nil {
 			return kit.Result{}, err
@@ -353,7 +353,7 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 			models = []llm.Model{}
 		}
 		return kit.Result{Output: Models{Models: models, Default: first}}, nil
-	case agent.SetModelTool:
+	case hubrole.SetModelTool:
 		args, err := kit.DecodeArguments[SetModelArgs](c.Arguments)
 		if err != nil {
 			return kit.Result{}, err
@@ -362,21 +362,21 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 			return kit.Result{}, err
 		}
 		return kit.Result{Output: args}, nil
-	case agent.ListWorkspacesTool:
+	case hubrole.ListWorkspacesTool:
 		return p.workspaces(ctx, c)
-	case agent.StartConversationTool:
+	case hubrole.StartConversationTool:
 		return p.start(ctx, c)
-	case agent.SendMessageTool:
+	case hubrole.SendMessageTool:
 		return p.send(ctx, c)
-	case agent.ListConversationsTool:
+	case hubrole.ListConversationsTool:
 		return p.list(ctx, c)
-	case agent.ReadConversationTool:
+	case hubrole.ReadConversationTool:
 		return p.read(ctx, c)
-	case agent.AddTodoTool:
+	case hubrole.AddTodoTool:
 		return p.addTodo(ctx, c)
-	case agent.UpdateTodoTool:
+	case hubrole.UpdateTodoTool:
 		return p.updateTodo(ctx, c)
-	case agent.ListTodosTool:
+	case hubrole.ListTodosTool:
 		return p.listTodos(ctx, c)
 	}
 	return kit.Result{}, fmt.Errorf("%w: %s", kit.ErrUnknownTool, c.Tool)
@@ -404,16 +404,13 @@ func (p *Provider) start(ctx context.Context, c tool.Call) (kit.Result, error) {
 	var w account.Workspace
 	err = p.St.Read(ctx, func(r store.Reader) (err error) { w, err = r.Workspace(c.User, args.Workspace); return err })
 	if errors.Is(err, store.ErrNotFound) {
-		return kit.Result{}, fmt.Errorf("the user has no workspace %q; %s lists them", args.Workspace, agent.ListWorkspacesTool)
+		return kit.Result{}, fmt.Errorf("the user has no workspace %q; %s lists them", args.Workspace, hubrole.ListWorkspacesTool)
 	}
 	if err != nil {
 		return kit.Result{}, err
 	}
-	if w.Kind == account.RadarWorkspace {
-		return kit.Result{}, fmt.Errorf("Radar is not a project")
-	}
-	if w.Kind == account.HubWorkspace {
-		return kit.Result{}, fmt.Errorf("workspace %s is a hub; hand work only to a project workspace", w.Name)
+	if products.ForWorkspace(w.Kind).Managed() {
+		return kit.Result{}, fmt.Errorf("workspace %s is reserved for %s; choose a project workspace", w.ID, w.Name)
 	}
 	handed, err := p.App.HandOff(ctx, c.User, app.HandOff{Connection: args.Connection, Workspace: w.ID, Title: args.Title, Message: args.Message, From: c.Thread, Todo: args.Todo})
 	if err != nil {
@@ -444,11 +441,8 @@ func (p *Provider) send(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
-	if w.Kind == account.RadarWorkspace {
-		return kit.Result{}, fmt.Errorf("Radar is not a project")
-	}
-	if w.Kind == account.HubWorkspace {
-		return kit.Result{}, fmt.Errorf("conversation %s is in the hub workspace %s; write only to conversations in project workspaces", to.ID, w.Name)
+	if products.ForWorkspace(w.Kind).Managed() {
+		return kit.Result{}, fmt.Errorf("workspace %s is reserved for %s; choose a project workspace", w.ID, w.Name)
 	}
 	turn, inProgress, err := p.App.Send(ctx, c.User, to.ID, app.Input{Connection: args.Connection, Text: args.Message, From: c.Thread})
 	if err != nil {
@@ -475,7 +469,7 @@ func (p *Provider) list(ctx context.Context, c tool.Call) (kit.Result, error) {
 				ids = append(ids, th.ID)
 			}
 		case len(ids) == 0:
-			calls, err := r.Calls(c.User, c.Workspace, agent.StartConversationTool)
+			calls, err := r.Calls(c.User, c.Workspace, hubrole.StartConversationTool)
 			if err != nil {
 				return err
 			}
@@ -540,25 +534,28 @@ func (p *Provider) read(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
-	var v conversation.View
+	n := args.Turns
+	if n == 0 {
+		n = defaultReadTurns
+	}
+	var page store.Page
 	err = p.St.Read(ctx, func(r store.Reader) (err error) {
 		if _, err = owned(r, c.User, args.Conversation); err != nil {
 			return err
 		}
-		v, err = r.View(args.Conversation)
+		page, err = r.RecentMessages(args.Conversation, min(n, maxReadTurns))
 		return err
 	})
 	if err != nil {
 		return kit.Result{}, err
 	}
-	n := args.Turns
-	if n == 0 {
-		n = defaultReadTurns
-	}
 	out := Turns{Turns: []Turn{}}
-	for _, t := range v.Turns[max(0, len(v.Turns)-n):] {
+	for _, t := range page.Turns {
 		turn := Turn{Connection: t.Model.Connection, ID: t.ID, Queued: t.QueuedAt.Format(minute), Ended: ended(t.Ended), Messages: []Message{}}
-		for _, it := range v.ItemsOf(t.ID) {
+		for _, it := range page.Items {
+			if it.Turn != t.ID {
+				continue
+			}
 			text := it.Text
 			switch {
 			case it.Kind == conversation.ItemReport && it.Result != nil:

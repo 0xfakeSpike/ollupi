@@ -11,6 +11,7 @@ import (
 
 func TestACallTheDeviceDoesNotAnswerByItsDeadlineFails(t *testing.T) {
 	f := setup(t)
+	f.a.st = workingStore{f.st}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
 	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "open the shop", Device: "mac"}))
 	if turn.Device != "mac" {
@@ -55,6 +56,7 @@ func TestACallTheDeviceDoesNotAnswerByItsDeadlineFails(t *testing.T) {
 
 func TestADeviceThatCannotDescribeACallFailsItUnrun(t *testing.T) {
 	f := setup(t)
+	f.a.st = workingStore{f.st}
 	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
 	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "press the button", Device: "mac"}))
 	err := f.st.Update(f.ctx, func(tx store.Tx) error {

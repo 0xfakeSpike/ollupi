@@ -22,9 +22,13 @@
 
 ## 运行时边界
 
-- `schedule/policy.go` 集中定义候选数量、主会话优先级和单用户上限。`Scheduler` 负责唤醒、取消和执行。存储层按请求的排序方式查询，排序后才截取候选。
-- `WorkingView` 读取所有未结束轮次的条目和模型响应，并保留最近一个已结束轮次的头信息。写入路径 `Advance` 与 `Append` 共用校验和投影，后者仍返回完整视图。请求去重和历史图片检查单独查索引。模型上下文、设备选择和会话级审批仍可读取完整历史。
-- `host` 注入 `products.Profile`。中枢和 Radar 的角色、工具范围、提示词与审查归档规则由 `products` 提供。正常完成回调与轮次结束处于同一写事务。新增产品不能让通用运行时反向导入应用层。
+- `schedule/policy.go` 集中决定队列排序、取候选的次数与数量、用户限额、去重和最终选择。当前策略优先主会话，后台任务按创建时间排序。每次最多读取一个与总槽位数等大的候选窗口，同一用户占满窗口时可能留下空槽。改公平算法时先改这里和 `schedule/policy_test.go`。
+- `Scheduler` 负责唤醒、取消、执行和同步。查询前在锁内复制运行中的任务，释放锁后读取候选，再持锁按最新运行状态选取和启动。已取消但仍在退出的任务继续占用槽位。SQLite 执行过滤和排序，最后应用数量限制。
+- `WorkingView` 读取所有未结束轮次的条目和模型响应，并保留最近一个已结束轮次的头信息。写入路径 `Advance` 与 `Append` 共用校验和投影，后者仍返回完整视图。审批、回答、中断、设备请求和回报、定时任务排队检查都使用执行视图。请求去重和历史图片检查单独查索引。模型上下文、设备选择和会话级授权仍可读取完整历史。
+- Hub 的 `read_conversation` 先按轮次倒序取最近 N 轮，再按时间正序返回消息和报告，排队轮次也计入。历史工具输出按会话和条目 ID 查询。数据库迁移 `0042` 为旧附件回填 `attachment_refs`，新附件在条目写入事务中登记。索引只保存定位信息，文件仍由原有附件存储管理。
+- `host/builtins.go` 组装工具，`host` 向运行时注入 `products.Profile`。`products/hub` 负责协调角色、当前会话和首次发送的重试绑定。`products/radar` 负责扫描角色、本地模型选择、原帖入库、项目分发和审查归档。分发与项目首轮共用写事务，归档与正常完成共用写事务。
+- `app` 通过 `products.ForWorkspace` 选择工作区策略，通过 `products.DeviceResult` 处理设备结果。通用会话工具只提供查询和轨迹读取。`tool/builtin/radar.Reviews` 在宿主装配时增加 `archive_self`，其提供方仍为 `conversations`。Go 代码从 `products/hub` 和 `products/radar` 引用各自专用的工具名常量。
+- 通用运行时和它的单元测试须能在没有产品包时独立运行。跨层测试放在产品或应用侧。`products/boundary_test.go` 检查运行时源码和测试的依赖，防止反向导入。
 - Go 接入方使用 `products.Names`、`products.RoleOf` 和 `products.Having` 查询完整应用角色。仅使用 `agent` 时获得通用角色。直接构造 Runner 的应用通过 `run.Deployment.Profile` 安装产品策略。历史发送者的 `radar` JSON 键保持兼容，Go 字段为 `Sender.Review`。
 
 ## 各部分做什么

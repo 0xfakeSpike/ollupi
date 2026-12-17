@@ -47,7 +47,7 @@ func (a *App) DeviceRequests(ctx context.Context, user, device string) ([]Reques
 			if err != nil {
 				return err
 			}
-			v, err := r.View(id)
+			v, err := r.WorkingView(id)
 			if err != nil {
 				return err
 			}
@@ -81,7 +81,7 @@ func deviceRequest(v conversation.View, item, device string, stages ...conversat
 // site a browser's tab is on. The call is judged by it next.
 func (a *App) Describe(ctx context.Context, user, thread, item, device, text, match string) error {
 	return a.st.Update(ctx, func(tx store.Tx) error {
-		v, err := view(tx, user, thread)
+		v, err := workingView(tx, user, thread)
 		if err != nil {
 			return err
 		}
@@ -89,8 +89,7 @@ func (a *App) Describe(ctx context.Context, user, thread, item, device, text, ma
 		if err != nil {
 			return err
 		}
-		_, err = tx.Append(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ClientDescribed{Text: text, Match: match}})
-		return err
+		return tx.Advance(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ClientDescribed{Text: text, Match: match}})
 	})
 }
 
@@ -122,11 +121,12 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	var th store.Thread
 	var turn conversation.Turn
 	err := a.st.Read(ctx, func(r store.Reader) error {
-		v, err := view(r, user, thread)
-		if err != nil {
+		var err error
+		if th, err = store.UserThread(r, user, thread); err != nil {
 			return err
 		}
-		if th, err = r.Thread(thread); err != nil {
+		v, err := r.WorkingView(thread)
+		if err != nil {
 			return err
 		}
 		it, err = deviceRequest(v, item, device, stages...)
@@ -136,12 +136,11 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 	if err != nil {
 		return err
 	}
+	result := products.DeviceResult(turn.Role, it.Call)
 	body := conversation.ToolResult{Error: res.Error}
 	if res.Error == "" {
 		output := res.Output
-		radarScreenshot := turn.Role == string(products.RadarMain) && it.Call.Tool == "browser_screenshot"
-		photo := it.Call.Server == "browser" && (it.Call.Tool == "browser_x_photo" || radarScreenshot)
-		if photo {
+		if result.Image {
 			switch {
 			case !turn.Model.Images:
 				body.Error = "Image input is disabled on this connection. Enable images for your vision model."
@@ -160,7 +159,7 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 					body.Attachments = []conversation.Attachment{att}
 				}
 			}
-		} else if len(res.Files) > 0 && turn.Role != string(products.RadarMain) {
+		} else if len(res.Files) > 0 && !result.DiscardFiles {
 			saved, err := a.saveDeviceFiles(ctx, th, it.Call.Server, res.Files)
 			if err != nil {
 				body.Error = fmt.Sprintf("the call ran, but what it made was not saved: %v", err)
@@ -176,25 +175,19 @@ func (a *App) Report(ctx context.Context, user, thread, item, device string, res
 		}
 	}
 	err = a.st.Update(ctx, func(tx store.Tx) error {
-		v, err := view(tx, user, thread)
+		v, err := workingView(tx, user, thread)
 		if err != nil {
 			return err
 		}
 		if it, err = deviceRequest(v, item, device, stages...); err != nil {
 			return err
 		}
-		if body.Error == "" && it.Call.Tool == "browser_x_feed" && it.Call.Server == "browser" && turn.Role == string(products.RadarMain) {
-			pending, e := ingestFeed(tx, user, res.Output)
-			if errors.Is(e, errFeed) {
-				body = conversation.ToolResult{Error: e.Error()}
-			} else if e != nil {
-				return e
-			} else {
-				body.Output, _ = json.Marshal(pending)
+		if body.Error == "" && result.Record != nil {
+			if err := result.Record(tx, user, res.Output, &body); err != nil {
+				return err
 			}
 		}
-		_, err = tx.Append(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: body})
-		return err
+		return tx.Advance(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: body})
 	})
 	if err != nil {
 		a.detach(ctx, body.Attachments)
@@ -270,11 +263,12 @@ func (a *App) ReadDeviceFile(ctx context.Context, user, thread, item, device, na
 	var it conversation.Item
 	var th store.Thread
 	err := a.st.Read(ctx, func(r store.Reader) error {
-		v, err := view(r, user, thread)
-		if err != nil {
+		var err error
+		if th, err = store.UserThread(r, user, thread); err != nil {
 			return err
 		}
-		if th, err = r.Thread(thread); err != nil {
+		v, err := r.WorkingView(thread)
+		if err != nil {
 			return err
 		}
 		it, err = deviceRequest(v, item, device, conversation.ClientCall)
@@ -375,7 +369,7 @@ func (a *App) expire(ctx context.Context, now time.Time) (next time.Time, err er
 			return err
 		}
 		for _, id := range ids {
-			v, err := r.View(id)
+			v, err := r.WorkingView(id)
 			if err != nil {
 				return err
 			}
@@ -395,7 +389,7 @@ func (a *App) expire(ctx context.Context, now time.Time) (next time.Time, err er
 	}
 	for _, d := range past {
 		err := a.st.Update(ctx, func(tx store.Tx) error {
-			v, err := tx.View(d.thread)
+			v, err := tx.WorkingView(d.thread)
 			if err != nil {
 				return err
 			}
@@ -403,8 +397,7 @@ func (a *App) expire(ctx context.Context, now time.Time) (next time.Time, err er
 			if !ok || !it.WaitsForClient() || !it.Client.AskedAt.Equal(d.item.Client.AskedAt) {
 				return nil
 			}
-			_, err = tx.Append(d.thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ToolResult{Error: unanswered(it)}})
-			return err
+			return tx.Advance(d.thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ToolResult{Error: unanswered(it)}})
 		})
 		if err != nil {
 			return next, err

@@ -34,7 +34,7 @@ type Input struct {
 	// Device is the user's device the message is sent from, whose tools the
 	// turn's calls go to first.
 	Device string
-	// From is the id of the user's hub conversation that sends the message on the user's behalf; empty when the user writes it.
+	// From is the id of the conversation that sends the message on the user's behalf; empty when the user writes it.
 	From string
 }
 
@@ -129,8 +129,8 @@ func (a *App) SetConversationModel(ctx context.Context, user, id, connection str
 		if err != nil {
 			return err
 		}
-		if w.Kind == account.RadarWorkspace || w.Kind == account.HubWorkspace || th.Parent != "" {
-			return fmt.Errorf("%w: choose a project conversation, not a hub or subagent", ErrInvalidMessage)
+		if products.ForWorkspace(w.Kind).Managed() || th.Parent != "" {
+			return fmt.Errorf("%w: choose a top-level project conversation", ErrInvalidMessage)
 		}
 		model, err := a.pickModel(tx, user, connection)
 		if err != nil {
@@ -171,8 +171,9 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if connection == "" {
 		connection = InheritedConnection(th, v)
 	}
-	if w.Kind == account.RadarWorkspace {
-		connection, err = a.radarConnection()
+	product := products.ForWorkspace(w.Kind)
+	if product.Connection != nil {
+		connection, err = product.Connection(a.catalog.Providers())
 		if err != nil {
 			return conversation.Turn{}, false, err
 		}
@@ -185,15 +186,12 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
-	role := string(agent.MainRole(limits.Input()))
-	inHub := w.Kind == account.HubWorkspace
-	switch {
-	case th.Role != "":
-		role = th.Role
-	case w.Kind == account.RadarWorkspace:
-		role = string(products.RadarMain)
-	case inHub:
-		role = string(products.HubMain)
+	role := th.Role
+	if role == "" {
+		role = string(product.Role)
+	}
+	if role == "" {
+		role = string(agent.MainRole(limits.Input()))
 	}
 	id := ids.turn
 	if id == "" {
@@ -330,7 +328,7 @@ func (a *App) Interrupt(ctx context.Context, user, id, expected string) error {
 		// Validate before observing: a request for another user's conversation
 		// must not take a snapshot of it.
 		if err := a.st.Read(ctx, func(r store.Reader) error {
-			v, err := view(r, user, id)
+			v, err := workingView(r, user, id)
 			if err != nil {
 				return err
 			}
@@ -342,7 +340,7 @@ func (a *App) Interrupt(ctx context.Context, user, id, expected string) error {
 		a.beforeEnd(ctx, id, expected, conversation.Interrupted)
 	}
 	return a.st.Update(ctx, func(tx store.Tx) error {
-		v, err := view(tx, user, id)
+		v, err := workingView(tx, user, id)
 		if err != nil {
 			return err
 		}
@@ -444,7 +442,7 @@ func (a *App) Requests(ctx context.Context, user, id string) ([]Request, error) 
 			threads = append([]store.Thread{th}, children...)
 		}
 		for _, t := range threads {
-			v, err := r.View(t.ID)
+			v, err := r.WorkingView(t.ID)
 			if err != nil {
 				return err
 			}
@@ -471,7 +469,7 @@ func (a *App) Decide(ctx context.Context, user, id, approval string, decision co
 		return err
 	}
 	return a.st.Update(ctx, func(tx store.Tx) error {
-		v, err := view(tx, user, id)
+		v, err := workingView(tx, user, id)
 		if err != nil {
 			return err
 		}
@@ -485,7 +483,7 @@ func (a *App) Decide(ctx context.Context, user, id, approval string, decision co
 		if available := it.Approval.Decisions(); !slices.Contains(available, decision) {
 			return fmt.Errorf("%w: %q is not one of %q", ErrInvalidDecision, decision, available)
 		}
-		if _, err := tx.Append(id, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.Decided{Decision: decision, By: user}}); err != nil {
+		if err := tx.Advance(id, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.Decided{Decision: decision, By: user}}); err != nil {
 			return err
 		}
 		if decision != conversation.AcceptAlways {
@@ -497,7 +495,7 @@ func (a *App) Decide(ctx context.Context, user, id, approval string, decision co
 
 func (a *App) Answer(ctx context.Context, user, id, item string, answers ask.Answers) error {
 	return a.st.Update(ctx, func(tx store.Tx) error {
-		v, err := view(tx, user, id)
+		v, err := workingView(tx, user, id)
 		if err != nil {
 			return err
 		}
@@ -520,7 +518,6 @@ func (a *App) Answer(ctx context.Context, user, id, item string, answers ask.Ans
 			output, _ := json.Marshal(answers)
 			answered = conversation.Answered{Output: output}
 		}
-		_, err = tx.Append(id, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: answered})
-		return err
+		return tx.Advance(id, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: answered})
 	})
 }

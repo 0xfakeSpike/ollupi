@@ -6,7 +6,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/products"
+	"github.com/0xfakeSpike/ollupi/products/radar"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
@@ -14,7 +14,7 @@ import (
 type Provider struct{ App *app.App }
 
 func (*Provider) Name() (string, string) {
-	return products.RadarProvider, "Reviews X posts and routes relevant leads to existing projects."
+	return radar.Provider, "Reviews X posts and routes relevant leads to existing projects."
 }
 
 type Decisions struct {
@@ -31,16 +31,16 @@ type Project struct {
 
 func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{
-		{Name: "radar_projects", Description: "List active projects. Pass a project ID for a short README excerpt if needed.", InputSchema: kit.InputSchema[Projects](), Annotations: tool.Annotations{Title: "Radar projects", ReadOnlyHint: true, OpenWorldHint: new(false)}},
-		{Name: "radar_decide", Description: "Record one decision per pending X post. Each selected workspace gets a new review thread. Use [] for irrelevant posts.", InputSchema: kit.InputSchema[Decisions](), Serial: true, Annotations: tool.Annotations{Title: "Route posts", OpenWorldHint: new(false)}},
+		{Name: radar.ProjectsTool, Description: "List active projects. Pass a project ID for a short README excerpt if needed.", InputSchema: kit.InputSchema[Projects](), Annotations: tool.Annotations{Title: "Radar projects", ReadOnlyHint: true, OpenWorldHint: new(false)}},
+		{Name: radar.DecideTool, Description: "Record one decision per pending X post. Each selected workspace gets a new review thread. Use [] for irrelevant posts.", InputSchema: kit.InputSchema[Decisions](), Serial: true, Annotations: tool.Annotations{Title: "Route posts", OpenWorldHint: new(false)}},
 	}, nil
 }
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
-	if c.Role != string(products.RadarMain) {
+	if c.Role != string(radar.Main) {
 		return kit.Result{}, fmt.Errorf("reserved for Radar")
 	}
 	switch c.Tool {
-	case "radar_projects":
+	case radar.ProjectsTool:
 		args, err := kit.DecodeArguments[Projects](c.Arguments)
 		if err != nil {
 			return kit.Result{}, err
@@ -66,7 +66,7 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 			list = append(list, project)
 		}
 		return kit.Result{Output: list}, nil
-	case "radar_decide":
+	case radar.DecideTool:
 		args, err := kit.DecodeArguments[Decisions](c.Arguments)
 		if err != nil {
 			return kit.Result{}, err

@@ -62,7 +62,7 @@ func endsTurn(entry conversation.Entry) bool {
 func Tasks(runTask func(ctx context.Context, task string) error) Work {
 	return Work{
 		Noun:  "task",
-		Queue: store.Reader.Tasks,
+		Queue: taskQueue,
 		Run:   runTask,
 		Fail:  failTask,
 		Heard: taskHeard,
@@ -109,7 +109,6 @@ type Scheduler struct {
 	failed chan error
 	mu     sync.Mutex
 	runs   map[string]*worker
-	ofUser map[string]int
 	done   sync.WaitGroup
 }
 
@@ -121,7 +120,7 @@ type worker struct {
 
 func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *Scheduler {
 	return &Scheduler{st: st, work: work, policy: admissionPolicy{slots: slots, userSlots: userSlots}, limit: limit,
-		wake: make(chan struct{}, 1), failed: make(chan error, 1), runs: map[string]*worker{}, ofUser: map[string]int{}}
+		wake: make(chan struct{}, 1), failed: make(chan error, 1), runs: map[string]*worker{}}
 }
 
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -172,24 +171,39 @@ func (s *Scheduler) hear(e store.Event) {
 	}
 }
 
+// running returns a snapshot while the caller holds mu. A cancelled worker
+// remains in the snapshot until it exits.
+func (s *Scheduler) running() []store.Runnable {
+	jobs := make([]store.Runnable, 0, len(s.runs))
+	for _, w := range s.runs {
+		jobs = append(jobs, w.job)
+	}
+	return jobs
+}
+
 func (s *Scheduler) admit(ctx context.Context) error {
 	s.mu.Lock()
-	limit, full := s.policy.candidates(len(s.runs), s.ofUser)
+	running := s.running()
 	s.mu.Unlock()
-	if limit <= 0 {
-		return nil
-	}
-	var queued []store.Runnable
-	err := s.st.Read(ctx, func(r store.Reader) (err error) {
-		queued, err = s.work.Queue(r, limit, full)
-		return err
+	queued, err := s.policy.candidates(running, func(limit int, full []string) ([]store.Runnable, error) {
+		var rows []store.Runnable
+		err := s.st.Read(ctx, func(r store.Reader) (err error) {
+			rows, err = s.work.Queue(r, limit, full)
+			return err
+		})
+		return rows, err
 	})
 	if err != nil {
 		return fmt.Errorf("schedule: the queued %ss: %w", s.work.Noun, err)
 	}
+	if len(queued) == 0 {
+		return nil
+	}
+	// Workers may have finished during the read. Select and start against
+	// the current snapshot while holding the lock.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, job := range s.policy.selectJobs(queued, s.runs, s.ofUser) {
+	for _, job := range s.policy.selectJobs(queued, s.running()) {
 		s.start(ctx, job)
 	}
 	return nil
@@ -201,7 +215,6 @@ func (s *Scheduler) start(ctx context.Context, job store.Runnable) {
 	wctx, cancel := context.WithTimeoutCause(ctx, s.limit, errLimit)
 	w := &worker{job: job, cancel: cancel}
 	s.runs[job.ID] = w
-	s.ofUser[job.User]++
 	s.done.Add(1)
 	go func() {
 		defer s.done.Done()
@@ -227,9 +240,6 @@ func (s *Scheduler) start(ctx context.Context, job store.Runnable) {
 		}
 		s.mu.Lock()
 		delete(s.runs, job.ID)
-		if s.ofUser[job.User]--; s.ofUser[job.User] == 0 {
-			delete(s.ofUser, job.User)
-		}
 		s.mu.Unlock()
 		s.signal()
 	}()
