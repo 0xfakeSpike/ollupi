@@ -13,6 +13,40 @@ import (
 
 const stoppedWithParent = "stopped with the turn that launched it"
 
+// Settle releases suspended turns and completes final answers without
+// queueing another agent step. Only executable work needs a new slot.
+func (x *Execution) Settle(ctx context.Context) (bool, error) {
+	var s *step
+	err := x.runner.st.Read(ctx, func(rd store.Reader) (err error) { s, err = x.next(rd); return err })
+	if err != nil || s == nil {
+		return false, err
+	}
+	switch s.action.(type) {
+	case agent.Wait:
+		return false, nil
+	case agent.Finish:
+		s.workspace = x.last
+		return x.runner.finish(ctx, s)
+	}
+	return true, nil
+}
+
+// Timeout rechecks the last durable decision under the writer lock.
+// A committed answer or suspension wins a race with the deadline.
+func (x *Execution) Timeout(tx store.Tx, reason string) error {
+	s, err := x.next(tx)
+	if err != nil || s == nil {
+		return err
+	}
+	switch s.action.(type) {
+	case agent.Wait:
+		return nil
+	case agent.Finish:
+		return endTurn(tx, x.thread, x.turn, conversation.Completed, "", x.runner.profile)
+	}
+	return EndTurn(tx, x.thread, x.turn, conversation.Failed, reason)
+}
+
 // A lifecycle snapshot can take time. Revalidate the decision in the same
 // transaction that ends the turn, without holding the writer during I/O.
 func (r *Runner) finish(ctx context.Context, s *step) (resume bool, err error) {

@@ -13,8 +13,8 @@ export async function startServe({ dir, url, toolMs = 1000, log, settings = {} }
 		tool: `${toolMs}ms`,
 		calls: settings.calls ?? 1024,
 		slots: settings.slots ?? 1024,
-		"task-slots": settings.taskSlots ?? 32,
-		"user-task-slots": settings.userTaskSlots ?? 4,
+		"task-slots": settings.taskSlots ?? 100,
+		"user-task-slots": settings.userTaskSlots ?? 100,
 		...(log ? { "tool-log": log } : {}),
 	};
 	const proc = spawn(benchBin, ["serve", ...Object.entries(flags).flatMap(([k, v]) => [`-${k}`, String(v)])], {

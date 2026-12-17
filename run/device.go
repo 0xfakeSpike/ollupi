@@ -8,6 +8,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/google/uuid"
 )
@@ -93,9 +94,14 @@ func (r *Runner) runOnDevice(ctx context.Context, s *step, it conversation.Item)
 	if reason != "" {
 		return result(reason)
 	}
-	return r.append(ctx, s.th.ID,
-		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
-		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: asked})
+	return r.st.Update(ctx, func(tx store.Tx) error {
+		if ok, err := claimable(tx, s.th.ID, it); err != nil || !ok {
+			return err
+		}
+		return tx.Advance(s.th.ID,
+			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
+			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: asked})
+	})
 }
 
 // namedFiles are the paths the call's file arguments name, a string or a

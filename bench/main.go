@@ -108,6 +108,12 @@ type engine struct {
 }
 
 func newEngine(cfg host.Config) *engine {
+	return newEngineWithCalls(cfg, 0)
+}
+
+// The in-process model has no limiter of its own. State its capacity
+// explicitly for workloads that need a specific number of calls in flight.
+func newEngineWithCalls(cfg host.Config, calls int) *engine {
 	cfg.Name = "bench"
 	if cfg.Sandboxes == nil {
 		cfg.Sandboxes = benchmarkSandbox(cfg.Home)
@@ -119,7 +125,10 @@ func newEngine(cfg host.Config) *engine {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := h.App.SetCatalog(ctx, []account.ModelProvider{fakeProvider}); err != nil {
+	provider := fakeProvider
+	provider.Models = slices.Clone(provider.Models)
+	provider.Models[0].Calls = calls
+	if err := h.App.SetCatalog(ctx, []account.ModelProvider{provider}); err != nil {
 		log.Fatal(err)
 	}
 	e := &engine{Host: h, ctx: ctx, cancel: cancel, done: make(chan error, 1)}
@@ -312,9 +321,9 @@ func parked(args []string) {
 	defer os.RemoveAll(dir)
 	m := &model{}
 	tr := newTracker()
-	e := newEngine(host.Config{
+	e := newEngineWithCalls(host.Config{
 		Home: dir, Dial: fakeDial(m), Slots: *slots,
-	})
+	}, *slots)
 	e.Store.Feed().SubscribeAll(tr.on)
 	e.run()
 

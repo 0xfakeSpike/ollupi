@@ -4,17 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/run"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/tool"
 )
 
 type Work struct {
+	runner     *run.Runner
+	resolve    ResolveModel
+	foreground *ToolPool
+	pool       *ToolPool
+
 	Noun  string
 	Queue func(r store.Reader, limit int, full []string) ([]store.Runnable, error)
 	Run   func(ctx context.Context, id string) error
@@ -25,7 +31,7 @@ type Work struct {
 	// the runner, such as a turn that reached its time limit. It is an
 	// observation: it must not fail the end.
 	BeforeEnd func(ctx context.Context, id, expected string, status conversation.End)
-	Heard     func(e store.Event) (wake bool, stop func(store.Runnable) bool)
+	tasks     bool
 }
 
 func Threads(runThread func(ctx context.Context, thread string) error) Work {
@@ -34,29 +40,11 @@ func Threads(runThread func(ctx context.Context, thread string) error) Work {
 		Queue: threadQueue,
 		Run:   runThread,
 		Fail:  failTurn,
-		Heard: threadHeard,
 	}
 }
 
 func failTurn(tx store.Tx, thread, turn, reason string) error {
 	return run.EndTurn(tx, thread, turn, conversation.Failed, reason)
-}
-
-func threadHeard(e store.Event) (bool, func(store.Runnable) bool) {
-	if e.Change == nil {
-		return false, nil
-	}
-	runnable := e.Change.Header != nil && e.Change.Header.Runnable
-	ended := slices.ContainsFunc(e.Change.Entries, endsTurn)
-	if !ended && !e.Change.Deleted {
-		return runnable, nil
-	}
-	return runnable, func(rn store.Runnable) bool { return rn.ID == e.Thread }
-}
-
-func endsTurn(entry conversation.Entry) bool {
-	_, ok := entry.Body.(conversation.TurnEnded)
-	return ok
 }
 
 func Tasks(runTask func(ctx context.Context, task string) error) Work {
@@ -65,7 +53,7 @@ func Tasks(runTask func(ctx context.Context, task string) error) Work {
 		Queue: taskQueue,
 		Run:   runTask,
 		Fail:  failTask,
-		Heard: taskHeard,
+		tasks: true,
 	}
 }
 
@@ -73,30 +61,21 @@ func failTask(tx store.Tx, task, _, reason string) error {
 	return run.ReportTask(tx, task, tool.Result{Error: reason})
 }
 
-func taskHeard(e store.Event) (bool, func(store.Runnable) bool) {
-	if e.Change == nil {
-		return false, nil
-	}
-	launched := slices.ContainsFunc(e.Change.Entries, launchesTask)
-	var reported []string
-	for _, entry := range e.Change.Entries {
-		if r, ok := entry.Body.(conversation.TaskReported); ok {
-			reported = append(reported, r.Task)
-		}
-	}
-	deleted := e.Change.Deleted
-	if len(reported) == 0 && !deleted {
-		return launched, nil
-	}
-	return launched, func(rn store.Runnable) bool {
-		gone := deleted && rn.Thread == e.Thread
-		return gone || slices.Contains(reported, rn.ID)
-	}
-}
+const (
+	inboxSize     = 1024
+	defaultWindow = 1024
+)
 
-func launchesTask(entry conversation.Entry) bool {
-	_, ok := entry.Body.(conversation.TaskLaunched)
-	return ok
+// Committed changes and worker handoffs share the same FIFO. SQLite
+// delivers a commit before the worker that made it can report completion.
+type event struct {
+	change *notice
+	owner  *worker
+	model  *ModelRequest
+
+	tools    bool
+	resume   bool
+	toolDone string
 }
 
 type Scheduler struct {
@@ -104,43 +83,118 @@ type Scheduler struct {
 	work   Work
 	policy admissionPolicy
 	limit  time.Duration
+	window int // bounds ready jobs and, separately, jobs owned across asynchronous calls
 
-	wake   chan struct{}
-	failed chan error
-	mu     sync.Mutex
-	runs   map[string]*worker
-	done   sync.WaitGroup
+	inbox    chan event
+	wake     chan struct{}
+	failed   chan error
+	overflow atomic.Bool
+	done     sync.WaitGroup
+
+	// Below this line the Run loop is the only reader and writer.
+	watermark      int64
+	more           bool // SQLite has work beyond the current ready window
+	ready, resumes readyQueue
+	runs           map[string]*worker
+	active         map[string]store.Runnable
+	alarm          <-chan time.Time
+	models         map[*llm.CallSlots][]*worker
+	pending        readyQueue
+	calls          map[string]invocation
 }
 
 type worker struct {
-	job     store.Runnable
-	cancel  context.CancelFunc
-	stopped bool
+	job       store.Runnable
+	ctx       context.Context
+	cancel    context.CancelFunc
+	execution *run.Execution
+
+	// The scheduler owns the durable successor and the queued reservation.
+	next    store.Runnable
+	model   *ModelRequest
+	inTools bool
+	failure error
 }
 
 func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *Scheduler {
-	return &Scheduler{st: st, work: work, policy: admissionPolicy{slots: slots, userSlots: userSlots}, limit: limit,
-		wake: make(chan struct{}, 1), failed: make(chan error, 1), runs: map[string]*worker{}}
+	s := &Scheduler{st: st, work: work, policy: admissionPolicy{slots: slots, userSlots: userSlots}, limit: limit,
+		window: max(defaultWindow, slots), inbox: make(chan event, inboxSize), wake: make(chan struct{}, 1), failed: make(chan error, 1),
+		runs: make(map[string]*worker), active: make(map[string]store.Runnable), models: make(map[*llm.CallSlots][]*worker)}
+	if work.pool != nil {
+		s.calls = make(map[string]invocation)
+		work.pool.requests = make(chan *submission, inboxSize)
+		work.pool.signal = s.signal
+	}
+	return s
 }
 
-func (s *Scheduler) Run(ctx context.Context) error {
+func (s *Scheduler) Run(parent context.Context) error {
+	ctx, cancel := context.WithCancel(parent)
 	sub := s.st.Feed().SubscribeAll(s.hear)
-	defer sub.Close()
-	ctx, cancel := context.WithCancel(ctx)
 	defer func() {
+		sub.Close()
 		cancel()
 		s.done.Wait()
+		clear(s.runs)
+		clear(s.active)
+		clear(s.models)
+		clear(s.calls)
+		s.pending = readyQueue{}
+		if pool := s.work.pool; pool != nil {
+			pool.waiting.Store(0)
+			for len(pool.requests) > 0 {
+				<-pool.requests
+			}
+		}
+		s.ready, s.resumes = readyQueue{}, readyQueue{}
+		s.alarm = nil
+		for len(s.inbox) > 0 {
+			<-s.inbox
+		}
 	}()
-	s.signal()
+	var tools <-chan *submission
+	if s.work.pool != nil {
+		tools = s.work.pool.requests
+	}
+	s.overflow.Store(true)
 	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if s.overflow.Swap(false) || s.needsRefill() {
+			if err := s.restore(ctx); err != nil {
+				return fmt.Errorf("schedule: restore %ss: %w", s.work.Noun, err)
+			}
+		}
+		// Drain a bounded batch before dispatch, including state changes that
+		// raced with the snapshot. Never let a busy feed starve workers.
+		for range len(s.inbox) {
+			s.receive(ctx, <-s.inbox)
+		}
+		for range len(tools) {
+			s.enqueue(<-tools)
+		}
+		if s.overflow.Load() || s.needsRefill() {
+			continue
+		}
+		s.admit(ctx)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-s.failed:
 			return err
+		case e := <-s.inbox:
+			s.receive(ctx, e)
+		case req := <-tools:
+			s.enqueue(req)
+		case <-s.alarm:
+			s.alarm = s.nextDeadline()
+			s.dispatchModels(ctx)
 		case <-s.wake:
-			if err := s.admit(ctx); err != nil {
-				return err
+			if s.work.pool != nil {
+				s.pruneTools()
+			} else {
+				s.dispatchModels(ctx)
 			}
 		}
 	}
@@ -153,101 +207,191 @@ func (s *Scheduler) signal() {
 	}
 }
 
-func (s *Scheduler) hear(e store.Event) {
-	wake, stop := s.work.Heard(e)
-	if wake {
-		s.signal()
+// Workers may wait for channel space, but never hold a scheduler lock.
+// Shutdown releases senders even when the receiver has already stopped.
+func (s *Scheduler) post(ctx context.Context, e event) bool {
+	select {
+	case s.inbox <- e:
+		return true
+	case <-ctx.Done():
+		return false
 	}
-	if stop == nil {
+}
+
+func (s *Scheduler) receive(ctx context.Context, e event) {
+	if e.change != nil {
+		s.change(*e.change)
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, w := range s.runs {
-		if stop(w.job) {
-			w.stopped = true
-			w.cancel()
+	if e.toolDone != "" {
+		delete(s.active, e.toolDone)
+		return
+	}
+	w := e.owner
+	if s.runs[w.job.ID] != w {
+		return
+	}
+	delete(s.active, w.job.ID)
+	w.inTools = e.tools
+	switch {
+	case e.model != nil:
+		w.model = e.model
+		s.queueModel(ctx, w)
+	case e.tools:
+		// Cancellation may have raced with the handoff.
+		if w.ctx.Err() != nil {
+			s.work.foreground.signal()
+		}
+	case e.resume:
+		s.resumes.add(w.job)
+	default:
+		delete(s.runs, w.job.ID)
+		if w.next.ID != "" {
+			s.offer(w.next)
 		}
 	}
 }
 
-// running returns a snapshot while the caller holds mu. A cancelled worker
-// remains in the snapshot until it exits.
-func (s *Scheduler) running() []store.Runnable {
-	jobs := make([]store.Runnable, 0, len(s.runs))
+func (s *Scheduler) stop(w *worker) {
+	w.cancel()
+	if w.model != nil {
+		s.cancelModel(w)
+	}
+	if w.inTools {
+		s.work.foreground.signal()
+	}
+}
+
+func (s *Scheduler) nextDeadline() <-chan time.Time {
+	var next time.Time
 	for _, w := range s.runs {
-		jobs = append(jobs, w.job)
+		if w.ctx.Err() != nil {
+			s.stop(w)
+			continue
+		}
+		if d, ok := w.ctx.Deadline(); ok && (next.IsZero() || d.Before(next)) {
+			next = d
+		}
+	}
+	if next.IsZero() {
+		return nil
+	}
+	return time.After(time.Until(next))
+}
+
+func (s *Scheduler) running() []store.Runnable {
+	jobs := make([]store.Runnable, 0, len(s.active))
+	for _, job := range s.active {
+		jobs = append(jobs, job)
 	}
 	return jobs
 }
 
-func (s *Scheduler) admit(ctx context.Context) error {
-	s.mu.Lock()
+func (s *Scheduler) admit(ctx context.Context) {
+	if s.work.pool != nil {
+		s.admitTools(ctx)
+		return
+	}
+	if len(s.active) >= s.policy.slots {
+		return
+	}
+	if len(s.resumes.index) > 0 {
+		running := s.running()
+		for _, job := range s.policy.selectJobs(s.policy.candidates(&s.resumes, running), running) {
+			s.resumes.remove(job.ID)
+			s.advance(ctx, s.runs[job.ID])
+		}
+	}
+	// Existing owners must be able to resume even when the window is full.
+	if len(s.ready.index) == 0 || len(s.active) >= s.policy.slots || len(s.runs) >= s.window {
+		return
+	}
 	running := s.running()
-	s.mu.Unlock()
-	queued, err := s.policy.candidates(running, func(limit int, full []string) ([]store.Runnable, error) {
-		var rows []store.Runnable
-		err := s.st.Read(ctx, func(r store.Reader) (err error) {
-			rows, err = s.work.Queue(r, limit, full)
-			return err
-		})
-		return rows, err
-	})
-	if err != nil {
-		return fmt.Errorf("schedule: the queued %ss: %w", s.work.Noun, err)
-	}
-	if len(queued) == 0 {
-		return nil
-	}
-	// Workers may have finished during the read. Select and start against
-	// the current snapshot while holding the lock.
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, job := range s.policy.selectJobs(queued, s.running()) {
+	for _, job := range s.policy.selectJobs(s.policy.candidates(&s.ready, running), running) {
+		if len(s.runs) >= s.window {
+			break
+		}
 		s.start(ctx, job)
 	}
-	return nil
 }
 
 var errLimit = errors.New("the time limit")
 
 func (s *Scheduler) start(ctx context.Context, job store.Runnable) {
+	s.ready.remove(job.ID)
 	wctx, cancel := context.WithTimeoutCause(ctx, s.limit, errLimit)
-	w := &worker{job: job, cancel: cancel}
-	s.runs[job.ID] = w
-	s.done.Add(1)
-	go func() {
-		defer s.done.Done()
-		err := s.work.Run(wctx, job.ID)
-		timedOut := context.Cause(wctx) == errLimit
-		cancel()
-		s.mu.Lock()
-		stopped := w.stopped
-		s.mu.Unlock()
-		if err != nil && ctx.Err() == nil && !stopped {
-			reason := err.Error()
-			if timedOut {
-				reason = fmt.Sprintf("the %s reached its time limit of %s", s.work.Noun, s.limit)
-			}
-			if s.work.BeforeEnd != nil {
-				s.work.BeforeEnd(ctx, job.ID, job.Turn, conversation.Failed)
-			}
-			if err := s.st.Update(ctx, func(tx store.Tx) error {
-				return s.work.Fail(tx, job.ID, job.Turn, reason)
-			}); err != nil {
-				s.fail(fmt.Errorf("schedule: end the failed %s %s: %w", s.work.Noun, job.ID, err))
-			}
+	w := &worker{job: job, next: job, ctx: wctx, cancel: cancel}
+	if s.work.runner != nil {
+		w.execution = s.work.runner.Execution(job.ID, job.Turn)
+		if s.alarm == nil {
+			deadline, _ := wctx.Deadline()
+			s.alarm = time.After(time.Until(deadline))
 		}
-		s.mu.Lock()
-		delete(s.runs, job.ID)
-		s.mu.Unlock()
-		s.signal()
-	}()
+	}
+	s.runs[job.ID] = w
+	s.advance(ctx, w)
 }
 
-func (s *Scheduler) fail(err error) {
-	select {
-	case s.failed <- err:
-	default:
+func (s *Scheduler) advance(ctx context.Context, w *worker) {
+	s.active[w.job.ID] = w.job
+	s.done.Go(func() {
+		if w.failure != nil || w.ctx.Err() != nil {
+			s.finish(ctx, w, w.failure)
+			return
+		}
+		if w.execution == nil {
+			s.finish(ctx, w, s.work.Run(w.ctx, w.job.ID))
+			return
+		}
+		req, err := w.execution.Advance(w.ctx)
+		if err != nil || req == nil {
+			s.finish(ctx, w, err)
+			return
+		}
+		if req.Model != nil {
+			reserve, err := s.work.resolve(w.job.User, *req.Model)
+			if err != nil {
+				s.finish(ctx, w, err)
+				return
+			}
+			s.post(ctx, event{owner: w, model: reserve})
+			return
+		}
+		s.submit(ctx, w, req.Tools)
+	})
+}
+
+// Finalization, including lifecycle I/O, always stays on an execution slot.
+func (s *Scheduler) finish(ctx context.Context, w *worker, err error) {
+	job := w.job
+	timedOut := context.Cause(w.ctx) == errLimit
+	if ctx.Err() == nil && (timedOut || err != nil && w.ctx.Err() == nil) {
+		var reason string
+		if timedOut {
+			reason = fmt.Sprintf("the %s reached its time limit of %s", s.work.Noun, s.limit)
+		} else {
+			reason = err.Error()
+		}
+		if s.work.BeforeEnd != nil {
+			s.work.BeforeEnd(ctx, job.ID, job.Turn, conversation.Failed)
+		}
+		if err := s.st.Update(ctx, func(tx store.Tx) error {
+			if w.execution != nil {
+				if timedOut {
+					return w.execution.Timeout(tx, reason)
+				}
+				if stale, e := w.execution.Superseded(tx); e != nil || stale {
+					return e
+				}
+			}
+			return s.work.Fail(tx, job.ID, job.Turn, reason)
+		}); err != nil {
+			select {
+			case s.failed <- fmt.Errorf("schedule: end the failed %s %s: %w", s.work.Noun, job.ID, err):
+			default:
+			}
+		}
 	}
+	w.cancel()
+	s.post(ctx, event{owner: w})
 }

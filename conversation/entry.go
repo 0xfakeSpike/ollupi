@@ -224,6 +224,9 @@ type ChildReported struct {
 
 type TaskLaunched struct {
 	Task string
+	// Caller is private execution metadata for the pending item only.
+	// It must not become part of the permanent transcript.
+	Caller json.RawMessage `json:"-"`
 }
 
 type TaskReported struct {

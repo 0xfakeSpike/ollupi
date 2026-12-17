@@ -30,7 +30,7 @@
 <rect x="510" y="140" width="440" height="108" rx="10" fill="#fff4df" stroke="#c98b2e" stroke-width="1.4"/>
 <text class="n" x="730.0" y="164.0" text-anchor="middle">写入方：Runner 跑到后台工具</text>
 <text class="a" x="730.0" y="186.0" text-anchor="middle">同一个事务里写 TaskLaunched 条目，</text>
-<text class="a" x="730.0" y="205.0" text-anchor="middle">再往 tasks 表插一行</text>
+<text class="a" x="730.0" y="205.0" text-anchor="middle">在原工具 Item 上登记排队信息</text>
 <text class="a" x="730.0" y="224.0" text-anchor="middle">（普通工具不进这里，见下）</text>
 <rect x="980" y="140" width="440" height="108" rx="10" fill="#fff4df" stroke="#c98b2e" stroke-width="1.4"/>
 <text class="n" x="1200.0" y="164.0" text-anchor="middle">写入方：所有写 store 的地方</text>
@@ -67,7 +67,7 @@
 <text class="tiny" x="388.5" y="448.0" text-anchor="start">出</text>
 <text class="a" x="260.0" y="474.0" text-anchor="middle">顶层会话优先，再按 runnable_since 先后</text>
 <rect x="540" y="398" width="380" height="104" rx="10" fill="#f1ecff" stroke="#7a5cc7" stroke-width="1.8"/>
-<text class="q" x="730.0" y="422.0" text-anchor="middle">tasks 表：每行一个待跑的后台任务</text>
+<text class="q" x="730.0" y="422.0" text-anchor="middle">items 部分索引收录未报告的后台调用</text>
 <rect x="639.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.46"/>
 <rect x="670.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.57"/>
 <rect x="701.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.68"/>
@@ -77,7 +77,7 @@
 <path d="M826.5,443.0 L854.5,443.0" stroke="#7a5cc7" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
 <text class="tiny" x="631.5" y="448.0" text-anchor="end">进</text>
 <text class="tiny" x="858.5" y="448.0" text-anchor="start">出</text>
-<text class="a" x="730.0" y="474.0" text-anchor="middle">按 created_at 先后</text>
+<text class="a" x="730.0" y="474.0" text-anchor="middle">按 task_queued_at 和 task_id 排序</text>
 <rect x="1010" y="398" width="380" height="104" rx="10" fill="#ffffff" stroke="#3978b8" stroke-width="1.4"/>
 <text class="n" x="1200.0" y="422.0" text-anchor="middle">会话日志、各类资源表</text>
 <text class="a" x="1200.0" y="444.0" text-anchor="middle">这一列在 SQLite 里没有队列</text>
@@ -103,12 +103,12 @@
 <path d="M713.2,638.0 L735.2,638.0" stroke="#3978b8" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
 <text class="rv" x="743.2" y="643.0" text-anchor="start">store.Feed 总线：事件队列 → 一个分发协程，按提交顺序调每个订阅者；不落库，没人听就没了</text>
 <rect x="40" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
-<text class="n" x="260.0" y="728.0" text-anchor="middle">schedule.Threads 听到 → 发唤醒信号</text>
-<text class="a" x="260.0" y="750.0" text-anchor="middle">信号是容量为 1 的 channel：</text>
-<text class="a" x="260.0" y="769.0" text-anchor="middle">连着叫醒几次，只合并成一次</text>
+<text class="n" x="260.0" y="728.0" text-anchor="middle">schedule.Agents 更新会话队列</text>
+<text class="a" x="260.0" y="750.0" text-anchor="middle">按提交顺序接收会话状态变更</text>
+<text class="a" x="260.0" y="769.0" text-anchor="middle">事件通道满时从 SQLite 恢复</text>
 <rect x="510" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
-<text class="n" x="730.0" y="728.0" text-anchor="middle">schedule.Tasks 听到 → 发唤醒信号</text>
-<text class="a" x="730.0" y="750.0" text-anchor="middle">同样是容量为 1 的 channel</text>
+<text class="n" x="730.0" y="728.0" text-anchor="middle">schedule.Tools 更新后台队列</text>
+<text class="a" x="730.0" y="750.0" text-anchor="middle">提交任务入队，提交报告时移出</text>
 <text class="a" x="730.0" y="769.0" text-anchor="middle">（和 ① 是两个调度器、两组槽位）</text>
 <rect x="980" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
 <text class="n" x="1200.0" y="728.0" text-anchor="middle">gateway：每条连接各订阅一次（按用户）</text>
@@ -118,11 +118,11 @@
 <path d="M790.0,671.0 L790.0,701.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <path d="M1140.0,671.0 L1140.0,701.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <rect x="40" y="832" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
-<text class="n" x="260.0" y="856.0" text-anchor="middle">admit：回 SQLite 读队列 ①，按空槽位起 Runner</text>
+<text class="n" x="260.0" y="856.0" text-anchor="middle">按空闲 Agent 槽位推进就绪会话</text>
 <text class="a" x="260.0" y="878.0" text-anchor="middle">槽位有总数和每个用户两道上限；</text>
 <text class="a" x="260.0" y="897.0" text-anchor="middle">在跑的会话跳过，占满了就等有人让出</text>
 <rect x="510" y="832" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
-<text class="n" x="730.0" y="856.0" text-anchor="middle">admit：回 SQLite 读队列 ②，按空槽位起任务</text>
+<text class="n" x="730.0" y="856.0" text-anchor="middle">前后台调用交替申请工具槽位</text>
 <text class="a" x="730.0" y="878.0" text-anchor="middle">槽位同样分总数和每个用户；</text>
 <text class="a" x="730.0" y="897.0" text-anchor="middle">已经在跑的任务跳过</text>
 <rect x="1010" y="832" width="380" height="108" rx="10" fill="#f1ecff" stroke="#7a5cc7" stroke-width="1.8"/>
@@ -148,12 +148,12 @@
 <text class="qt" x="495" y="746" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 495 746)">走只读连接回 store 读</text>
 <rect x="40" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
 <text class="n" x="260.0" y="1004.0" text-anchor="middle">Runner 在槽位里跑一段</text>
-<text class="a" x="260.0" y="1026.0" text-anchor="middle">调模型前先拿模型连接的名额（默认 4 个）；</text>
-<text class="a" x="260.0" y="1045.0" text-anchor="middle">跑完或要等人就返回、让出槽位；</text>
+<text class="a" x="260.0" y="1026.0" text-anchor="middle">交接模型或前台工具后释放 Agent 槽位</text>
+<text class="a" x="260.0" y="1045.0" text-anchor="middle">需要继续决策时重新申请槽位</text>
 <text class="a" x="260.0" y="1064.0" text-anchor="middle">不再可运行时清掉 runnable_since</text>
 <rect x="510" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
-<text class="n" x="730.0" y="1004.0" text-anchor="middle">在用户沙箱里执行这个工具</text>
-<text class="a" x="730.0" y="1026.0" text-anchor="middle">一个事务里删掉这一行，</text>
+<text class="n" x="730.0" y="1004.0" text-anchor="middle">登记实际开始时间，执行工具</text>
+<text class="a" x="730.0" y="1026.0" text-anchor="middle">清除 Item 上的排队信息，</text>
 <text class="a" x="730.0" y="1045.0" text-anchor="middle">同时写 TaskReported（又回到 ①）</text>
 <rect x="980" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
 <text class="n" x="1200.0" y="1004.0" text-anchor="middle">连接的发送协程 → WebSocket → 客户端</text>
@@ -164,8 +164,8 @@
 <path d="M1200.0,942.0 L1200.0,977.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <text class="note" x="40.0" y="1132.0" text-anchor="start">放工作的队列有三个（紫色）：① ② 在 SQLite 里，和会话日志同一个事务写入，重启不丢；③ 在内存里，每条连接一个，丢了就靠重读补。</text>
 <text class="note" x="40.0" y="1156.0" text-anchor="start">排先后的队列有三个（蓝色）：inbox 让一条连接上的写按到达顺序处理；写队列让事务逐个提交；事件队列让订阅者按提交顺序听到。写协程放完事件就去做下一个事务，不等订阅者。</text>
-<text class="note" x="40.0" y="1180.0" text-anchor="start">总线不保存工作：它只按顺序叫醒两个调度器和网关。调度器回 SQLite 取队列，网关把事件放进这条连接自己的 outbox。</text>
-<text class="note" x="40.0" y="1204.0" text-anchor="start">普通工具（不是后台工具）不进任何队列：Runner 在 ① 给它的槽位里直接执行，结果写回日志。两种工具都跑在用户沙箱里，沙箱本身不排队。</text>
-<text class="note" x="40.0" y="1228.0" text-anchor="start">槽位和模型连接的名额只限个数，不排序，也不保存工作：Runner 拿不到模型名额时占着 ① 的槽位等，不回队列。</text>
+<text class="note" x="40.0" y="1180.0" text-anchor="start">调度器根据总线通知更新内存队列。启动、通知溢出或需要补充积压工作时，从 SQLite 读取有限数量的候选。</text>
+<text class="note" x="40.0" y="1204.0" text-anchor="start">前台工具通过内存通道提交，和后台任务共用工具槽位。前台结果写回调用条目，后台结果以报告形式送回原轮次。</text>
+<text class="note" x="40.0" y="1228.0" text-anchor="start">模型请求按连接额度排队，拿到名额后才启动推理。恢复时依据会话日志重新决定下一步。</text>
 </g>
 </svg>

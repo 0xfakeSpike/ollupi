@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/0xfakeSpike/ollupi/pkg/llm"
+)
+
+func init() { experiments["localcheck"] = localcheck }
+
+type sample struct {
+	begin, first time.Time
+	answer       string
+}
+type localClient struct {
+	*llm.OpenAI
+	mu                        sync.Mutex
+	times                     map[string]sample
+	active, peak, calls, errs atomic.Int64
+}
+
+func (c *localClient) Chat(ctx context.Context, r llm.ChatRequest, delta func(llm.Delta)) (llm.ChatResponse, error) {
+	text := r.Messages[len(r.Messages)-1].Content
+	key := text[strings.LastIndex(text, "\n")+1:]
+	c.calls.Add(1)
+	raise(&c.peak, c.active.Add(1))
+	defer c.active.Add(-1)
+	m := sample{begin: time.Now()}
+	r.Tools = nil
+	r.ToolChoice = llm.ToolChoiceNone
+	r.OutputLimit = 256
+	answer, err := c.OpenAI.Chat(ctx, r, func(d llm.Delta) {
+		if m.first.IsZero() && d.Content != "" {
+			m.first = time.Now()
+		}
+		if delta != nil {
+			delta(d)
+		}
+	})
+	if err != nil {
+		c.errs.Add(1)
+	}
+	if len(answer.Message.ToolCalls) > 0 {
+		return llm.ChatResponse{}, fmt.Errorf("unexpected tool request")
+	}
+	m.answer = strings.TrimSpace(answer.Message.Content)
+	c.mu.Lock()
+	c.times[key] = m
+	c.mu.Unlock()
+	return answer, err
+}
+
+func localcheck(args []string) {
+	fs := flag.NewFlagSet("localcheck", flag.ExitOnError)
+	n := fs.Int("n", 8, "number of conversations")
+	slots := fs.Int("slots", 1, "agent slots")
+	port := fs.Int("port", 9931, "local Splash port")
+	fs.Parse(args)
+	dir := tempHome()
+	defer os.RemoveAll(dir)
+	model := &fakeProvider.Models[0]
+	model.Name = "local/qwen4"
+	thinking := false
+	model.Thinking = &thinking
+	model.Limits = llm.Limits{Context: 131072, Output: 2048}
+	model.Calls = 2
+	c := &localClient{OpenAI: llm.NewOpenAI(fmt.Sprintf("http://127.0.0.1:%d/v1", *port), "", 2, map[string]llm.Limits{model.Name: model.Limits}), times: map[string]sample{}}
+	tr := newTracker()
+	e := newEngine(host.Config{Home: dir, Dial: fakeDial(c), Slots: *slots, RunLimit: 45 * time.Second})
+	e.Store.Feed().SubscribeAll(tr.on)
+	e.run()
+	defer e.stop()
+	type job struct{ thread, id, text, want string }
+	jobs := make([]job, *n)
+	var ids []string
+	for i := range jobs {
+		jobs[i] = job{thread: e.newThread(defaultUser), text: fmt.Sprintf("Return only the exact code OK%03d. No tools or explanation.", i), want: fmt.Sprintf("OK%03d", i)}
+	}
+	var peakRSS atomic.Value
+	peakRSS.Store(rssMB())
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Millisecond):
+				if m := rssMB(); m > peakRSS.Load().(float64) {
+					peakRSS.Store(m)
+				}
+			}
+		}
+	}()
+	start := time.Now()
+	for i, j := range jobs {
+		jobs[i].id = tr.start(e, defaultUser, j.thread, j.text)
+		ids = append(ids, jobs[i].id)
+	}
+	waitFor("model checks", func() bool { return len(tr.took(ids)) == len(ids) })
+	elapsed := time.Since(start)
+	durations := tr.took(ids)
+	var waits, outputs []time.Duration
+	matched := 0
+	c.mu.Lock()
+	tr.mu.Lock()
+	for i, j := range jobs {
+		metric, ok := c.times[j.text]
+		if !ok {
+			continue
+		}
+		at := tr.startedAt[j.id]
+		waits = append(waits, metric.begin.Sub(at))
+		if !metric.first.IsZero() {
+			outputs = append(outputs, metric.first.Sub(at))
+		}
+		if metric.answer == j.want {
+			matched++
+		}
+		fmt.Printf("sample=%d start_ms=%d first_text_ms=%d turn_ms=%d exact=%t\n", i, metric.begin.Sub(at).Milliseconds(), metric.first.Sub(at).Milliseconds(), tr.endedAt[j.id].Sub(at).Milliseconds(), metric.answer == j.want)
+	}
+	tr.mu.Unlock()
+	c.mu.Unlock()
+	slices.Sort(waits)
+	slices.Sort(outputs)
+	fmt.Printf("turns=%d slots=%d requests=%d errors=%d failed_turns=%d matched=%d sampled=%d streamed=%d peak_chat=%d total_s=%.3f turns_per_s=%.2f wait_p50_ms=%d first_text_p50_ms=%d turn_p50_ms=%d turn_max_ms=%d rss_peak_mb=%.0f\n", *n, *slots, c.calls.Load(), c.errs.Load(), tr.failed.Load(), matched, len(waits), len(outputs), c.peak.Load(), elapsed.Seconds(), float64(*n)/elapsed.Seconds(), pct(waits, .5).Milliseconds(), pct(outputs, .5).Milliseconds(), pct(durations, .5).Milliseconds(), pct(durations, 1).Milliseconds(), peakRSS.Load().(float64))
+	if tr.failed.Load() != 0 || len(waits) != *n || len(outputs) != *n || c.errs.Load() != 0 || matched != *n {
+		log.Print("check the samples")
+	}
+}

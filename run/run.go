@@ -85,90 +85,34 @@ func New(st store.Store, models Models, tools tool.Tools, attachments Attachment
 		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace, lifecycle: d.Lifecycle}
 }
 
+// Execution keeps the lifecycle of one run across model and tool handoffs. No prompt
+// or conversation view survives a handoff. Its methods are serial.
+type Execution struct {
+	runner               *Runner
+	thread, turn         string
+	initialized, started bool
+	checkout             *account.Workspace
+	last                 account.Workspace
+	tools                tool.Set
+	modelHead            int64
+}
+
+func (r *Runner) Execution(thread, turn string) *Execution {
+	return &Execution{runner: r, thread: thread, turn: turn}
+}
+
+// Run drives the same execution synchronously for standalone callers.
 func (r *Runner) Run(ctx context.Context, thread string) error {
-	if err := r.closeStranded(ctx, thread); err != nil {
-		return err
-	}
-	var set tool.Set
-	var checkout *account.Workspace
-	var last account.Workspace
-	var current *step
-	started := map[string]bool{}
-	ended := false
-	defer func() {
-		// A turn that stopped in an error or a cancellation still has an end
-		// state worth keeping; a turn waiting for the user has not ended.
-		if current == nil || ended {
-			return
-		}
-		if last.Kind != "" {
-			current.workspace = last
-		}
-		endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-		defer cancel()
-		status := conversation.Failed
-		if ctx.Err() != nil {
-			status = conversation.Interrupted
-		}
-		r.turnEnded(endCtx, current, status)
-	}()
+	x := r.Execution(thread, "")
 	for {
-		s, err := r.load(ctx, thread, set)
-		if err != nil || s == nil {
+		req, err := x.Advance(ctx)
+		if err != nil || req == nil {
 			return err
 		}
-		current = s
-		switch a := s.action.(type) {
-		case agent.Wait:
-			ended = true
-			return nil
-		case agent.Finish:
-			// load() stops before it reads the workspace of a finishing turn;
-			// keep the one the turn worked in for the end snapshot.
-			s.workspace = last
-			resume, err := r.finish(ctx, s)
-			if resume && err == nil {
-				continue
-			}
-			ended = true
-			return err
-		case agent.SkipTools:
-			if err := r.skip(ctx, s, a); err != nil {
-				return err
-			}
-			continue
-		}
-		if r.prepareWorkspace != nil && s.workspace.RepositoryProject() {
-			if checkout == nil {
-				prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
-				if err != nil {
-					return err
-				}
-				checkout = &prepared
-			}
-			s.workspace.Root, s.workspace.Environment = checkout.Root, checkout.Environment
-		}
-		last = s.workspace
-		if !started[s.turn.ID] {
-			r.turnStarted(ctx, s)
-			started[s.turn.ID] = true
-		}
-		if set == nil {
-			if set, err = r.tools(ctx, s.th.User); err != nil {
-				return fmt.Errorf("run: the tools of the user: %w", err)
-			}
-		}
-		if err := s.prepare(ctx, r, set); err != nil {
-			return err
-		}
-		switch a := s.action.(type) {
-		case agent.RunTools:
-			err = r.runTools(ctx, s, a.Calls)
-		case agent.CallModel:
-			err = r.callModel(ctx, s, a)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if req.Tools != nil {
+			err = req.Tools.inline(ctx)
+		} else {
+			err = x.Infer(ctx, nil)
 		}
 		if err != nil {
 			return err
@@ -176,16 +120,137 @@ func (r *Runner) Run(ctx context.Context, thread string) error {
 	}
 }
 
+// Request hands one model step or a group of independent calls to the
+// scheduler. Execution stays with the same thread until the request settles.
+type Request struct {
+	Model *llm.Model
+	Tools *ToolBatch
+}
+
+// Advance returns nil when the run has ended or is waiting for an event.
+func (x *Execution) Advance(ctx context.Context) (*Request, error) {
+	x.modelHead = 0
+	r := x.runner
+	if !x.initialized {
+		if err := r.closeStranded(ctx, x.thread, x.turn); err != nil {
+			return nil, err
+		}
+		x.initialized = true
+	}
+	for {
+		s, err := x.load(ctx, false)
+		if err != nil || s == nil {
+			return nil, err
+		}
+		switch a := s.action.(type) {
+		case agent.Wait:
+			return nil, nil
+		case agent.Finish:
+			s.workspace = x.last
+			resume, err := r.finish(ctx, s)
+			if err != nil || !resume {
+				return nil, err
+			}
+		case agent.SkipTools:
+			err = r.skip(ctx, s, a)
+		case agent.CallModel:
+			x.modelHead = s.v.Head
+			m := s.turn.Model.Clone()
+			x.tools = nil
+			return &Request{Model: &m}, nil
+		case agent.RunTools:
+			if err = x.prepare(ctx, s); err != nil {
+				return nil, x.failed(ctx, s, err)
+			}
+			first := a.Calls[0]
+			switch {
+			case s.specs[first.Call.Tool].Client || first.Client != nil:
+				err = r.runOnDevice(ctx, s, first)
+			case background(s, first):
+				err = r.launchTask(ctx, s, first)
+			default:
+				return &Request{Tools: r.toolBatch(s, a.Calls)}, nil
+			}
+		}
+		if err != nil {
+			return nil, x.failed(ctx, s, err)
+		}
+	}
+}
+
+// Infer rechecks the turn after admission, before constructing the prompt.
+func (x *Execution) Infer(ctx context.Context, client llm.Client) error {
+	s, err := x.load(ctx, true)
+	if err != nil || s == nil {
+		return err
+	}
+	a, ok := s.action.(agent.CallModel)
+	if !ok {
+		return nil
+	}
+	x.modelHead = s.v.Head
+	s.client = client
+	if err = x.prepare(ctx, s); err == nil {
+		err = x.runner.callModel(ctx, s, a)
+	}
+	if err != nil {
+		return x.failed(ctx, s, err)
+	}
+	return nil
+}
+
+func (x *Execution) failed(ctx context.Context, s *step, err error) error {
+	if x.last.Kind != "" {
+		s.workspace = x.last
+	}
+	endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	status := conversation.Failed
+	if ctx.Err() != nil {
+		status = conversation.Interrupted
+	}
+	x.runner.turnEnded(endCtx, s, status)
+	return err
+}
+
+func (x *Execution) prepare(ctx context.Context, s *step) error {
+	r := x.runner
+	if r.prepareWorkspace != nil && s.workspace.RepositoryProject() {
+		if x.checkout == nil {
+			prepared, err := r.prepareWorkspace(ctx, s.th, s.workspace)
+			if err != nil {
+				return err
+			}
+			x.checkout = &prepared
+		}
+		s.workspace.Root, s.workspace.Environment = x.checkout.Root, x.checkout.Environment
+	}
+	x.last = s.workspace
+	if !x.started {
+		r.turnStarted(ctx, s)
+		x.started = true
+	}
+
+	if x.tools == nil {
+		set, err := r.tools(ctx, s.th.User)
+		if err != nil {
+			return fmt.Errorf("run: the tools of the user: %w", err)
+		}
+		x.tools = set
+	}
+	return s.prepare(ctx, r, x.tools)
+}
+
 const stranded = "the call was cut off when the run that made it stopped; it may have taken effect in part or in full, so check before trying it again"
 
-func (r *Runner) closeStranded(ctx context.Context, thread string) error {
+func (r *Runner) closeStranded(ctx context.Context, thread, expected string) error {
 	return r.st.Update(ctx, func(tx store.Tx) error {
 		v, err := tx.WorkingView(thread)
 		if err != nil {
 			return err
 		}
 		turn, ok := v.Active()
-		if !ok {
+		if !ok || (expected != "" && turn.ID != expected) {
 			return nil
 		}
 		var entries []conversation.Entry
@@ -223,37 +288,54 @@ type step struct {
 	deferred []prompt.Tool
 }
 
-func (r *Runner) load(ctx context.Context, thread string, set tool.Set) (*step, error) {
+func (x *Execution) next(rd store.Reader) (*step, error) {
 	s := &step{}
+	var err error
+	if s.th, err = rd.Thread(x.thread); err != nil {
+		return nil, err
+	}
+	if s.v, err = rd.WorkingView(x.thread); err != nil {
+		return nil, err
+	}
 	var active bool
-	err := r.st.Read(ctx, func(rd store.Reader) (err error) {
-		if s.th, err = rd.Thread(thread); err != nil {
+	if s.turn, active = s.v.Active(); !active || (x.turn != "" && s.turn.ID != x.turn) {
+		return nil, nil
+	}
+	x.turn = s.turn.ID
+	resolve := agent.RoleOf
+	if x.runner.profile != nil {
+		resolve = x.runner.profile.Resolve
+	}
+	role, ok := resolve(agent.Name(s.turn.Role))
+	if !ok {
+		return nil, fmt.Errorf("run: turn %s names unknown role %q", s.turn.ID, s.turn.Role)
+	}
+	s.role = role
+	s.action = agent.Next(s.v, role)
+	return s, nil
+}
+
+func (x *Execution) load(ctx context.Context, forModel bool) (*step, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var s *step
+	err := x.runner.st.Read(ctx, func(rd store.Reader) (err error) {
+		if s, err = x.next(rd); err != nil || s == nil {
 			return err
 		}
-		if s.v, err = rd.WorkingView(thread); err != nil {
-			return err
-		}
-		if s.turn, active = s.v.Active(); !active {
+		_, model := s.action.(agent.CallModel)
+		if model != forModel {
 			return nil
 		}
-		resolve := agent.RoleOf
-		if r.profile != nil {
-			resolve = r.profile.Resolve
-		}
-		role, ok := resolve(agent.Name(s.turn.Role))
-		if !ok {
-			return fmt.Errorf("run: turn %s names unknown role %q", s.turn.ID, s.turn.Role)
-		}
-		s.role = role
-		s.action = agent.Next(s.v, role)
 		switch s.action.(type) {
 		case agent.Wait, agent.Finish, agent.SkipTools:
 			return nil
 		}
 		// Full prompt construction, device affinity and session approvals
 		// can refer to earlier turns. Keep both reads in the same snapshot.
-		if _, model := s.action.(agent.CallModel); model || needsToolHistory(s.action, set) {
-			if s.v, err = rd.View(thread); err != nil {
+		if model || needsToolHistory(s.action, x.tools) {
+			if s.v, err = rd.View(x.thread); err != nil {
 				return err
 			}
 		}
@@ -263,10 +345,7 @@ func (r *Runner) load(ctx context.Context, thread string, set tool.Set) (*step, 
 		s.workspace, err = rd.Workspace(s.th.User, s.th.Workspace)
 		return err
 	})
-	if err != nil || !active {
-		return nil, err
-	}
-	return s, nil
+	return s, err
 }
 
 func needsToolHistory(action agent.Action, set tool.Set) bool {
@@ -291,9 +370,11 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 		return fmt.Errorf("run: model %s: %w", s.turn.Model.Name, err)
 	}
 	if a, ok := s.action.(agent.CallModel); ok && a.Notice == nil {
-		s.client, err = r.models.Client(s.th.User, s.turn.Model)
-		if err != nil {
-			return fmt.Errorf("run: the model client of the user: %w", err)
+		if s.client == nil {
+			s.client, err = r.models.Client(s.th.User, s.turn.Model)
+			if err != nil {
+				return fmt.Errorf("run: the model client of the user: %w", err)
+			}
 		}
 		limits = llm.ResolveLimits(ctx, s.client, s.turn.Model.Name, limits)
 		if err := ctx.Err(); err != nil {

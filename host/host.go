@@ -38,8 +38,8 @@ import (
 const (
 	defaultSlots         = 32
 	defaultRunLimit      = 4 * time.Hour
-	defaultTaskSlots     = 32
-	defaultUserTaskSlots = 4
+	defaultTaskSlots     = 100
+	defaultUserTaskSlots = 100
 	defaultTaskLimit     = time.Hour
 )
 
@@ -65,10 +65,11 @@ type Config struct {
 	Sandbox   string
 	// Commands is how commands run in every environment: timeouts and the
 	// commands never run.
-	Commands      workspace.Config
-	Slots         int
-	UserSlots     int
-	RunLimit      time.Duration
+	Commands  workspace.Config
+	Slots     int
+	UserSlots int
+	RunLimit  time.Duration
+	// TaskSlots and UserTaskSlots bound foreground and background tools together.
 	TaskSlots     int
 	UserTaskSlots int
 	TaskLimit     time.Duration
@@ -142,12 +143,13 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	runner := run.New(st, modelSet, h.Users.Tools, files,
 		run.Deployment{Profile: products.Profile{}, Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
 			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Lifecycle: lifecycle, Devices: h.Devices})
-	threads := schedule.Threads(runner.Run)
+	pool := &schedule.ToolPool{}
+	h.tasks = schedule.New(st, schedule.Tools(runner.Task, pool), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
+		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
+	threads := schedule.Agents(runner, modelSet.resolve, pool)
 	threads.BeforeEnd = ending.BeforeEnd
 	slots := cmp.Or(cfg.Slots, defaultSlots)
 	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
-	h.tasks = schedule.New(st, schedule.Tasks(runner.Task), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
-		cmp.Or(cfg.UserTaskSlots, defaultUserTaskSlots), cmp.Or(cfg.TaskLimit, defaultTaskLimit))
 	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient, string(products.RadarMain))
 	h.App.SetMemoryReviewer(h.extractor.RequestReview)
 	if cfg.Gateway != nil {

@@ -220,5 +220,9 @@ func (r *Runner) modelFailure(ctx context.Context, s *step, b recovery, err erro
 	if len(entries) == 0 {
 		return cause
 	}
-	return errors.Join(cause, r.append(ctx, s.th.ID, entries...))
+	committed, writeErr := r.commitGeneration(ctx, s, record, entries, false)
+	if writeErr == nil && !committed {
+		return nil
+	}
+	return errors.Join(cause, writeErr)
 }

@@ -74,6 +74,7 @@ func TestAttachmentReferencesSurviveUpgradeAndFollowThreadDeletion(t *testing.T)
 	}
 	check()
 	// Reopen the test database at the last version without attachment references.
+	downgradeToV43(t, s)
 	if err := s.g.Exec("DROP TABLE attachment_refs; PRAGMA user_version=41").Error; err != nil {
 		t.Fatal(err)
 	}

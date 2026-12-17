@@ -189,7 +189,7 @@ def architecture():
     f.text(930, y + 72, "Four read-only connections, each on a snapshot", "b")
     f.text(930, y + 98, "of the last commit; a read never waits for a write", "b")
     f.text(930, y + 124, "and the gateway answers reads side by side", "s")
-    f.text(100, y + 172, "append-only log → threads · turns · items  ·  tasks  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos", "s")
+    f.text(100, y + 172, "append-only log → threads · turns · items  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos", "s")
     f.arrow(f"M800,{y + 192} V{y + 226}")
     f.text(816, y + 214, "after each commit", "s")
     y = 822

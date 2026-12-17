@@ -1,0 +1,4 @@
+go build -tags sqlite_fts5 -o "$D/bench" ./bench
+"$D/bench" crash -n 1300 -kills 4 -min 260ms -max 650ms -slots 32 -calls 16 -latency 120ms -tool 150ms -background 500ms
+n=1300 kills=4 turns=[completed:1560] open_turns=0 open_items=0 cut_off_calls=28 background_calls=260 background_reported=260 background_cut_off=13 tasks_left=0 cut_off_messages=67 tool_runs=1820 calls_run_twice=0 completed_calls_never_run=0 restart_p50_ms=12 restart_max_ms=13 requests=4227
+recoveries: start_ms=3 answered=6 | start_ms=2 answered=0 | start_ms=2 answered=0 | start_ms=1 answered=0

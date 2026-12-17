@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -20,7 +21,7 @@ import (
 )
 
 const (
-	defaultCalls = 4
+	DefaultCalls = 4
 	retries      = 8
 )
 
@@ -183,14 +184,11 @@ func enveloped(body []byte) bool {
 type connection struct {
 	discovery *discovery
 	limits    map[string]Limits
-	calls     chan struct{}
+	calls     *CallSlots
 }
 
 func newConnection(calls int, limits map[string]Limits) connection {
-	if calls <= 0 {
-		calls = defaultCalls
-	}
-	return connection{limits: maps.Clone(limits), calls: make(chan struct{}, calls)}
+	return connection{limits: maps.Clone(limits), calls: NewCallSlots(calls)}
 }
 
 func (c connection) Limits(model string) (Limits, error) {
@@ -225,13 +223,86 @@ func (c connection) begin(ctx context.Context, req ChatRequest) (int, func(), er
 	return tokens, release, nil
 }
 
-func (c connection) acquire(ctx context.Context) (func(), error) {
+// CallSlots shares a connection limit between direct callers and the scheduler.
+// A full connection registers one wake-up per interested scheduler.
+type CallSlots struct {
+	permits chan struct{}
+	mu      sync.Mutex
+	waiting map[chan<- struct{}]struct{}
+}
+
+func NewCallSlots(n int) *CallSlots {
+	if n <= 0 {
+		n = DefaultCalls
+	}
+	return &CallSlots{permits: make(chan struct{}, n)}
+}
+
+func (s *CallSlots) release() {
+	s.mu.Lock()
+	<-s.permits
+	for ch := range s.waiting {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	clear(s.waiting)
+	s.mu.Unlock()
+}
+
+func (c connection) callSlots() *CallSlots { return c.calls }
+
+type reservationKey struct{}
+type reservation struct {
+	slots *CallSlots
+	used  atomic.Bool
+}
+
+// SlotsFor identifies the capacity shared by a client and direct calls.
+func SlotsFor(client Client, fallback *CallSlots) *CallSlots {
+	if c, ok := client.(interface{ callSlots() *CallSlots }); ok {
+		return c.callSlots()
+	}
+	return fallback
+}
+
+// TryReserve returns a nil release when the scheduler should retry on wake.
+func (slots *CallSlots) TryReserve(ctx context.Context, wake chan<- struct{}) (context.Context, func(), error) {
+	if slots == nil {
+		return ctx, nil, errors.New("llm: no call slots")
+	}
+	if err := ctx.Err(); err != nil {
+		return ctx, nil, err
+	}
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
 	select {
-	case c.calls <- struct{}{}:
+	case slots.permits <- struct{}{}:
+		r := &reservation{slots: slots}
+		return context.WithValue(ctx, reservationKey{}, r), func() { r.used.Store(true); slots.release() }, nil
+	default:
+		if wake == nil {
+			return ctx, nil, nil
+		}
+		if slots.waiting == nil {
+			slots.waiting = make(map[chan<- struct{}]struct{})
+		}
+		slots.waiting[wake] = struct{}{}
+		return ctx, nil, nil
+	}
+}
+
+func (c connection) acquire(ctx context.Context) (func(), error) {
+	if reserved, ok := ctx.Value(reservationKey{}).(*reservation); ok && reserved.slots == c.calls && reserved.used.CompareAndSwap(false, true) {
+		return func() {}, nil
+	}
+	select {
+	case c.calls.permits <- struct{}{}:
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	return func() { <-c.calls }, nil
+	return c.calls.release, nil
 }
 
 // maxProviderMessage bounds the provider's own words, which can be a whole

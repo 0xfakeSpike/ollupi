@@ -184,14 +184,16 @@ func (r reader) RunnableBy(limit int, except []string, order store.ThreadOrder) 
 	// The turn is the one a worker will run: the oldest turn that has not
 	// ended. Carrying it lets a failure end that turn even if an interrupt
 	// lets the next queued turn become active first.
-	return r.queue(`SELECT id, user_id AS user, id AS thread,
+	return r.queue(`SELECT id, user_id AS user, id AS thread, parent_id IS NOT NULL AS child,
 		coalesce((SELECT t.id FROM turns t WHERE t.thread_id = threads.id AND t.ended_seq IS NULL ORDER BY t.ord LIMIT 1), '') AS turn
 		FROM threads`, []string{"runnable_since IS NOT NULL"},
 		sortBy, limit, except)
 }
 
 func (r reader) Tasks(limit int, except []string) ([]store.Runnable, error) {
-	return r.queue("SELECT id, user_id AS user, thread_id AS thread FROM tasks", nil, "created_at, id", limit, except)
+	return r.queue(`SELECT i.task_id AS id, t.user_id AS user, i.thread_id AS thread
+		FROM items AS i JOIN threads AS t ON t.id = i.thread_id`,
+		[]string{"i.task_id IS NOT NULL"}, "i.task_queued_at, i.task_id", limit, except)
 }
 
 func (r reader) queue(query string, where []string, order string, limit int, except []string) ([]store.Runnable, error) {
@@ -215,17 +217,25 @@ type taskRow struct {
 	TurnID    string
 	ItemID    string
 	Call      string
+	Caller    string
 	CreatedAt time.Time
 	StartedAt *time.Time
 }
 
 func (r reader) Task(id string) (store.Task, error) {
 	var row taskRow
-	if err := notFound(r.g.Raw("SELECT * FROM tasks WHERE id = ?", id).Take(&row).Error); err != nil {
+	if err := notFound(r.g.Raw(`SELECT i.task_id AS id, t.user_id, i.thread_id, i.turn_id, i.id AS item_id,
+		i.task_caller AS caller, json_extract(i.body,'$.Call') AS call,
+		i.task_queued_at AS created_at, i.task_started_at AS started_at
+		FROM items AS i JOIN threads AS t ON t.id = i.thread_id WHERE i.task_id = ?`, id).Take(&row).Error); err != nil {
 		return store.Task{}, fmt.Errorf("store: task %s: %w", id, err)
 	}
+	var call conversation.ToolCall
+	if err := json.Unmarshal([]byte(row.Call), &call); err != nil {
+		return store.Task{}, fmt.Errorf("store: call of task %s: %w", id, err)
+	}
 	return store.Task{ID: row.ID, User: row.UserID, Thread: row.ThreadID, Turn: row.TurnID, Item: row.ItemID,
-		Call: json.RawMessage(row.Call), Created: row.CreatedAt, Started: row.StartedAt}, nil
+		Call: call, Caller: json.RawMessage(row.Caller), Created: row.CreatedAt, Started: row.StartedAt}, nil
 }
 
 func (r reader) Seq() (int64, error) {
@@ -296,27 +306,10 @@ func (t *tx) UpdateThread(th store.Thread) error {
 	return nil
 }
 
-func (t *tx) CreateTask(task store.Task) error {
-	err := t.g.Exec("INSERT INTO tasks(id, user_id, thread_id, turn_id, item_id, call, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		task.ID, task.User, task.Thread, task.Turn, task.Item, string(task.Call), task.Created).Error
-	if err != nil {
-		return fmt.Errorf("store: create task %s: %w", task.ID, err)
-	}
-	return nil
-}
-
 func (t *tx) StartTask(id string, at time.Time) error {
-	return t.taskExec("start", id, "UPDATE tasks SET started_at = ? WHERE id = ?", at, id)
-}
-
-func (t *tx) DeleteTask(id string) error {
-	return t.taskExec("delete", id, "DELETE FROM tasks WHERE id = ?", id)
-}
-
-func (t *tx) taskExec(what, id, query string, args ...any) error {
-	res := t.g.Exec(query, args...)
+	res := t.g.Exec("UPDATE items SET task_started_at = ? WHERE task_id = ? AND task_started_at IS NULL", at, id)
 	if res.Error != nil {
-		return fmt.Errorf("store: %s task %s: %w", what, id, res.Error)
+		return fmt.Errorf("store: start task %s: %w", id, res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return fmt.Errorf("store: task %s: %w", id, store.ErrNotFound)
@@ -370,6 +363,7 @@ func (t *tx) appendEntries(thread string, working bool, entries []conversation.E
 		return conversation.View{}, err
 	}
 	pend := t.pendingFor(thread, th.User)
+	first := len(pend.change.Entries)
 	before, _ := v.Active()
 	// Ordinals belong to the entire thread. A short view cannot derive
 	// the ordinal of a new turn from its slice position.
@@ -446,7 +440,41 @@ func (t *tx) appendEntries(thread string, working bool, entries []conversation.E
 	if err := t.persist(thread, th, v, pend, wrote, now, offset); err != nil {
 		return conversation.View{}, err
 	}
+	// Project only this append, after all its items exist. Other updates
+	// to the same item must never reset a claimed invocation.
+	if err := t.projectTasks(thread, pend.change.Entries[first:]); err != nil {
+		return conversation.View{}, err
+	}
 	return v, nil
+}
+
+func (t *tx) projectTasks(thread string, entries []conversation.Entry) error {
+	for i, e := range entries {
+		var res *gorm.DB
+		switch b := e.Body.(type) {
+		case conversation.TaskLaunched:
+			if !json.Valid(b.Caller) || !strings.HasPrefix(strings.TrimSpace(string(b.Caller)), "{") {
+				return fmt.Errorf("store: invalid caller for task %s", b.Task)
+			}
+			res = t.g.Exec(`UPDATE items SET task_id=?, task_queued_at=?, task_caller=?
+				WHERE thread_id=? AND id=? AND task_id IS NULL`, b.Task, e.At, string(b.Caller), thread, e.Item)
+			// Only the pending item retains the private caller. Feed subscribers
+			// receive the same public body as the permanent entry.
+			entries[i].Body = conversation.TaskLaunched{Task: b.Task}
+		case conversation.TaskReported:
+			res = t.g.Exec(`UPDATE items SET task_id=NULL, task_queued_at=NULL, task_started_at=NULL, task_caller=NULL
+				WHERE thread_id=? AND id=? AND task_id=?`, thread, b.Launch, b.Task)
+		default:
+			continue
+		}
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return fmt.Errorf("store: missing or inconsistent background call in thread %s at entry %d", thread, e.Seq)
+		}
+	}
+	return nil
 }
 
 func touched(e conversation.Entry) []string {

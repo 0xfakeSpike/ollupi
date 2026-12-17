@@ -9,16 +9,13 @@ import (
 func TestAdmissionPolicyUsesOneSnapshot(t *testing.T) {
 	p := admissionPolicy{slots: 3, userSlots: 1}
 	running := []store.Runnable{{ID: "a", User: "alice"}}
-	reads := 0
-	_, err := p.candidates(running, func(limit int, full []string) ([]store.Runnable, error) {
-		reads++
-		if limit != 3 || len(full) != 1 || full[0] != "alice" {
-			t.Fatal(limit, full)
-		}
-		return nil, nil
-	})
-	if err != nil || reads != 1 {
-		t.Fatal(reads, err)
+	var q readyQueue
+	for _, user := range []string{"alice", "bob", "carol", "dave", "erin"} {
+		q.add(store.Runnable{ID: user, User: user})
+	}
+	candidates := p.candidates(&q, running)
+	if len(candidates) != 3 || candidates[0].User != "bob" || candidates[2].User != "dave" {
+		t.Fatal(candidates)
 	}
 	jobs := p.selectJobs([]store.Runnable{
 		{ID: "a", User: "alice"}, {ID: "a2", User: "alice"},
@@ -30,27 +27,22 @@ func TestAdmissionPolicyUsesOneSnapshot(t *testing.T) {
 	}
 }
 
-// Changing the candidate window changes fairness. Keep the current single
-// read, including when the window contains only jobs for the same user.
+// Changing the candidate window changes fairness. Keep the current window, including when the window contains only jobs for the same user.
 func TestPolicyKeepsCandidateWindowAndQueueOrder(t *testing.T) {
 	p := admissionPolicy{slots: 3, userSlots: 2}
 	a := store.Runnable{ID: "a", User: "alice"}
 	b := store.Runnable{ID: "b", User: "alice"}
 	c := store.Runnable{ID: "c", User: "alice"}
-	reads := 0
-	read := func(limit int, full []string) ([]store.Runnable, error) {
-		reads++
-		if limit != 3 || len(full) != 0 {
-			t.Fatal(limit, full)
-		}
-		return []store.Runnable{a, b, c}, nil
+	var q readyQueue
+	for _, job := range []store.Runnable{a, b, c} {
+		q.add(job)
 	}
-	if _, err := p.candidates([]store.Runnable{a, b, c}, read); err != nil || reads != 0 {
-		t.Fatal(reads, err)
+	if jobs := p.candidates(&q, []store.Runnable{a, b, c}); len(jobs) != 0 {
+		t.Fatal(jobs)
 	}
-	queued, err := p.candidates([]store.Runnable{a}, read)
-	if err != nil || reads != 1 {
-		t.Fatal(reads, err)
+	queued := p.candidates(&q, []store.Runnable{a})
+	if len(queued) != 3 {
+		t.Fatal(queued)
 	}
 	if got := p.selectJobs(queued, nil); len(got) != 2 || got[0] != a || got[1] != b {
 		t.Fatal(got)
@@ -58,8 +50,54 @@ func TestPolicyKeepsCandidateWindowAndQueueOrder(t *testing.T) {
 	if got := p.selectJobs([]store.Runnable{a, a, b}, nil); len(got) != 2 || got[1] != b {
 		t.Fatal(got)
 	}
-	// The worker for a finished during the read. Its ID is eligible again.
+	// Once a finishes, its ID is eligible again.
 	if got := p.selectJobs([]store.Runnable{a, b, c}, []store.Runnable{b}); len(got) != 1 || got[0] != a {
+		t.Fatal(got)
+	}
+}
+
+func TestReadyQueueDeduplicatesAndPrioritizesRoots(t *testing.T) {
+	p := admissionPolicy{slots: 2, userSlots: 2}
+	var q readyQueue
+	q.add(store.Runnable{ID: "child", Child: true})
+	q.add(store.Runnable{ID: "a", Turn: "old"})
+	q.add(store.Runnable{ID: "b"})
+	q.add(store.Runnable{ID: "a", Turn: "current"})
+	if jobs := p.candidates(&q, nil); len(jobs) != 2 || jobs[0].Turn != "current" || jobs[1].ID != "b" {
+		t.Fatal(jobs)
+	}
+	q.remove("a")
+	if jobs := p.candidates(&q, nil); len(jobs) != 2 || jobs[0].ID != "b" || jobs[1].ID != "child" {
+		t.Fatal(jobs)
+	}
+}
+
+func TestSingleToolSlotAlternatesQueuesAndHonorsUserLimit(t *testing.T) {
+	p := admissionPolicy{slots: 1, userSlots: 1}
+	bg := []store.Runnable{{ID: "bg", User: "alice"}}
+	var fg readyQueue
+	fg.add(store.Runnable{ID: "fg", User: "bob"})
+	for _, want := range []string{"fg", "bg", "fg", "bg"} {
+		if selected := p.selectTools(bg, &fg, nil); len(selected) != 1 || selected[0].ID != want {
+			t.Fatalf("want %s, got %v", want, selected)
+		}
+	}
+	p.slots = 2
+	if selected := p.selectTools(bg, &fg, []store.Runnable{{ID: "running", User: "bob"}}); len(selected) != 1 || selected[0].ID != "bg" {
+		t.Fatal(selected)
+	}
+}
+
+func TestToolQueueSkipsFullUsersWithoutReordering(t *testing.T) {
+	p := admissionPolicy{slots: 3, userSlots: 1}
+	var fg readyQueue
+	for _, id := range []string{"a", "b", "c", "d"} {
+		fg.add(store.Runnable{ID: id, User: "busy"})
+	}
+	fg.add(store.Runnable{ID: "e", User: "free"})
+	fg.add(store.Runnable{ID: "f", User: "free"})
+	got := p.selectTools([]store.Runnable{{ID: "bg", User: "other"}}, &fg, []store.Runnable{{ID: "running", User: "busy"}})
+	if len(got) != 2 || got[0].ID != "bg" || got[1].ID != "e" {
 		t.Fatal(got)
 	}
 }

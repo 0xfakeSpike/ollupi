@@ -191,41 +191,102 @@ func (r *Runner) skip(ctx context.Context, s *step, a agent.SkipTools) error {
 
 const maxParallelCalls = 8
 
-func (r *Runner) runTools(ctx context.Context, s *step, calls []conversation.Item) error {
-	if first := calls[0]; s.specs[first.Call.Tool].Client || first.Client != nil {
-		return r.runOnDevice(ctx, s, first)
-	}
-	if background(s, calls[0]) {
-		return r.launchTask(ctx, s, calls[0])
-	}
+// ToolBatch contains only the state needed for invocation and the ordered
+// commit. Pending items stay untouched until each call has a tool slot.
+type ToolBatch struct {
+	runner  *Runner
+	th      store.Thread
+	turn    conversation.Turn
+	window  prompt.Window
+	set     tool.Set
+	caller  tool.Caller
+	items   []conversation.Item
+	results []tool.Result
+	started []bool
+}
+
+func (r *Runner) toolBatch(s *step, calls []conversation.Item) *ToolBatch {
 	n := 1
 	for parallel(s, calls[0]) && n < min(len(calls), maxParallelCalls) && parallel(s, calls[n]) {
 		n++
 	}
-	group := calls[:n]
-	started := make([]conversation.Entry, len(group))
-	for i, it := range group {
-		started[i] = conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}}
+	return &ToolBatch{
+		runner: r,
+		th:     s.th, turn: s.turn, window: s.window, set: s.set, caller: s.caller(""),
+		items: slices.Clone(calls[:n]), results: make([]tool.Result, n), started: make([]bool, n),
 	}
-	if err := r.append(ctx, s.th.ID, started...); err != nil {
+}
+
+func (b *ToolBatch) Len() int          { return len(b.items) }
+func (b *ToolBatch) Item(i int) string { return b.items[i].ID }
+
+const supersededTool = "skipped because a newer user message arrived before the tool started"
+
+// Check for steering in the same write transaction as ToolStarted. Once a
+// call has crossed this boundary it may already have produced side effects.
+func claimable(tx store.Tx, thread string, it conversation.Item) (bool, error) {
+	v, err := tx.WorkingView(thread)
+	if err != nil {
+		return false, err
+	}
+	active, ok := v.Active()
+	if !ok || active.ID != it.Turn {
+		return false, nil
+	}
+	if !slices.ContainsFunc(v.Items, func(i conversation.Item) bool { return i.ID == it.ID && i.Status == conversation.Pending }) {
+		return false, nil
+	}
+	if heardSince(v, it.Turn, it.Seq, false) {
+		return false, tx.Advance(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ToolResult{Declined: true, Error: supersededTool}})
+	}
+	return true, nil
+}
+
+// Invoke may run concurrently for different indices. ToolStarted is the
+// durable boundary after which a restart must never replay the operation.
+func (b *ToolBatch) Invoke(ctx context.Context, i int) error {
+	it := b.items[i]
+	args, err := parseArguments(it.Call.Arguments)
+	if err != nil {
 		return err
 	}
-	results := make([]tool.Result, len(group))
-	var g errgroup.Group
-	for i, it := range group {
-		g.Go(func() error {
-			args, _ := parseArguments(it.Call.Arguments)
-			results[i] = s.set.Invoke(ctx, tool.Call{Caller: s.caller(it.ID), Tool: it.Call.Tool, Arguments: args, Prepared: it.Call.Prepared})
-			return nil
-		})
-	}
-	g.Wait()
+	caller := b.caller
+	caller.Item = it.ID
+	caller.Deferred = slices.Clone(caller.Deferred)
+	c := tool.Call{Caller: caller, Tool: it.Call.Tool, Arguments: args, Prepared: it.Call.Prepared}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return r.st.Update(ctx, func(tx store.Tx) error {
-		for i, it := range group {
-			if err := r.recordResult(tx, s, it, results[i]); err != nil {
+	err = b.runner.st.Update(ctx, func(tx store.Tx) error {
+		ok, err := claimable(tx, b.th.ID, it)
+		if err != nil || !ok {
+			return err
+		}
+		b.started[i] = true
+		return tx.Advance(b.th.ID, conversation.Entry{Turn: b.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}})
+	})
+	if err != nil || !b.started[i] {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.results[i] = b.set.Invoke(ctx, c)
+	return ctx.Err()
+}
+
+// Commit runs once all members have returned. Preserve model order even
+// when parallel calls finish out of order.
+func (b *ToolBatch) Commit(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return b.runner.st.Update(ctx, func(tx store.Tx) error {
+		for i, it := range b.items {
+			if !b.started[i] {
+				continue
+			}
+			if err := b.recordResult(tx, it, b.results[i]); err != nil {
 				return err
 			}
 		}
@@ -233,9 +294,20 @@ func (r *Runner) runTools(ctx context.Context, s *step, calls []conversation.Ite
 	})
 }
 
+func (b *ToolBatch) inline(ctx context.Context) error {
+	var g errgroup.Group
+	for i := range b.items {
+		g.Go(func() error { return b.Invoke(ctx, i) })
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	return b.Commit(ctx)
+}
+
 func parallel(s *step, it conversation.Item) bool {
 	spec := s.specs[it.Call.Tool]
-	return spec.Annotations.ReadOnlyHint && !spec.Serial && !background(s, it)
+	return spec.Annotations.ReadOnlyHint && !spec.Serial && !spec.Client && it.Client == nil && !background(s, it)
 }
 
 func background(s *step, it conversation.Item) bool {
@@ -252,17 +324,19 @@ const startedNote = "It runs in the background; its result comes back to this co
 	"Go on with other work, or end your reply to wait for it."
 
 func (r *Runner) launchTask(ctx context.Context, s *step, it conversation.Item) error {
-	args, _ := parseArguments(it.Call.Arguments)
-	call, _ := json.Marshal(tool.Call{Caller: s.caller(it.ID), Tool: it.Call.Tool, Arguments: args, Prepared: it.Call.Prepared})
-	task := store.Task{ID: uuid.NewString(), User: s.th.User, Thread: s.th.ID, Turn: s.turn.ID, Item: it.ID, Call: call, Created: time.Now().UTC()}
-	output, _ := json.Marshal(Started{Task: task.ID, Note: startedNote})
+	caller, err := json.Marshal(s.caller(it.ID))
+	if err != nil {
+		return err
+	}
+	id := uuid.NewString()
+	output, _ := json.Marshal(Started{Task: id, Note: startedNote})
 	return r.st.Update(ctx, func(tx store.Tx) error {
-		if err := tx.CreateTask(task); err != nil {
+		if ok, err := claimable(tx, s.th.ID, it); err != nil || !ok {
 			return err
 		}
 		return tx.Advance(s.th.ID,
 			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
-			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.TaskLaunched{Task: task.ID}},
+			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.TaskLaunched{Task: id, Caller: caller}},
 			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Output: output}})
 	})
 }
@@ -277,16 +351,48 @@ func (r *Runner) Task(ctx context.Context, id string) error {
 	if t.Started != nil {
 		return r.st.Update(ctx, func(tx store.Tx) error { return ReportTask(tx, id, tool.Result{Error: strandedTask}) })
 	}
-	if err := r.st.Update(ctx, func(tx store.Tx) error { return tx.StartTask(id, time.Now().UTC()) }); err != nil {
+	args, err := parseArguments(t.Call.Arguments)
+	if err != nil {
 		return err
 	}
-	var c tool.Call
-	if err := json.Unmarshal(t.Call, &c); err != nil {
-		return fmt.Errorf("run: the call of task %s: %w", id, err)
+	c := tool.Call{Tool: t.Call.Tool, Arguments: args, Prepared: t.Call.Prepared}
+	if err := json.Unmarshal(t.Caller, &c.Caller); err != nil {
+		return fmt.Errorf("run: caller of task %s: %w", id, err)
 	}
+	c.User, c.Thread, c.Item = t.User, t.Thread, t.Item
 	set, err := r.tools(ctx, t.User)
 	if err != nil {
 		return fmt.Errorf("run: the tools of the user: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Lookup can block while a provider connects. Claim the task only when
+	// ready to invoke, so cancellation or a crash during setup is harmless.
+	var started bool
+	if err := r.st.Update(ctx, func(tx store.Tx) error {
+		v, err := tx.WorkingView(t.Thread)
+		if err != nil {
+			return err
+		}
+		for _, it := range v.Items {
+			if it.ID == t.Item && heardSince(v, t.Turn, it.Seq, false) {
+				return ReportTask(tx, id, tool.Result{Error: supersededTool})
+			}
+		}
+		started = true
+		return tx.StartTask(id, time.Now().UTC())
+	}); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !started {
+		return nil
 	}
 	res := set.Invoke(ctx, c)
 	if err := ctx.Err(); err != nil {
@@ -303,14 +409,11 @@ func ReportTask(tx store.Tx, id string, res tool.Result) error {
 	if err != nil {
 		return err
 	}
-	if err := tx.DeleteTask(id); err != nil {
-		return err
-	}
 	return tx.Advance(t.Thread, conversation.Entry{Turn: t.Turn, Item: uuid.NewString(),
 		Body: conversation.TaskReported{Launch: t.Item, Task: id, Output: res.Output, Error: res.Error}})
 }
 
-func (r *Runner) recordResult(tx store.Tx, s *step, it conversation.Item, res tool.Result) error {
+func (s *ToolBatch) recordResult(tx store.Tx, it conversation.Item, res tool.Result) error {
 	entry := conversation.Entry{Turn: s.turn.ID, Item: it.ID}
 	switch {
 	case res.Ask != nil:
@@ -346,7 +449,7 @@ type Launched struct {
 	Note        string `json:"note"`
 }
 
-func launch(tx store.Tx, s *step, it conversation.Item, l tool.Launch) error {
+func launch(tx store.Tx, s *ToolBatch, it conversation.Item, l tool.Launch) error {
 	now := time.Now().UTC()
 	// The child works at the permission settings of the thread that launched it, and keeps its own from then on.
 	child := store.Thread{User: s.th.User, Thread: account.Thread{ID: uuid.NewString(), Title: l.Title, Workspace: s.th.Workspace, Environment: s.th.Environment,

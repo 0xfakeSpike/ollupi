@@ -8,6 +8,7 @@ import (
 
 func downgradeToV39(t *testing.T, s *Store) {
 	t.Helper()
+	downgradeToV43(t, s)
 	if err := s.g.Exec(`DROP TABLE hub_starts; DROP INDEX threads_current_hub;
  ALTER TABLE threads DROP COLUMN hub_current; PRAGMA user_version = 39;`).Error; err != nil {
 		t.Fatal(err)

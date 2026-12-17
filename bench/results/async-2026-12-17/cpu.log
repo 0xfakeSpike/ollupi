@@ -1,0 +1,37 @@
+## baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -cpuprofile baseline.cpu
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.95 submit_s=0.16 turns_per_s=101.0 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=80 per_s_p50=107 per_s_p90=113 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=70 cpu_ms_per_turn=8.40 probes_at_s:took_s=[0:4.6 1:4.3 1:4.0 1:3.8 2:3.5 2:3.2 2:2.9 3:2.6 3:2.3 3:2.0 3:1.7 4:1.4 4:1.1 4:0.8 5:0.5 5:0.2]
+go tool pprof -top -cum -nodecount=300 -nodefraction=0 ./baseline baseline.cpu (selected rows)
+File: baseline
+Type: cpu
+Time: 2026-12-17 21:45:17 CST
+Duration: 5.32s, Total samples = 3.88s (72.94%)
+Showing nodes accounting for 3.74s, 96.39% of 3.88s total
+Showing top 300 nodes out of 461
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      1.12s 28.87%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).start.func1
+     0.82s 21.13% 43.04%      0.83s 21.39%  runtime.cgocall
+         0     0% 78.87%      0.10s  2.58%  github.com/0xfakeSpike/ollupi/run.(*Runner).load
+
+## async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -cpuprofile async.cpu
+n=512 slots=32 calls=16 limit=16 total_s=5.2 bound_s=4.8 efficiency=0.92 submit_s=0.23 turns_per_s=97.9 p50_s=2.7 p95_s=4.8 p99_s=5.0 per_s_p10=93 per_s_p50=101 per_s_p90=112 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=11.08 probes_at_s:took_s=[1:4.7 1:4.4 1:4.1 1:3.8 2:3.6 2:3.2 2:3.0 3:2.7 3:2.4 3:2.1 4:1.8 4:1.5 4:1.2 4:0.9 5:0.6 5:0.3]
+go tool pprof -top -cum -nodecount=300 -nodefraction=0 ./async async.cpu (selected rows)
+File: async
+Type: cpu
+Time: 2026-12-17 21:45:26 CST
+Duration: 5.52s, Total samples = 5.13s (92.98%)
+Showing nodes accounting for 4.81s, 93.76% of 5.13s total
+Showing top 300 nodes out of 509
+      flat  flat%   sum%        cum   cum%
+     1.80s 35.09% 35.09%      1.80s 35.09%  runtime.cgocall
+         0     0% 35.09%      1.39s 27.10%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).dispatch.func1
+         0     0% 35.09%      1.38s 26.90%  github.com/0xfakeSpike/ollupi/run.(*Execution).Infer
+         0     0% 52.83%      0.37s  7.21%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).Run
+         0     0% 52.83%      0.37s  7.21%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).admit
+         0     0% 52.83%      0.37s  7.21%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).admit.func2
+         0     0% 52.83%      0.37s  7.21%  github.com/0xfakeSpike/ollupi/schedule.admissionPolicy.candidates
+         0     0% 67.06%      0.25s  4.87%  github.com/0xfakeSpike/ollupi/run.(*Execution).load
+         0     0% 74.46%      0.13s  2.53%  github.com/0xfakeSpike/ollupi/run.(*Execution).Advance
+         0     0% 74.46%      0.13s  2.53%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).advance.func1
+         0     0% 82.07%      0.08s  1.56%  github.com/0xfakeSpike/ollupi/schedule.(*Scheduler).admit.func2.1
+         0     0% 82.07%      0.08s  1.56%  github.com/0xfakeSpike/ollupi/schedule.threadQueue
+         0     0% 82.07%      0.08s  1.56%  github.com/0xfakeSpike/ollupi/store/sqlite.reader.RunnableAfter

@@ -208,14 +208,11 @@ func TestAFailedRunTellsBeforeEnd(t *testing.T) {
 func launch(t *testing.T, st store.Store, thread, task string) {
 	t.Helper()
 	err := st.Update(context.Background(), func(tx store.Tx) error {
-		if err := tx.CreateTask(store.Task{ID: task, User: "u", Thread: thread, Turn: "t1", Item: "c1", Call: []byte(`{}`), Created: time.Now().UTC()}); err != nil {
-			return err
-		}
 		_, err := tx.Append(thread,
 			conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "r1"}},
 			conversation.Entry{Turn: "t1", Item: "c1", Body: conversation.ToolCall{Call: "call_1", Tool: "run_command", Response: "r1"}},
 			conversation.Entry{Turn: "t1", Item: "c1", Body: conversation.ToolStarted{}},
-			conversation.Entry{Turn: "t1", Item: "c1", Body: conversation.TaskLaunched{Task: task}},
+			conversation.Entry{Turn: "t1", Item: "c1", Body: conversation.TaskLaunched{Task: task, Caller: []byte(`{}`)}},
 			conversation.Entry{Turn: "t1", Item: "c1", Body: conversation.ToolResult{}})
 		return err
 	})

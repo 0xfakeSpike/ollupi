@@ -8,8 +8,8 @@
 
 这三个环让引擎自己转起来：
 
-- **会话环**：Runner 写日志 → 提交 → 线程调度器听到会话可运行 → 读出可运行的会话 → 起 Run。审批、回答、子 agent 汇报、后台任务汇报都只是往日志里追加一条记录，会话因此变回可运行，调度器听到后接着跑。
-- **任务环**：Runner 写 `TaskLaunched` → 任务调度器听到 → 起 `Runner.Task` → 写 `TaskReported` → 会话环接手。
+- **会话环**从日志提交开始。线程调度器根据会话头更新就绪队列，取得槽位后调用 `Execution.Advance`。审批、回答、子 agent 汇报和后台任务汇报都可以让会话恢复运行。
+- **工具调度器**同时接收前台调用和后台任务。前台调用通过内存交接，执行后按顺序提交 `ToolResult` 等记录。后台任务由 `TaskLaunched` 入队，执行后通过 `TaskReported` 报告给原轮次。
 - **记忆环**：轮次结束 → 按用户排队 → 空闲时分段提取候选、对照原文复核 → 同一事务保存记忆和队列进度 → `memory/changed` 发给客户端。
 
 ## 一轮对话
@@ -25,6 +25,7 @@ sequenceDiagram
   participant S as store + feed
   participant Q as 线程调度器
   participant R as Runner
+  participant T as 工具调度器
   participant M as 模型 / 工具
 
   C->>G: turn/start
@@ -32,31 +33,45 @@ sequenceDiagram
   A->>S: Update：TurnQueued + UserMessage
   S-->>G: Change(seq)
   G-->>C: thread/changed · turn/changed · item/changed
-  S-->>Q: 会话头 Runnable → 唤醒
-  Q->>S: Read：Runnable（跳过满额的用户）
-  Q->>R: go Run(thread)
+  S-->>Q: 会话头 Runnable → 更新就绪队列
+  Q->>Q: 按槽位和用户限额选择会话
+  Q->>R: Advance(thread, turn)
 
-  loop 每一步：读 View，agent.Next 决定
-    R->>S: Read：View
+  loop 每一步由 agent.Next 决定
+    R->>S: Read：WorkingView
     alt CallModel
+      R-->>Q: 交还 Agent 槽位，保留会话执行权
+      Q->>R: 取得连接名额后调用 Infer
+      R->>S: 重查当前轮次和动作，读取历史并记录提示词
       R->>M: 流式请求
       M-->>R: 增量
       R-->>G: Delta（进事件队列，排在之前的提交后面）
       G-->>C: item/delta
       R->>S: Update：ModelResponded + AgentMessage + ToolCall / ApprovalAsked
       S-->>G: Change → item/changed；条目等审批时发 approval 请求
-    else RunTools
-      R->>S: Update：ToolStarted
-      R->>M: Invoke（只读的工具并行）
-      R->>S: Update：ToolResult 或 InputAsked
+      R->>R: Settle 处理完成或等待状态
+      R-->>Q: 释放连接名额
+      Q->>R: 需要继续决策时重新取得 Agent 槽位并调用 Advance
+    else RunTools（前台）
+      R-->>T: 提交本组调用，按调用分配工具槽位
+      R-->>Q: 交还 Agent 槽位
+      T->>S: 每个调用取得名额后写 ToolStarted
+      T->>M: Invoke（可并行的只读调用）
+      T->>S: 最后一个调用提交整组有序的结果或 InputAsked 等记录
+      T-->>Q: 通知会话继续决策或进入等待
+    else RunTools（后台）
+      R->>S: 提交 ToolStarted、TaskLaunched 和启动回执，标记发起调用的 Item
+      S-->>T: TaskLaunched → 加入后台队列
+      T->>M: Runner.Task 取得名额并登记开始后执行
+      T->>S: 提交 TaskReported 并清除 Item 上的排队信息
     end
   end
-  Note over R: agent.Next 返回 Wait → Run 返回，槽位空出
+  Note over R: agent.Next 返回 Wait → 交还槽位和会话执行权
 
   C->>G: 审批应答
   G->>A: Decide
   A->>S: Update：Decided
-  S-->>Q: 又可运行 → 唤醒 → 再起 Run
+  S-->>Q: 又可运行 → 唤醒 → 再次调用 Advance
   Note over R: RunTools → CallModel → …… → Finish
   R->>S: Update：TurnEnded
   S-->>Q: TurnEnded → 停掉这个会话的运行，唤醒排队的下一轮
@@ -65,9 +80,10 @@ sequenceDiagram
 
 要点：
 
-- Run 不在等待上阻塞。审批、回答、子 agent 汇报都在外面发生，Run 一遇到等待就返回，槽位让给别的会话。
-- `Interrupt` 不去找正在跑的 Run。它只在事务里写 `TurnEnded`，调度器听到后取消这个会话的运行。`Steer` 也只是追加一条用户消息；正在等模型回答的 Run 发现期间来了新消息，就丢掉这次回答，重新读 View。
-- 调度器自己出错或超时时，也通过写日志收尾：`Fail` 写 `TurnEnded(failed)`（会话），或写 `TaskReported(error)`（任务）。
+- 模型和前台工具排队、执行期间，调度器保留当前会话的执行权。等待审批、用户回答和子 agent 汇报时，调度器同时释放执行权和槽位。
+- 排队时提交的插话会进入取到连接名额后构造的请求。推理中收到插话时，提交事务会丢弃旧回答及工具调用，保留已知用量。模型结果一旦提交，重启后会从下一步继续。提交前重启可能再次调用模型。
+- `Interrupt` 在事务里写入 `TurnEnded`，调度器按会话和轮次 ID 取消对应的运行，包括模型和前台工具。后台任务通过对应的 `TaskReported` 取消。
+- 调度器处理超时时，会在写事务里复查当前轮次。有效的最终回答按正常完成处理，等待审批、输入、设备或报告的轮次继续等待。其余超时轮次写入 `TurnEnded(failed)`，后台任务超时写入 `TaskReported(error)`。
 
 ## 子 agent 与后台任务
 
@@ -89,10 +105,10 @@ flowchart TB
   subgraph task["后台任务"]
     direction TB
     k1["父 Run：工具声明在后台跑"]
-    k2["一个事务<br/>CreateTask<br/>ToolStarted + TaskLaunched + ToolResult"]
-    k3["任务调度器<br/>TaskLaunched → 读 Tasks → 起 Runner.Task"]
+    k2["一个事务标记发起调用的 Item<br/>ToolStarted + TaskLaunched + ToolResult"]
+    k3["任务调度器<br/>TaskLaunched → 入队 → 起 Runner.Task"]
     k4["StartTask → Invoke"]
-    k5["一个事务 ReportTask<br/>DeleteTask + TaskReported"]
+    k5["一个事务提交 TaskReported<br/>清除排队信息，保留原 Item"]
     k6["会话可运行 → 线程调度器起 Run"]
     k1 --> k2 --> k3 --> k4 --> k5 --> k6
   end
@@ -107,9 +123,9 @@ flowchart TB
 | 提交里出现的 | 订阅方 | 反应 |
 |---|---|---|
 | 任何 `Change` | gateway | `thread/changed`，加上变了的 `turn/changed`、`item/changed`，都带 seq；条目在等审批或回答时，向客户端发请求 |
-| `Change` 的会话头 `Runnable` 为真 | 线程调度器 | 唤醒，读 `Runnable` 补满槽位 |
+| `Change` 的会话头 `Runnable` 为真 | 线程调度器 | 更新就绪队列或记录当前执行者的后继轮次 |
 | `Change` 含 `TurnEnded`，或会话被删 | 线程调度器 | 取消这个会话正在跑的 Run |
-| `Change` 含 `TaskLaunched` | 任务调度器 | 唤醒，读 `Tasks` 补满槽位 |
+| `Change` 含 `TaskLaunched` | 任务调度器 | 加入后台队列，按限额启动 |
 | `Change` 含 `TaskReported`，或会话被删 | 任务调度器 | 取消对应的任务 |
 | `Change` 含 `TurnEnded` | 记忆抽取 | 这个用户标脏，稍后读它结束的轮次 |
 | `Change` 含 `ModelResponded` | 用量记录 | 这个会话标脏，稍后补上用量行 |
@@ -121,12 +137,12 @@ flowchart TB
 | 其他 `Owned` | gateway | `settings/changed`、`workspace/changed`、`environment/changed`、`mcpServer/changed`、`cron/changed`、`memory/changed`、`todo/changed`、`skill/changed` |
 | `Delta` | gateway | `item/delta` |
 
-`Change` 来自会话的写入：`Append`、`CreateThread`、`UpdateThread`、`DeleteThread`。`Owned` 来自用户资源的写入：设置、工作区、执行环境、MCP 服务器、定时任务、记忆、待办、技能；模型目录（`SetCatalog`）和用户（`CreateUser`、`SetUserName`）的事件不带用户，每个订阅方都收到。`EnsureUser`、`SetMemoryState`、`PutUsage`、`PutPrompt`、`PutPresence`、`CreateTask`、`StartTask`、`DeleteTask` 不发事件。后台任务之所以可见，是因为同一事务里追加了 `TaskLaunched`、`TaskReported` 这些条目。
+`Change` 来自会话的写入：`Append`、`CreateThread`、`UpdateThread`、`DeleteThread`。`Owned` 来自用户资源的写入：设置、工作区、执行环境、MCP 服务器、定时任务、记忆、待办、技能；模型目录（`SetCatalog`）和用户（`CreateUser`、`SetUserName`）的事件不带用户，每个订阅方都收到。`EnsureUser`、`SetMemoryState`、`PutUsage`、`PutPrompt`、`PutPresence`、`StartTask` 不发事件。后台调用通过 `TaskLaunched` 和 `TaskReported` 通知调度器。调用者上下文只保留在待处理的 Item 上，不进入事件通知或永久日志。
 
 ## 约定
 
 - **一个命令的改动在一个事务里提交。** 订阅方看到的每次提交都是完整的一步，不会看到做了一半的状态。比如中枢把工作交出去（`app.HandOff`）：新会话、第一条消息、待办的链接在同一次提交里出现，被拒绝时一样都不留下。
-- **事件只是唤醒信号，真相在 store。** 订阅方不靠事件内容做决定：调度器读 `Runnable` / `Tasks`，抽取读 `EndedTurns`，用量读 `MissingUsage`。所以漏一个、多一个事件都无害。进程启动时，每个订阅方各扫一遍：调度器先唤醒自己一次，抽取把所有用户标脏，用量从头补。
+- **SQLite 保存可恢复的工作。** 调度器先订阅 Feed，再读取同一快照中的 `seq` 和可运行会话或后台任务，忽略快照已覆盖的通知。正常运行时消费增量变更。工作超过内存窗口时，在就绪队列降到一半且有接管余量时从 SQLite 补充，已接管的工作继续推进。事件 channel 满时，Feed 回调标记需要重读快照并立即返回。执行协程交接工作时等待通道可写或停机。抽取和用量仍通过 `EndedTurns` 和 `MissingUsage` 补齐工作。
 - **事件按 seq 的顺序发出，靠队列而不是锁。** `store.Update` 把事务放进写队列，由一个写协程逐个执行；它提交一次，就把这次的事件放进 `store.Feed` 的事件队列，由一个分发协程按入队顺序调用订阅函数。只有写协程往里放提交的事件，所以事件天然按 seq 排好。写协程放完就去执行下一个事务，不等订阅函数；`Update` 自己要等到这次的事件发完才返回，所以调用方返回后，订阅方（比如客户端的出站队列）已经收到了。读走另外几个只读连接（WAL 下各读各的快照），不进写队列。
 - **订阅函数不能阻塞。** 所有订阅函数都在同一个分发协程上调用：一个卡住，后面的事件都发不出去；事件队列积满后写协程也会停下。订阅函数只能记下要做的事、唤醒自己的循环，不能在里面调 `store.Update`（它要等这个分发协程，会死锁）。gateway 的出站队列有上限，客户端读得太慢就断开它。
 - **Delta 不落库，但和提交排在同一个事件队列里。** 它没有 seq，断线期间的增量会丢，重连后用 `thread/read` 拿完整条目；在线时，它不会抢在之前的提交前面发出。

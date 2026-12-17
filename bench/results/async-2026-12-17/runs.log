@@ -1,0 +1,489 @@
+## model-baseline-1 baseline steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=9.19
+command=fake c=128 slots=8 calls=32 turns=128 total_s=5.4 turns_per_s=23.5 model_calls_per_s=24 alone_s=0.3 p50_s=3.2 p95_s=5.4 p99_s=5.4 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=57 heap_peak_mb=10 db_kb_per_turn=74.3 cpu_cores=0.38 cpu_ms_per_turn=16.2 command_cpu_ms_per_turn=0.1 db_reads_per_turn=41.0 db_writes_per_turn=25.0 db_rows_written_per_turn=25.0 db_read_ms_per_turn=0.87 db_write_ms_per_turn=0.65 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## model-async-1 async steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=2.82
+command=fake c=128 slots=8 calls=32 turns=128 total_s=1.7 turns_per_s=74.4 model_calls_per_s=74 alone_s=0.3 p50_s=1.3 p95_s=1.7 p99_s=1.7 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 heap_peak_mb=12 db_kb_per_turn=77.1 cpu_cores=1.10 cpu_ms_per_turn=14.8 command_cpu_ms_per_turn=0.0 db_reads_per_turn=40.7 db_writes_per_turn=24.6 db_rows_written_per_turn=24.6 db_read_ms_per_turn=0.60 db_write_ms_per_turn=0.65 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## default-baseline-1 baseline steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.39
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.3 turns_per_s=27.3 model_calls_per_s=82 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=69 heap_peak_mb=12 db_kb_per_turn=108.7 cpu_cores=0.96 cpu_ms_per_turn=35.2 command_cpu_ms_per_turn=0.1 db_reads_per_turn=100.8 db_writes_per_turn=58.2 db_rows_written_per_turn=58.2 db_read_ms_per_turn=1.69 db_write_ms_per_turn=1.31 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+stderr 2026/12/17 21:36:15 ERROR memory: the user's learning model was not read user=default err="context canceled"
+
+## default-async-1 async steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=4.24
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.2 turns_per_s=15.3 model_calls_per_s=46 alone_s=0.9 p50_s=1.8 p95_s=2.5 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=60 heap_peak_mb=11 db_kb_per_turn=107.6 cpu_cores=0.86 cpu_ms_per_turn=56.6 command_cpu_ms_per_turn=0.2 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=2.38 db_write_ms_per_turn=2.07 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## fg-baseline-1 baseline background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=10.17
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=7.3 bound_s=5.2 long_p50_s=4.6 long_p99_s=7.3 probes=47 probe_alone_s=0.4 probe_wait_p50_ms=4701 probe_wait_p99_ms=7126 probe_wait_max_ms=7126 probe_took_p50_s=5.1 probe_took_p99_s=7.6 failed_turns=0 requests=270 refused_429=0 rss_peak_mb=80 goroutines_peak=55 cpu_ms_per_turn=47.2
+
+## fg-async-1 async background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.6
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.0 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.0 probes=19 probe_alone_s=0.4 probe_wait_p50_ms=19 probe_wait_p99_ms=351 probe_wait_max_ms=351 probe_took_p50_s=1.8 probe_took_p99_s=3.1 failed_turns=0 requests=186 refused_429=0 rss_peak_mb=85 goroutines_peak=112 cpu_ms_per_turn=33.1
+
+## bg-baseline-1 baseline background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=4.38
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.9 bound_s=2.6 long_p50_s=3.1 long_p99_s=3.9 probes=25 probe_alone_s=0.4 probe_wait_p50_ms=943 probe_wait_p99_ms=1787 probe_wait_max_ms=1787 probe_took_p50_s=1.3 probe_took_p99_s=2.2 failed_turns=0 requests=268 refused_429=0 rss_peak_mb=79 goroutines_peak=71 cpu_ms_per_turn=37.2
+
+## bg-async-1 async background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.65
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.1 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.1 probes=20 probe_alone_s=0.4 probe_wait_p50_ms=19 probe_wait_p99_ms=367 probe_wait_max_ms=367 probe_took_p50_s=1.2 probe_took_p99_s=1.9 failed_turns=0 requests=253 refused_429=0 rss_peak_mb=84 goroutines_peak=113 cpu_ms_per_turn=36.6
+
+## shell-baseline-1 baseline steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.25
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=10.9 model_calls_per_s=22 alone_s=0.6 p50_s=0.9 p95_s=1.5 p99_s=1.5 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=55 heap_peak_mb=11 db_kb_per_turn=223.5 cpu_cores=0.44 cpu_ms_per_turn=40.4 command_cpu_ms_per_turn=2.2 db_reads_per_turn=70.8 db_writes_per_turn=40.1 db_rows_written_per_turn=40.1 db_read_ms_per_turn=2.18 db_write_ms_per_turn=2.17 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## shell-async-1 async steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.24
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=11.0 model_calls_per_s=22 alone_s=0.6 p50_s=0.9 p95_s=1.4 p99_s=1.4 peak_in_flight=12 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=57 heap_peak_mb=10 db_kb_per_turn=222.8 cpu_cores=0.57 cpu_ms_per_turn=51.4 command_cpu_ms_per_turn=2.5 db_reads_per_turn=71.0 db_writes_per_turn=40.5 db_rows_written_per_turn=40.5 db_read_ms_per_turn=2.46 db_write_ms_per_turn=2.39 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## model-async-2 async steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=1.72
+command=fake c=128 slots=8 calls=32 turns=128 total_s=1.7 turns_per_s=76.6 model_calls_per_s=77 alone_s=0.3 p50_s=1.3 p95_s=1.7 p99_s=1.7 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 heap_peak_mb=14 db_kb_per_turn=78.8 cpu_cores=1.05 cpu_ms_per_turn=13.7 command_cpu_ms_per_turn=0.0 db_reads_per_turn=40.6 db_writes_per_turn=24.5 db_rows_written_per_turn=24.5 db_read_ms_per_turn=0.56 db_write_ms_per_turn=0.49 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## model-baseline-2 baseline steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=5.45
+command=fake c=128 slots=8 calls=32 turns=128 total_s=5.4 turns_per_s=23.8 model_calls_per_s=24 alone_s=0.3 p50_s=3.2 p95_s=5.3 p99_s=5.4 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=55 heap_peak_mb=10 db_kb_per_turn=74.3 cpu_cores=0.36 cpu_ms_per_turn=14.9 command_cpu_ms_per_turn=0.2 db_reads_per_turn=41.0 db_writes_per_turn=25.0 db_rows_written_per_turn=25.0 db_read_ms_per_turn=0.68 db_write_ms_per_turn=0.54 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## default-async-2 async steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=4.23
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.2 turns_per_s=15.3 model_calls_per_s=46 alone_s=0.9 p50_s=1.7 p95_s=2.5 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 heap_peak_mb=12 db_kb_per_turn=108.5 cpu_cores=0.84 cpu_ms_per_turn=54.7 command_cpu_ms_per_turn=0.2 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=2.21 db_write_ms_per_turn=1.99 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-baseline-2 baseline steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.41
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.4 turns_per_s=27.2 model_calls_per_s=82 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=68 heap_peak_mb=11 db_kb_per_turn=108.8 cpu_cores=0.98 cpu_ms_per_turn=36.1 command_cpu_ms_per_turn=0.1 db_reads_per_turn=100.5 db_writes_per_turn=58.0 db_rows_written_per_turn=58.0 db_read_ms_per_turn=1.67 db_write_ms_per_turn=1.33 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## fg-async-2 async background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.57
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.0 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.0 probes=19 probe_alone_s=0.4 probe_wait_p50_ms=19 probe_wait_p99_ms=338 probe_wait_max_ms=338 probe_took_p50_s=1.8 probe_took_p99_s=3.1 failed_turns=0 requests=186 refused_429=0 rss_peak_mb=86 goroutines_peak=162 cpu_ms_per_turn=34.7
+
+## fg-baseline-2 baseline background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=9.95
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=7.3 bound_s=5.2 long_p50_s=4.6 long_p99_s=7.3 probes=47 probe_alone_s=0.4 probe_wait_p50_ms=4612 probe_wait_p99_ms=7126 probe_wait_max_ms=7126 probe_took_p50_s=5.0 probe_took_p99_s=7.5 failed_turns=0 requests=270 refused_429=0 rss_peak_mb=80 goroutines_peak=56 cpu_ms_per_turn=35.7
+
+## bg-async-2 async background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.68
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.1 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.1 probes=20 probe_alone_s=0.4 probe_wait_p50_ms=16 probe_wait_p99_ms=379 probe_wait_max_ms=379 probe_took_p50_s=1.2 probe_took_p99_s=1.9 failed_turns=0 requests=253 refused_429=0 rss_peak_mb=83 goroutines_peak=116 cpu_ms_per_turn=38.7
+
+## bg-baseline-2 baseline background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=4.34
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.9 bound_s=2.6 long_p50_s=3.0 long_p99_s=3.8 probes=25 probe_alone_s=0.4 probe_wait_p50_ms=919 probe_wait_p99_ms=1786 probe_wait_max_ms=1786 probe_took_p50_s=1.3 probe_took_p99_s=2.2 failed_turns=0 requests=268 refused_429=0 rss_peak_mb=81 goroutines_peak=71 cpu_ms_per_turn=38.7
+
+## shell-async-2 async steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.26
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=10.9 model_calls_per_s=22 alone_s=0.6 p50_s=0.9 p95_s=1.4 p99_s=1.4 peak_in_flight=12 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=54 heap_peak_mb=10 db_kb_per_turn=223.2 cpu_cores=0.58 cpu_ms_per_turn=53.5 command_cpu_ms_per_turn=2.6 db_reads_per_turn=71.1 db_writes_per_turn=40.5 db_rows_written_per_turn=40.5 db_read_ms_per_turn=3.27 db_write_ms_per_turn=2.05 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## shell-baseline-2 baseline steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.3
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=10.8 model_calls_per_s=22 alone_s=0.6 p50_s=0.9 p95_s=1.6 p99_s=1.6 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=55 heap_peak_mb=9 db_kb_per_turn=220.2 cpu_cores=0.44 cpu_ms_per_turn=40.9 command_cpu_ms_per_turn=2.8 db_reads_per_turn=70.9 db_writes_per_turn=40.3 db_rows_written_per_turn=40.3 db_read_ms_per_turn=2.67 db_write_ms_per_turn=2.54 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## model-baseline-3 baseline steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=5.51
+command=fake c=128 slots=8 calls=32 turns=128 total_s=5.4 turns_per_s=23.5 model_calls_per_s=24 alone_s=0.3 p50_s=3.2 p95_s=5.4 p99_s=5.4 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=57 heap_peak_mb=10 db_kb_per_turn=74.7 cpu_cores=0.40 cpu_ms_per_turn=17.1 command_cpu_ms_per_turn=0.1 db_reads_per_turn=41.0 db_writes_per_turn=25.0 db_rows_written_per_turn=25.0 db_read_ms_per_turn=0.85 db_write_ms_per_turn=0.65 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## model-async-3 async steady -c 128 -turns 1 -slots 8 -calls 32 -latency 300ms -jitter 20ms -rounds 0
+exit=0 wall_s=1.81
+command=fake c=128 slots=8 calls=32 turns=128 total_s=1.7 turns_per_s=74.4 model_calls_per_s=74 alone_s=0.3 p50_s=1.3 p95_s=1.7 p99_s=1.7 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=69 heap_peak_mb=13 db_kb_per_turn=79.1 cpu_cores=1.05 cpu_ms_per_turn=14.1 command_cpu_ms_per_turn=0.1 db_reads_per_turn=40.4 db_writes_per_turn=24.3 db_rows_written_per_turn=24.3 db_read_ms_per_turn=0.61 db_write_ms_per_turn=0.51 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=2.0
+
+## default-baseline-3 baseline steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.4
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.3 turns_per_s=27.3 model_calls_per_s=82 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=65 heap_peak_mb=11 db_kb_per_turn=108.3 cpu_cores=0.93 cpu_ms_per_turn=34.0 command_cpu_ms_per_turn=0.1 db_reads_per_turn=100.9 db_writes_per_turn=58.2 db_rows_written_per_turn=58.2 db_read_ms_per_turn=1.58 db_write_ms_per_turn=1.32 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async-3 async steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=4.19
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.1 turns_per_s=15.5 model_calls_per_s=47 alone_s=0.9 p50_s=1.7 p95_s=2.4 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=61 heap_peak_mb=13 db_kb_per_turn=109.3 cpu_cores=0.85 cpu_ms_per_turn=54.8 command_cpu_ms_per_turn=0.2 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=2.51 db_write_ms_per_turn=1.97 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## fg-baseline-3 baseline background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=10.08
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=7.2 bound_s=5.2 long_p50_s=4.5 long_p99_s=7.2 probes=46 probe_alone_s=0.4 probe_wait_p50_ms=4737 probe_wait_p99_ms=7011 probe_wait_max_ms=7011 probe_took_p50_s=5.2 probe_took_p99_s=7.5 failed_turns=0 requests=267 refused_429=0 rss_peak_mb=74 goroutines_peak=57 cpu_ms_per_turn=41.9
+
+## fg-async-3 async background -mode foreground -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.59
+mode=foreground long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.0 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.0 probes=19 probe_alone_s=0.4 probe_wait_p50_ms=17 probe_wait_p99_ms=330 probe_wait_max_ms=330 probe_took_p50_s=1.8 probe_took_p99_s=3.0 failed_turns=0 requests=186 refused_429=0 rss_peak_mb=84 goroutines_peak=107 cpu_ms_per_turn=33.7
+
+## bg-baseline-3 baseline background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=4.32
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.8 bound_s=2.6 long_p50_s=3.0 long_p99_s=3.8 probes=25 probe_alone_s=0.4 probe_wait_p50_ms=868 probe_wait_p99_ms=1746 probe_wait_max_ms=1746 probe_took_p50_s=1.3 probe_took_p99_s=2.2 failed_turns=0 requests=268 refused_429=0 rss_peak_mb=77 goroutines_peak=71 cpu_ms_per_turn=33.5
+
+## bg-async-3 async background -mode background -long 64 -users 16 -slots 8 -task-slots 16 -user-task-slots 4 -seconds 650ms -calls 16 -latency 100ms -jitter 10ms -tool 50ms -probe 150ms
+exit=0 wall_s=3.66
+mode=background long=64 seconds=0.65 slots=8 task_slots=16 user_task_slots=4 users=16 total_s=3.2 bound_s=2.6 long_p50_s=2.3 long_p99_s=3.1 probes=20 probe_alone_s=0.4 probe_wait_p50_ms=13 probe_wait_p99_ms=355 probe_wait_max_ms=355 probe_took_p50_s=1.2 probe_took_p99_s=1.9 failed_turns=0 requests=253 refused_429=0 rss_peak_mb=84 goroutines_peak=111 cpu_ms_per_turn=34.6
+
+## shell-baseline-3 baseline steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.31
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=10.8 model_calls_per_s=22 alone_s=0.6 p50_s=0.9 p95_s=1.5 p99_s=1.5 peak_in_flight=8 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=56 heap_peak_mb=9 db_kb_per_turn=220.8 cpu_cores=0.50 cpu_ms_per_turn=45.9 command_cpu_ms_per_turn=2.4 db_reads_per_turn=71.0 db_writes_per_turn=40.4 db_rows_written_per_turn=40.4 db_read_ms_per_turn=2.50 db_write_ms_per_turn=2.43 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## shell-async-3 async steady -c 12 -turns 2 -slots 8 -calls 16 -latency 180ms -jitter 10ms -tool 250ms -rounds 1 -command full-access
+exit=0 wall_s=2.22
+command=full-access c=12 slots=8 calls=16 turns=24 total_s=2.2 turns_per_s=11.1 model_calls_per_s=22 alone_s=0.6 p50_s=0.8 p95_s=1.4 p99_s=1.4 peak_in_flight=12 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=54 heap_peak_mb=10 db_kb_per_turn=221.0 cpu_cores=0.40 cpu_ms_per_turn=35.7 command_cpu_ms_per_turn=2.1 db_reads_per_turn=71.1 db_writes_per_turn=40.5 db_rows_written_per_turn=40.5 db_read_ms_per_turn=1.59 db_write_ms_per_turn=1.55 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=3.0
+
+## burst-baseline-1 baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-baseline-1.csv
+exit=0 wall_s=5.33
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.95 submit_s=0.15 turns_per_s=100.9 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=79 per_s_p50=107 per_s_p90=112 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=8.81 probes_at_s:took_s=[0:4.6 1:4.3 1:4.0 1:3.7 2:3.5 2:3.2 2:2.9 3:2.6 3:2.3 3:2.0 3:1.7 4:1.4 4:1.1 4:0.8 5:0.5 5:0.2]
+seconds,in_flight,turns_ended
+0.25,16,0
+0.51,16,30
+0.76,16,49
+1.01,16,80
+1.27,16,109
+1.52,16,131
+1.77,16,160
+2.03,16,189
+2.28,16,214
+2.53,16,241
+2.79,16,268
+3.04,16,294
+3.30,16,323
+3.55,16,349
+3.80,14,375
+4.06,16,404
+4.31,16,433
+4.57,16,458
+4.83,16,487
+5.08,13,515
+
+## burst-async-1 async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-async-1.csv
+exit=0 wall_s=5.64
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.27 turns_per_s=97.3 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=95 per_s_p50=102 per_s_p90=109 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 cpu_ms_per_turn=12.19 probes_at_s:took_s=[1:4.7 1:4.4 1:4.1 1:3.7 2:3.5 2:3.2 2:2.9 3:2.6 3:2.4 3:2.0 4:1.3 4:1.4 4:1.2 4:0.9 5:0.6 5:0.3]
+seconds,in_flight,turns_ended
+0.26,16,0
+0.51,15,31
+0.76,14,50
+1.02,16,80
+1.27,14,107
+1.53,15,129
+1.78,16,159
+2.04,13,181
+2.29,15,209
+2.54,15,238
+2.80,16,261
+3.05,16,289
+3.30,15,313
+3.56,15,338
+3.81,13,366
+4.06,16,392
+4.32,16,419
+4.57,13,446
+4.82,16,470
+5.08,16,496
+
+## users-baseline-1 baseline users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=10.34
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=10 alone_s=0.4 jain_others=0.994 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=33 wait_p50_ms=3712 wait_p99_ms=4046 took_p50_s=4.1 took_p99_s=4.5 took_max_s=4.5
+class=heavy turns=215 wait_p50_ms=3787 wait_p99_ms=4187 took_p50_s=4.3 took_p99_s=4.7 took_max_s=5.0
+
+## users-async-1 async users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=9.56
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=9 alone_s=0.4 jain_others=1.000 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=221 wait_p50_ms=8 wait_p99_ms=250 took_p50_s=0.4 took_p99_s=0.7 took_max_s=0.7
+class=heavy turns=192 wait_p50_ms=2069 wait_p99_ms=2456 took_p50_s=4.5 took_p99_s=5.0 took_max_s=5.0
+
+## soak-async-1 async soak -c 32 -slots 8 -calls 16 -latency 150ms -jitter 15ms -tool 40ms -d 60s -every 10s -history 8
+exit=0 wall_s=60.82
+minutes,turns_ended,history_turns,p50_s,p99_s,rss_mb,heap_mb,goroutines,gc_pause_p99_ms,gc_pause_max_ms,db_mb,wal_mb,cpu_ms_per_turn,db_read_ms_per_turn,db_write_ms_per_turn,conn_wait_ms_per_turn
+0.2,320,3,0.96,1.18,54,12,96,0.20,3.67,8.5,4.5,38.2,1.41,1.30,0.00
+0.3,328,5,0.96,1.03,55,12,98,0.20,2.10,15.7,4.5,39.2,1.40,1.90,0.00
+0.5,325,7,0.96,1.39,56,13,94,0.20,1.31,22.9,4.5,38.0,1.30,2.10,0.00
+0.7,336,1,0.96,1.03,55,10,94,0.20,4.19,31.1,4.5,37.5,1.27,1.76,0.00
+0.8,337,4,0.95,1.02,57,13,96,0.11,0.23,38.4,4.5,33.8,1.06,1.38,0.00
+1.0,338,7,0.95,1.00,58,13,97,0.10,0.23,45.7,4.5,32.5,1.00,1.08,0.00
+
+## warm-async-local-1 async-local localcheck -n 1 -slots 1
+exit=0 wall_s=2.07
+sample=0 start_ms=21 first_text_ms=1834 turn_ms=1915 exact=true
+turns=1 slots=1 requests=1 errors=0 failed_turns=0 matched=1 sampled=1 streamed=1 peak_chat=1 total_s=1.922 turns_per_s=0.52 wait_p50_ms=21 first_text_p50_ms=1834 turn_p50_ms=1915 turn_max_ms=1915 rss_peak_mb=44
+
+## real-baseline-local-1 baseline-local localcheck -n 8 -slots 1
+exit=1 wall_s=1.03
+
+stderr 2026/12/17 21:39:41 usage: bench parked|burst|steady|crash|isolated|resume|mix|fanout|soak|users|background|serve|shards|conns [flags]
+
+## real-async-local-2 async-local localcheck -n 8 -slots 1
+exit=0 wall_s=3.51
+sample=0 start_ms=16 first_text_ms=1577 turn_ms=1659 exact=true
+sample=1 start_ms=15 first_text_ms=2065 turn_ms=2119 exact=true
+sample=2 start_ms=1671 first_text_ms=2424 turn_ms=2468 exact=true
+sample=3 start_ms=2134 first_text_ms=2626 turn_ms=2673 exact=true
+sample=4 start_ms=2476 first_text_ms=2820 turn_ms=2864 exact=true
+sample=5 start_ms=2686 first_text_ms=3014 turn_ms=3059 exact=true
+sample=6 start_ms=2878 first_text_ms=3208 turn_ms=3256 exact=true
+sample=7 start_ms=3069 first_text_ms=3401 turn_ms=3446 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=2 total_s=3.464 turns_per_s=2.31 wait_p50_ms=2476 first_text_p50_ms=2820 turn_p50_ms=2864 turn_max_ms=3446 rss_peak_mb=47
+
+## real-baseline-local-2 baseline-local localcheck -n 8 -slots 1
+exit=1 wall_s=0.02
+
+stderr 2026/12/17 21:39:44 usage: bench parked|burst|steady|crash|isolated|resume|mix|fanout|soak|users|background|serve|shards|conns [flags]
+
+## default-async4-1 async4 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=5.37
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.2 turns_per_s=15.2 model_calls_per_s=46 alone_s=0.9 p50_s=1.8 p95_s=2.5 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 heap_peak_mb=12 db_kb_per_turn=108.5 cpu_cores=0.87 cpu_ms_per_turn=57.4 command_cpu_ms_per_turn=0.2 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=2.46 db_write_ms_per_turn=2.18 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async8-1 async8 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=3.8
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.7 turns_per_s=23.7 model_calls_per_s=71 alone_s=0.9 p50_s=1.3 p95_s=1.6 p99_s=1.6 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 heap_peak_mb=12 db_kb_per_turn=107.3 cpu_cores=0.94 cpu_ms_per_turn=39.6 command_cpu_ms_per_turn=0.0 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.35 db_write_ms_per_turn=1.34 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async16-1 async16 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=3.7
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.4 turns_per_s=26.4 model_calls_per_s=79 alone_s=0.9 p50_s=1.2 p95_s=1.4 p99_s=1.4 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 heap_peak_mb=11 db_kb_per_turn=108.8 cpu_cores=0.84 cpu_ms_per_turn=31.7 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.14 db_write_ms_per_turn=1.21 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async32-1 async32 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=3.75
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.4 turns_per_s=27.2 model_calls_per_s=82 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 heap_peak_mb=9 db_kb_per_turn=108.1 cpu_cores=1.15 cpu_ms_per_turn=42.3 command_cpu_ms_per_turn=0.1 db_reads_per_turn=100.9 db_writes_per_turn=58.7 db_rows_written_per_turn=58.7 db_read_ms_per_turn=1.69 db_write_ms_per_turn=1.56 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+stderr 2026/12/17 21:40:01 ERROR memory: the user's learning model was not read user=default err="store: the settings of user default: context canceled"
+
+## default-async32-2 async32 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.37
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.3 turns_per_s=27.5 model_calls_per_s=83 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=65 heap_peak_mb=11 db_kb_per_turn=106.8 cpu_cores=1.08 cpu_ms_per_turn=39.3 command_cpu_ms_per_turn=0.1 db_reads_per_turn=100.7 db_writes_per_turn=58.2 db_rows_written_per_turn=58.2 db_read_ms_per_turn=1.53 db_write_ms_per_turn=1.39 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async16-2 async16 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.49
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.4 turns_per_s=26.2 model_calls_per_s=79 alone_s=0.9 p50_s=1.3 p95_s=1.4 p99_s=1.4 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 heap_peak_mb=12 db_kb_per_turn=107.1 cpu_cores=1.03 cpu_ms_per_turn=39.2 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.48 db_write_ms_per_turn=1.32 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async8-2 async8 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=3.1
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.7 turns_per_s=23.7 model_calls_per_s=71 alone_s=0.9 p50_s=1.3 p95_s=1.6 p99_s=1.6 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 heap_peak_mb=12 db_kb_per_turn=112.2 cpu_cores=0.88 cpu_ms_per_turn=37.2 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.31 db_write_ms_per_turn=1.27 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async4-2 async4 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=4.24
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.1 turns_per_s=15.5 model_calls_per_s=47 alone_s=0.9 p50_s=1.7 p95_s=2.4 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 heap_peak_mb=12 db_kb_per_turn=107.5 cpu_cores=0.71 cpu_ms_per_turn=45.7 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.73 db_write_ms_per_turn=1.63 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+stderr 2026/12/17 21:40:13 ERROR memory: the user's learning model was not read user=default err="context canceled"
+
+## default-async8-3 async8 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.78
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.7 turns_per_s=23.6 model_calls_per_s=71 alone_s=0.9 p50_s=1.3 p95_s=1.7 p99_s=1.7 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 heap_peak_mb=12 db_kb_per_turn=108.6 cpu_cores=0.96 cpu_ms_per_turn=40.7 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.60 db_write_ms_per_turn=1.32 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async4-3 async4 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=4.2
+command=fake c=32 slots=32 calls=32 turns=64 total_s=4.1 turns_per_s=15.5 model_calls_per_s=46 alone_s=0.9 p50_s=1.7 p95_s=2.5 p99_s=2.5 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=60 heap_peak_mb=12 db_kb_per_turn=108.6 cpu_cores=0.64 cpu_ms_per_turn=41.2 command_cpu_ms_per_turn=0.2 db_reads_per_turn=101.1 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.83 db_write_ms_per_turn=1.64 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async32-3 async32 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.45
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.3 turns_per_s=27.3 model_calls_per_s=82 alone_s=0.9 p50_s=1.3 p95_s=1.3 p99_s=1.3 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 heap_peak_mb=11 db_kb_per_turn=110.7 cpu_cores=1.00 cpu_ms_per_turn=36.8 command_cpu_ms_per_turn=0.0 db_reads_per_turn=101.0 db_writes_per_turn=58.4 db_rows_written_per_turn=58.4 db_read_ms_per_turn=1.33 db_write_ms_per_turn=1.28 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## default-async16-3 async16 steady -c 32 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+exit=0 wall_s=2.53
+command=fake c=32 slots=32 calls=32 turns=64 total_s=2.4 turns_per_s=26.4 model_calls_per_s=79 alone_s=0.9 p50_s=1.3 p95_s=1.4 p99_s=1.4 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 heap_peak_mb=12 db_kb_per_turn=107.7 cpu_cores=0.94 cpu_ms_per_turn=35.7 command_cpu_ms_per_turn=0.1 db_reads_per_turn=101.0 db_writes_per_turn=58.5 db_rows_written_per_turn=58.5 db_read_ms_per_turn=1.31 db_write_ms_per_turn=1.21 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0
+
+## local-baseline-local-1 baseline-local localcheck -n 8 -slots 1
+exit=0 wall_s=3.68
+sample=0 start_ms=45 first_text_ms=1665 turn_ms=1889 exact=true
+sample=1 start_ms=1901 first_text_ms=2027 turn_ms=2079 exact=true
+sample=2 start_ms=2092 first_text_ms=2162 turn_ms=2215 exact=true
+sample=3 start_ms=2226 first_text_ms=2289 turn_ms=2334 exact=true
+sample=4 start_ms=2345 first_text_ms=2408 turn_ms=2453 exact=true
+sample=5 start_ms=2468 first_text_ms=2531 turn_ms=2576 exact=true
+sample=6 start_ms=2590 first_text_ms=2657 turn_ms=2698 exact=true
+sample=7 start_ms=2701 first_text_ms=3583 turn_ms=3629 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=1 total_s=3.637 turns_per_s=2.20 wait_p50_ms=2345 first_text_p50_ms=2408 turn_p50_ms=2453 turn_max_ms=3629 rss_peak_mb=45
+
+## local-async-local-1 async-local localcheck -n 8 -slots 1
+exit=0 wall_s=7.94
+sample=0 start_ms=17 first_text_ms=1934 turn_ms=1978 exact=true
+sample=1 start_ms=16 first_text_ms=2036 turn_ms=2081 exact=true
+sample=2 start_ms=2087 first_text_ms=2245 turn_ms=2287 exact=true
+sample=3 start_ms=2189 first_text_ms=5097 turn_ms=5146 exact=true
+sample=4 start_ms=2290 first_text_ms=5197 turn_ms=5243 exact=true
+sample=5 start_ms=5160 first_text_ms=7634 turn_ms=7681 exact=true
+sample=6 start_ms=1979 first_text_ms=2139 turn_ms=2183 exact=true
+sample=7 start_ms=5255 first_text_ms=7734 turn_ms=7782 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=2 total_s=7.796 turns_per_s=1.03 wait_p50_ms=2189 first_text_p50_ms=5097 turn_p50_ms=5146 turn_max_ms=7782 rss_peak_mb=48
+
+## local-async-local-2 async-local localcheck -n 8 -slots 1
+exit=0 wall_s=13.31
+sample=0 start_ms=21 first_text_ms=5827 turn_ms=5873 exact=true
+sample=1 start_ms=19 first_text_ms=5720 turn_ms=5770 exact=true
+sample=2 start_ms=5782 first_text_ms=8756 turn_ms=8810 exact=true
+sample=3 start_ms=5887 first_text_ms=8869 turn_ms=8919 exact=true
+sample=4 start_ms=8823 first_text_ms=8978 turn_ms=9022 exact=true
+sample=5 start_ms=8934 first_text_ms=12951 turn_ms=12999 exact=true
+sample=6 start_ms=9035 first_text_ms=13055 turn_ms=13106 exact=true
+sample=7 start_ms=13016 first_text_ms=13166 turn_ms=13222 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=2 total_s=13.234 turns_per_s=0.60 wait_p50_ms=8823 first_text_p50_ms=8978 turn_p50_ms=9022 turn_max_ms=13222 rss_peak_mb=47
+
+## local-baseline-local-2 baseline-local localcheck -n 8 -slots 1
+exit=0 wall_s=8.05
+sample=0 start_ms=15 first_text_ms=4003 turn_ms=4060 exact=true
+sample=1 start_ms=4074 first_text_ms=7120 turn_ms=7169 exact=true
+sample=2 start_ms=7183 first_text_ms=7255 turn_ms=7304 exact=true
+sample=3 start_ms=7317 first_text_ms=7383 turn_ms=7433 exact=true
+sample=4 start_ms=7442 first_text_ms=7508 turn_ms=7556 exact=true
+sample=5 start_ms=7570 first_text_ms=7636 turn_ms=7681 exact=true
+sample=6 start_ms=7696 first_text_ms=7760 turn_ms=7808 exact=true
+sample=7 start_ms=7823 first_text_ms=7888 turn_ms=7933 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=1 total_s=7.942 turns_per_s=1.01 wait_p50_ms=7442 first_text_p50_ms=7508 turn_p50_ms=7556 turn_max_ms=7933 rss_peak_mb=45
+
+## local-baseline-local-3 baseline-local localcheck -n 8 -slots 1
+exit=0 wall_s=71.69
+sample=0 start_ms=15 first_text_ms=3782 turn_ms=3830 exact=true
+sample=1 start_ms=3844 first_text_ms=6666 turn_ms=6711 exact=true
+sample=2 start_ms=6724 first_text_ms=18503 turn_ms=18554 exact=true
+sample=3 start_ms=18568 first_text_ms=18637 turn_ms=18685 exact=true
+sample=4 start_ms=18699 first_text_ms=18766 turn_ms=18817 exact=true
+sample=5 start_ms=18821 first_text_ms=26005 turn_ms=26051 exact=true
+sample=6 start_ms=26066 first_text_ms=66453 turn_ms=66514 exact=true
+sample=7 start_ms=66529 first_text_ms=71492 turn_ms=71548 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=1 total_s=71.554 turns_per_s=0.11 wait_p50_ms=18699 first_text_p50_ms=18766 turn_p50_ms=18817 turn_max_ms=71548 rss_peak_mb=45
+
+## local-async-local-3 async-local localcheck -n 8 -slots 1
+exit=0 wall_s=17.54
+sample=0 start_ms=54 first_text_ms=10609 turn_ms=10653 exact=true
+sample=1 start_ms=49 first_text_ms=10454 turn_ms=10514 exact=true
+sample=2 start_ms=10522 first_text_ms=14360 turn_ms=14417 exact=true
+sample=3 start_ms=10650 first_text_ms=14476 turn_ms=14524 exact=true
+sample=4 start_ms=14433 first_text_ms=16735 turn_ms=16785 exact=true
+sample=5 start_ms=14536 first_text_ms=16842 turn_ms=16890 exact=true
+sample=6 start_ms=16799 first_text_ms=16951 turn_ms=16997 exact=true
+sample=7 start_ms=16900 first_text_ms=17056 turn_ms=17103 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=2 total_s=17.116 turns_per_s=0.47 wait_p50_ms=14433 first_text_p50_ms=16735 turn_p50_ms=16785 turn_max_ms=17103 rss_peak_mb=47
+
+## local-async-local-4 async-local localcheck -n 8 -slots 1
+exit=0 wall_s=2.78
+sample=0 start_ms=13 first_text_ms=1927 turn_ms=1971 exact=true
+sample=1 start_ms=12 first_text_ms=2031 turn_ms=2078 exact=true
+sample=2 start_ms=1976 first_text_ms=2136 turn_ms=2180 exact=true
+sample=3 start_ms=2088 first_text_ms=2239 turn_ms=2282 exact=true
+sample=4 start_ms=2194 first_text_ms=2340 turn_ms=2392 exact=true
+sample=5 start_ms=2297 first_text_ms=2449 turn_ms=2495 exact=true
+sample=6 start_ms=2404 first_text_ms=2554 turn_ms=2601 exact=true
+sample=7 start_ms=2509 first_text_ms=2660 turn_ms=2705 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=2 total_s=2.719 turns_per_s=2.94 wait_p50_ms=2194 first_text_p50_ms=2340 turn_p50_ms=2392 turn_max_ms=2705 rss_peak_mb=47
+
+## local-baseline-local-4 baseline-local localcheck -n 8 -slots 1
+exit=0 wall_s=2.63
+sample=0 start_ms=20 first_text_ms=1565 turn_ms=1613 exact=true
+sample=1 start_ms=1628 first_text_ms=1697 turn_ms=1743 exact=true
+sample=2 start_ms=1755 first_text_ms=1825 turn_ms=1871 exact=true
+sample=3 start_ms=1887 first_text_ms=1955 turn_ms=2001 exact=true
+sample=4 start_ms=2014 first_text_ms=2082 turn_ms=2128 exact=true
+sample=5 start_ms=2142 first_text_ms=2210 turn_ms=2251 exact=true
+sample=6 start_ms=2266 first_text_ms=2339 turn_ms=2386 exact=true
+sample=7 start_ms=2399 first_text_ms=2468 turn_ms=2512 exact=true
+turns=8 slots=1 requests=8 errors=0 failed_turns=0 matched=8 sampled=8 streamed=8 peak_chat=1 total_s=2.528 turns_per_s=3.16 wait_p50_ms=2014 first_text_p50_ms=2082 turn_p50_ms=2128 turn_max_ms=2512 rss_peak_mb=45
+
+## burst-async-2 async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-async-2.csv
+exit=0 wall_s=5.6
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.27 turns_per_s=96.6 p50_s=2.7 p95_s=4.7 p99_s=5.0 per_s_p10=97 per_s_p50=103 per_s_p90=108 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 cpu_ms_per_turn=12.36 probes_at_s:took_s=[1:4.7 1:4.4 1:4.1 1:3.8 2:3.5 2:3.2 2:3.0 3:2.6 3:2.3 3:2.0 4:1.8 4:1.5 4:1.2 4:0.9 5:0.6 5:0.3]
+seconds,in_flight,turns_ended
+0.25,16,0
+0.51,14,27
+0.76,16,48
+1.02,16,80
+1.27,16,102
+1.52,16,128
+1.78,16,155
+2.03,14,181
+2.28,16,207
+2.54,16,231
+2.79,15,260
+3.04,16,288
+3.30,15,309
+3.55,16,337
+3.80,15,361
+4.06,16,389
+4.31,16,415
+4.57,16,441
+4.82,16,468
+5.07,15,492
+
+## burst-baseline-2 baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-baseline-2.csv
+exit=0 wall_s=5.44
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.93 submit_s=0.16 turns_per_s=99.5 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=83 per_s_p50=106 per_s_p90=113 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=68 cpu_ms_per_turn=9.90 probes_at_s:took_s=[0:4.7 1:4.4 1:4.1 1:3.8 2:3.5 2:3.2 2:2.9 3:2.6 3:2.3 3:2.0 3:1.7 4:1.4 4:1.1 4:0.8 5:0.6 5:0.3]
+seconds,in_flight,turns_ended
+0.25,16,0
+0.51,15,24
+0.76,16,49
+1.01,16,80
+1.27,15,104
+1.52,15,132
+1.77,16,160
+2.03,15,187
+2.29,16,214
+2.54,16,240
+2.79,16,267
+3.05,16,294
+3.30,15,320
+3.55,16,349
+3.81,16,374
+4.06,16,400
+4.31,16,427
+4.57,16,453
+4.83,16,479
+5.08,16,510
+
+## burst-baseline-3 baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-baseline-3.csv
+exit=0 wall_s=5.35
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.94 submit_s=0.22 turns_per_s=100.4 p50_s=2.6 p95_s=4.6 p99_s=4.8 per_s_p10=80 per_s_p50=108 per_s_p90=112 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=9.30 probes_at_s:took_s=[1:4.5 1:4.3 1:4.0 1:3.7 2:3.4 2:3.1 2:2.8 3:2.5 3:2.2 3:1.9 4:1.6 4:1.3 4:1.1 4:0.8 5:0.5 5:0.2]
+seconds,in_flight,turns_ended
+0.25,16,0
+0.51,16,32
+0.76,16,49
+1.01,16,80
+1.26,16,111
+1.52,15,134
+1.77,16,160
+2.02,16,191
+2.28,16,215
+2.53,16,240
+2.78,16,271
+3.04,16,298
+3.29,16,321
+3.54,16,351
+3.80,16,378
+4.05,16,404
+4.30,16,431
+4.56,16,457
+4.81,16,485
+5.06,16,511
+
+## burst-async-3 async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 300ms -timeline burst-async-3.csv
+exit=0 wall_s=5.58
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.23 turns_per_s=97.0 p50_s=2.7 p95_s=4.8 p99_s=5.0 per_s_p10=98 per_s_p50=101 per_s_p90=110 peak_in_flight=16 requests=529 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=11.30 probes_at_s:took_s=[1:4.7 1:4.4 1:4.2 1:3.9 2:3.6 2:3.3 2:3.0 3:2.7 3:2.5 3:2.1 4:1.9 4:1.6 4:1.3 4:0.8 5:0.7 5:0.4]
+seconds,in_flight,turns_ended
+0.25,16,0
+0.51,11,26
+0.76,16,48
+1.01,16,78
+1.27,14,101
+1.52,16,128
+1.77,15,154
+2.03,16,177
+2.28,16,207
+2.53,16,232
+2.78,16,256
+3.04,15,285
+3.29,16,308
+3.55,16,336
+3.80,16,360
+4.05,15,386
+4.31,16,414
+4.56,16,437
+4.81,15,465
+5.07,15,491
+
+## users-async-2 async users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=9.53
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=9 alone_s=0.4 jain_others=1.000 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=224 wait_p50_ms=7 wait_p99_ms=257 took_p50_s=0.4 took_p99_s=0.7 took_max_s=0.7
+class=heavy turns=194 wait_p50_ms=2026 wait_p99_ms=2497 took_p50_s=4.4 took_p99_s=4.9 took_max_s=5.0
+
+## users-baseline-2 baseline users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=10.44
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=10 alone_s=0.4 jain_others=0.999 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=33 wait_p50_ms=3930 wait_p99_ms=4262 took_p50_s=4.4 took_p99_s=4.7 took_max_s=4.7
+class=heavy turns=215 wait_p50_ms=3818 wait_p99_ms=4275 took_p50_s=4.4 took_p99_s=4.7 took_max_s=4.8
+
+## users-baseline-3 baseline users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=10.32
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=10 alone_s=0.4 jain_others=0.999 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=33 wait_p50_ms=3962 wait_p99_ms=4262 took_p50_s=4.4 took_p99_s=4.7 took_max_s=4.7
+class=heavy turns=216 wait_p50_ms=3860 wait_p99_ms=4329 took_p50_s=4.4 took_p99_s=4.8 took_max_s=5.0
+
+## users-async-3 async users -users 4 -c 4 -heavy 96 -calls 4 -heavy-calls 8 -slots 16 -d 6s -latency 180ms -jitter 20ms -tool 60ms -rounds 1
+exit=0 wall_s=9.42
+users=4 c=4 heavy=96 calls=4 heavy_calls=8 heavy_limit=8 slots=16 user_slots=0 run_s=9 alone_s=0.4 jain_others=1.000 heavy_peak_in_flight=8 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=221 wait_p50_ms=6 wait_p99_ms=236 took_p50_s=0.4 took_p99_s=0.7 took_max_s=0.7
+class=heavy turns=192 wait_p50_ms=2043 wait_p99_ms=2315 took_p50_s=4.5 took_p99_s=4.7 took_max_s=4.9

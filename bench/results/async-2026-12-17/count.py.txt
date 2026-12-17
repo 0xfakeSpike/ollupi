@@ -1,0 +1,32 @@
+from pathlib import Path
+import os,json,subprocess,re
+d=Path(__file__).resolve().parent
+versions=('baseline','async') if (d/'base').exists() else ('async',)
+for version in versions:
+ root=d/'base' if version=='baseline' else Path.cwd()
+ files={}
+ for rel in ['schedule/policy.go','bench/burst.go']:
+  path=root/rel
+  code=path.read_text()
+  if 'policy.go' in rel:
+   code=code.replace('import ', 'import "sync/atomic"\nimport ',1)+'\nvar QueueReads, QueueRows atomic.Int64\n'
+   code,count=re.subn(r'return (r.Runnable(?:By|After)\(.*?\))',r'rows,err:=\1; QueueReads.Add(1); QueueRows.Add(int64(len(rows)));return rows,err',code)
+   assert count==1
+  else:
+   code=code.replace('import (','import (\n "github.com/0xfakeSpike/ollupi/schedule"',1)
+   code=code.replace('submit := time.Since(startAt)','submit := time.Since(startAt)\n fmt.Printf("submitted reads=%d rows=%d ended=%d\\n",schedule.QueueReads.Load(),schedule.QueueRows.Load(),tr.ended.Load())')
+   code=code.replace('e.stop()', 'e.stop()\n fmt.Printf("finished reads=%d rows=%d ended=%d\\n",schedule.QueueReads.Load(),schedule.QueueRows.Load(),tr.ended.Load())')
+  tmp=d/(version+'-'+path.name)
+  tmp.write_text(code)
+  files[str(path)]=str(tmp)
+ overlay=d/'instrument.json'
+ overlay.write_text(json.dumps({'Replace':files}))
+ exe=d/(version+'-count')
+ env=dict(os.environ,PWD=str(root))
+ subprocess.run(['go','build','-tags','sqlite_fts5','-overlay',str(overlay),'-o',str(exe),'./bench'],check=True,cwd=root,env=env)
+for n in (128,256,512):
+ for version in versions:
+  exe=d/(version+'-count')
+  args=['burst','-n',str(n),'-slots','32','-calls','16','-latency','150ms','-jitter','20ms','-rounds','0','-probe','1h']
+  print(version,*args,flush=True)
+  print(subprocess.check_output([str(exe),*args],timeout=60,text=True),flush=True)

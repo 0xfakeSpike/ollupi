@@ -167,12 +167,10 @@ type SchedulerReader interface {
 	Task(id string) (Task, error)
 }
 
-// SchedulerWriter writes the tasks the scheduler runs. Reader and Tx are the
-// whole view of the store; this is one part of the writes Tx adds.
+// SchedulerWriter claims a background tool immediately before invocation.
+// TaskLaunched and TaskReported maintain the queue on the launching item.
 type SchedulerWriter interface {
-	CreateTask(t Task) error
 	StartTask(id string, at time.Time) error
-	DeleteTask(id string) error
 }
 
 // TodoReader reads a user's todos. Reader and Tx are the whole view of the
@@ -391,6 +389,7 @@ type Page struct {
 }
 
 type Runnable struct {
+	Child  bool // A subagent follows root threads in the scheduler queue.
 	ID     string
 	User   string
 	Thread string
@@ -398,13 +397,15 @@ type Runnable struct {
 	Turn string
 }
 
+// Task is the pending background invocation projected from a tool call item.
 type Task struct {
 	ID      string
 	User    string
 	Thread  string
 	Turn    string
 	Item    string
-	Call    json.RawMessage
+	Call    conversation.ToolCall
+	Caller  json.RawMessage
 	Created time.Time
 	Started *time.Time
 }

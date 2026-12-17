@@ -1,0 +1,89 @@
+baseline burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.5 bound_s=1.2 efficiency=0.83 submit_s=0.04 turns_per_s=88.3 p50_s=0.9 p95_s=1.4 p99_s=1.4 per_s_p10=17 per_s_p50=111 per_s_p90=111 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=10.80 probes_at_s:took_s=[]
+finished reads=193 rows=4604 ended=128
+
+async burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=424 rows=8179 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.5 bound_s=1.2 efficiency=0.80 submit_s=0.05 turns_per_s=85.2 p50_s=0.9 p95_s=1.4 p99_s=1.4 per_s_p10=27 per_s_p50=101 per_s_p90=101 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=62 cpu_ms_per_turn=13.30 probes_at_s:took_s=[]
+finished reads=930 rows=16512 ended=128
+
+baseline burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.7 bound_s=2.4 efficiency=0.90 submit_s=0.07 turns_per_s=95.8 p50_s=1.5 p95_s=2.5 p99_s=2.6 per_s_p10=37 per_s_p50=107 per_s_p90=112 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=65 cpu_ms_per_turn=9.10 probes_at_s:took_s=[]
+finished reads=323 rows=8708 ended=256
+
+async burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=990 rows=24370 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.7 bound_s=2.4 efficiency=0.88 submit_s=0.09 turns_per_s=93.4 p50_s=1.5 p95_s=2.6 p99_s=2.6 per_s_p10=49 per_s_p50=98 per_s_p90=109 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=63 cpu_ms_per_turn=11.48 probes_at_s:took_s=[]
+finished reads=2442 rows=55674 ended=256
+
+baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.94 submit_s=0.14 turns_per_s=100.0 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=86 per_s_p50=105 per_s_p90=112 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=8.40 probes_at_s:took_s=[]
+finished reads=575 rows=16846 ended=512
+
+async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=2086 rows=57952 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.24 turns_per_s=97.2 p50_s=2.6 p95_s=4.8 p99_s=5.0 per_s_p10=100 per_s_p50=100 per_s_p90=111 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 cpu_ms_per_turn=11.34 probes_at_s:took_s=[]
+finished reads=7005 rows=185961 ended=512
+
+async burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=410 rows=7831 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.5 bound_s=1.2 efficiency=0.79 submit_s=0.06 turns_per_s=84.0 p50_s=0.9 p95_s=1.4 p99_s=1.5 per_s_p10=22 per_s_p50=106 per_s_p90=106 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=62 cpu_ms_per_turn=13.35 probes_at_s:took_s=[]
+finished reads=918 rows=15876 ended=128
+
+baseline burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=530 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.5 bound_s=1.2 efficiency=0.81 submit_s=0.04 turns_per_s=86.5 p50_s=0.9 p95_s=1.4 p99_s=1.4 per_s_p10=15 per_s_p50=113 per_s_p90=113 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 cpu_ms_per_turn=10.44 probes_at_s:took_s=[]
+finished reads=195 rows=4654 ended=128
+
+async burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=977 rows=23998 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.8 bound_s=2.4 efficiency=0.86 submit_s=0.09 turns_per_s=92.1 p50_s=1.5 p95_s=2.6 p99_s=2.6 per_s_p10=48 per_s_p50=98 per_s_p90=110 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 cpu_ms_per_turn=11.37 probes_at_s:took_s=[]
+finished reads=2458 rows=56428 ended=256
+
+baseline burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.7 bound_s=2.4 efficiency=0.90 submit_s=0.07 turns_per_s=95.9 p50_s=1.5 p95_s=2.5 p99_s=2.6 per_s_p10=38 per_s_p50=107 per_s_p90=111 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=67 cpu_ms_per_turn=10.19 probes_at_s:took_s=[]
+finished reads=322 rows=8706 ended=256
+
+async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=2074 rows=57568 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.28 turns_per_s=96.8 p50_s=2.7 p95_s=4.8 p99_s=5.0 per_s_p10=94 per_s_p50=104 per_s_p90=108 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=62 cpu_ms_per_turn=11.07 probes_at_s:took_s=[]
+finished reads=6894 rows=182312 ended=512
+
+baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.94 submit_s=0.14 turns_per_s=100.1 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=83 per_s_p50=106 per_s_p90=112 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=64 cpu_ms_per_turn=8.34 probes_at_s:took_s=[]
+finished reads=574 rows=16833 ended=512
+
+baseline burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.4 bound_s=1.2 efficiency=0.83 submit_s=0.03 turns_per_s=88.9 p50_s=0.9 p95_s=1.4 p99_s=1.4 per_s_p10=16 per_s_p50=112 per_s_p90=112 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=65 cpu_ms_per_turn=10.89 probes_at_s:took_s=[]
+finished reads=192 rows=4602 ended=128
+
+async burst -n 128 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=431 rows=8194 ended=0
+n=128 slots=32 calls=16 limit=16 total_s=1.5 bound_s=1.2 efficiency=0.80 submit_s=0.04 turns_per_s=84.9 p50_s=0.9 p95_s=1.4 p99_s=1.4 per_s_p10=18 per_s_p50=110 per_s_p90=110 peak_in_flight=16 requests=129 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=61 cpu_ms_per_turn=11.14 probes_at_s:took_s=[]
+finished reads=949 rows=16211 ended=128
+
+baseline burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=528 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.7 bound_s=2.4 efficiency=0.89 submit_s=0.07 turns_per_s=95.0 p50_s=1.4 p95_s=2.5 p99_s=2.6 per_s_p10=40 per_s_p50=105 per_s_p90=111 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=9.17 probes_at_s:took_s=[]
+finished reads=322 rows=8715 ended=256
+
+async burst -n 256 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=988 rows=24502 ended=0
+n=256 slots=32 calls=16 limit=16 total_s=2.8 bound_s=2.4 efficiency=0.87 submit_s=0.09 turns_per_s=93.0 p50_s=1.5 p95_s=2.6 p99_s=2.6 per_s_p10=48 per_s_p50=97 per_s_p90=111 peak_in_flight=16 requests=257 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=62 cpu_ms_per_turn=10.43 probes_at_s:took_s=[]
+finished reads=2455 rows=56165 ended=256
+
+baseline burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=33 rows=529 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.1 bound_s=4.8 efficiency=0.94 submit_s=0.14 turns_per_s=100.5 p50_s=2.6 p95_s=4.7 p99_s=4.9 per_s_p10=81 per_s_p50=106 per_s_p90=113 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=65 cpu_ms_per_turn=8.46 probes_at_s:took_s=[]
+finished reads=575 rows=16873 ended=512
+
+async burst -n 512 -slots 32 -calls 16 -latency 150ms -jitter 20ms -rounds 0 -probe 1h
+submitted reads=2015 rows=55866 ended=0
+n=512 slots=32 calls=16 limit=16 total_s=5.3 bound_s=4.8 efficiency=0.91 submit_s=0.23 turns_per_s=97.4 p50_s=2.7 p95_s=4.8 p99_s=5.0 per_s_p10=97 per_s_p50=102 per_s_p90=111 peak_in_flight=16 requests=513 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=66 cpu_ms_per_turn=10.79 probes_at_s:took_s=[]
+finished reads=6672 rows=175310 ended=512

@@ -22,13 +22,13 @@ const probeUser = "probe"
 
 func background(args []string) {
 	fs := flag.NewFlagSet("background", flag.ExitOnError)
-	mode := fs.String("mode", "background", "how each long call runs: background (its own queue) or foreground (inside its turn)")
+	mode := fs.String("mode", "background", "how each long call runs: background (report later) or foreground (wait for result)")
 	long := fs.Int("long", 256, "conversations whose turn makes one long call")
 	seconds := fs.Duration("seconds", 30*time.Second, "how long a long call takes")
 	nUsers := fs.Int("users", 64, "users the long conversations belong to, in turn")
 	slots := fs.Int("slots", 32, "agent slots")
-	taskSlots := fs.Int("task-slots", 32, "slots of the background queue")
-	userTaskSlots := fs.Int("user-task-slots", 4, "the most background slots one user may hold")
+	taskSlots := fs.Int("task-slots", 100, "shared foreground and background tool slots")
+	userTaskSlots := fs.Int("user-task-slots", 100, "the most tool slots one user may hold")
 	calls := fs.Int("calls", 64, "model calls the connection and the provider allow in flight")
 	latency := fs.Duration("latency", time.Second, "model latency")
 	jitter := fs.Duration("jitter", 200*time.Millisecond, "model latency varies by up to this much either way")
@@ -152,10 +152,7 @@ func background(args []string) {
 	mu.Unlock()
 	slices.Sort(waits)
 	longTook, probeTook := tr.took(longTurns), tr.took(probes)
-	commands := *slots
-	if *mode == "background" {
-		commands = min(*taskSlots, *nUsers**userTaskSlots)
-	}
+	commands := min(*taskSlots, *nUsers**userTaskSlots)
 	bound := time.Duration((*long+commands-1)/commands) * *seconds
 	probeAlone := 3*(*latency) + 2*(*toolLatency)
 	ms := func(d time.Duration) string { return fmt.Sprintf("%.0f", float64(d)/float64(time.Millisecond)) }

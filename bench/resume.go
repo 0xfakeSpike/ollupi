@@ -26,9 +26,9 @@ func resume(args []string) {
 	answer := strings.Repeat("A paragraph of an answer, about as long as a short reply in a chat. ", 6)
 	open := func(m *model, tr *tracker) (*engine, time.Duration) {
 		at := time.Now()
-		e := newEngine(host.Config{
+		e := newEngineWithCalls(host.Config{
 			Home: dir, Dial: fakeDial(m), Slots: *running + 32,
-		})
+		}, *running)
 		e.Store.Feed().SubscribeAll(tr.on)
 		e.run()
 		return e, time.Since(at)

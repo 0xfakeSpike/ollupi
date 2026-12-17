@@ -69,6 +69,9 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 	}
 	ans := modelAnswer{response: uuid.NewString(), message: cmp.Or(b.item, uuid.NewString()), reasoning: uuid.NewString(), sent: time.Now().UTC(), said: utf16Len(b.text)}
 	publish := func(d llm.Delta) {
+		if ctx.Err() != nil {
+			return
+		}
 		var events []store.Event
 		for _, delta := range ans.hear(s.turn.ID, d) {
 			events = append(events, store.Event{User: s.th.User, Thread: s.th.ID, Delta: &delta})
@@ -169,28 +172,7 @@ func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record c
 		_, ok := e.Body.(conversation.ToolCall)
 		return ok
 	})
-	committed := false
-	err := r.st.Update(ctx, func(tx store.Tx) error {
-		v, err := tx.WorkingView(s.th.ID)
-		if err != nil {
-			return err
-		}
-		heardSince := slices.ContainsFunc(v.ItemsOf(s.turn.ID), func(it conversation.Item) bool {
-			return it.Seq > s.v.Head && (it.Kind == conversation.ItemUserMessage || final && it.Kind == conversation.ItemReport)
-		})
-		if heardSince {
-			// Charge a superseded generation without attaching its text or
-			// actions to what the conversation has since heard.
-			if record.Usage == (conversation.Usage{}) {
-				return nil
-			}
-			record.Truncated, record.Native = nil, nil
-			entries = []conversation.Entry{{Turn: s.turn.ID, Body: record}}
-		} else {
-			committed = true
-		}
-		return tx.Advance(s.th.ID, entries...)
-	})
+	committed, err := r.commitGeneration(ctx, s, &record, entries, final)
 	if err == nil && committed {
 		if record.Truncated != nil {
 			b.logCut(s.turn.ID, record.Truncated, record.Usage)
@@ -199,6 +181,57 @@ func (r *Runner) commitAnswer(ctx context.Context, s *step, b recovery, record c
 		}
 	}
 	return err
+}
+
+func heardSince(v conversation.View, turn string, head int64, final bool) bool {
+	return slices.ContainsFunc(v.ItemsOf(turn), func(it conversation.Item) bool {
+		return it.Seq > head && (it.Kind == conversation.ItemUserMessage || final && it.Kind == conversation.ItemReport)
+	})
+}
+
+// Superseded rechecks the inference in the final failure transaction.
+// A user may have steered after ModelFailed but before TurnEnded.
+func (x *Execution) Superseded(rd store.Reader) (bool, error) {
+	if x.modelHead == 0 {
+		return false, nil
+	}
+	v, err := rd.WorkingView(x.thread)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	active, ok := v.Active()
+	return !ok || active.ID != x.turn || heardSince(v, x.turn, x.modelHead, false), nil
+}
+
+// Successful and failed requests must both yield to newer input.
+func (r *Runner) commitGeneration(ctx context.Context, s *step, record *conversation.ModelResponded, entries []conversation.Entry, final bool) (bool, error) {
+	committed := false
+	err := r.st.Update(ctx, func(tx store.Tx) error {
+		v, err := tx.WorkingView(s.th.ID)
+		if err != nil {
+			return err
+		}
+		if active, ok := v.Active(); !ok || active.ID != s.turn.ID {
+			return nil
+		}
+		if heardSince(v, s.turn.ID, s.v.Head, final) {
+			// Charge a superseded generation without attaching its text or
+			// actions to what the conversation has since heard.
+			if record == nil || record.Usage == (conversation.Usage{}) {
+				return nil
+			}
+			ledger := *record
+			ledger.Truncated, ledger.Native = nil, nil
+			entries = []conversation.Entry{{Turn: s.turn.ID, Body: ledger}}
+		} else {
+			committed = true
+		}
+		return tx.Advance(s.th.ID, entries...)
+	})
+	return committed, err
 }
 
 type modelAnswer struct {
@@ -362,6 +395,9 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error {
 	response := uuid.NewString()
 	resp, err := r.send(ctx, s, response, req, nil, llm.ToolChoiceNone, 0, nil)
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err == nil {
 		err = checkResponse(resp, llm.ToolChoiceNone)
 	}

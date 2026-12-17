@@ -2,6 +2,10 @@
 
 Measures Ollupi's scheduling and persistence, not model quality. The engine is real — the host, the SQLite database, the scheduler, the gateway — and only the model and the tools are simulated. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
+## Asynchronous scheduling
+
+[Queue reads and tool concurrency](results/async-2026-12-17/README.md) compares the initial asynchronous scheduler with the buffered handoff and incremental queue implementation. The report includes the [raw follow-up runs](results/async-2026-12-17/queue-update.log) and the previous default limits.
+
 ## v0.35.41 repeated fairness experiment
 
 [Five users, six pairs of runs](results/v0.35.41/fairness/README.md) reproduce the scheduling trade-off at a scale that fits a laptop. The larger 33-user experiment below used different hardware and timings.
