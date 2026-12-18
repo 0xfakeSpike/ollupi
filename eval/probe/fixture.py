@@ -29,6 +29,7 @@ def sales(root, answers):
     channels = ["online", "store", "partner"]
     start = date(2024, 1, 1)
     by_region_2025 = defaultdict(float)
+    online_2025 = defaultdict(float)
     west_2024_widget = 0
     west_2024_all = 0
     rows = []
@@ -38,9 +39,12 @@ def sales(root, answers):
         product = rnd.choice(list(products))
         qty = rnd.randint(1, 40)
         price = round(products[product] * rnd.uniform(0.9, 1.1), 2)
-        rows.append([d.isoformat(), region, product, qty, f"{price:.2f}", rnd.choice(channels)])
+        channel = rnd.choice(channels)
+        rows.append([d.isoformat(), region, product, qty, f"{price:.2f}", channel])
         if d.year == 2025:
             by_region_2025[region] += qty * price
+            if channel == "online":
+                online_2025[region] += qty * price
         if d.year == 2024 and region == "West":
             west_2024_all += qty
             if product == "Widget":
@@ -52,6 +56,7 @@ def sales(root, answers):
         w.writerow(["date", "region", "product", "qty", "unit_price", "channel"])
         w.writerows(rows)
     answers["sales_rows"] = len(rows)
+    answers["online_2025_by_region"] = {k: round(v, 2) for k, v in online_2025.items()}
     answers["sales_2025_by_region"] = {k: round(v, 2) for k, v in sorted(by_region_2025.items(), key=lambda kv: -kv[1])}
     answers["west_2024_widget_qty"] = west_2024_widget
     answers["west_2024_widget_share"] = round(100 * west_2024_widget / west_2024_all, 2)

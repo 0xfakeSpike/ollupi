@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from trials import Trial, tool_output, when
+from trials import Trial, command_repeats, tool_output, when
 
 
 def clipper(full):
@@ -150,10 +150,14 @@ def show_waste(items, clip):
     found = []
     seen, read_at, responses = {}, {}, []
     calls = [it for it in items if it["type"] == "toolCall"]
+    repeats = {n: (previous, kind) for n, previous, kind in command_repeats(calls)}
     for n, it in enumerate(calls, 1):
         tool, arguments = it["tool"], it.get("arguments", "")
-        key = (tool, arguments)
-        if key in seen and tool != "read_file":
+        key = (it.get("turn", 0), tool, arguments)
+        if n in repeats:
+            previous, kind = repeats[n]
+            found.append((kind, f"call {n} repeats command {previous}: {clip(arguments, 100)}"))
+        elif key in seen and tool not in ("read_file", "run_command"):
             found.append(("repeated", f"call {n} is call {seen[key]} again: {tool} {clip(arguments, 100)}"))
         seen.setdefault(key, n)
         try:

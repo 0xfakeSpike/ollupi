@@ -58,6 +58,41 @@ def number(value, turn=-1, tolerance=0.002):
     return {"kind": "number", "value": value, "turn": turn, "tolerance": tolerance}
 
 
+def delivery_tasks(a):
+    def report(name, value):
+        return {"kind": "numeric-map", "path": "/app/delivery/" + name, "value": value}
+
+    def only(*names):
+        return {"kind": "entries", "path": "/app/delivery", "names": sorted(names)}
+
+    def quote(lines, discount, total):
+        return {"kind": "json-command", "cwd": "/app", "argv": ["python3", "tools/quote.py"],
+                "input": {"lines": lines, "discount": discount}, "value": total}
+
+    counts = {key.split(":")[0]: n for key, n in a["log_errors"].items()}
+    return [
+        {"name": "probe-source-fallback", "tag": "delivery",
+         "messages": ["帮我交付一份错误统计。优先用 logs/summary.json，缺失时从 logs/app.log 统计所有 ERROR 行。"
+                      "在 delivery/ 里只交付 errors.json，内容为一个 JSON 对象，键为组件名（db、payment、http），值为各自的错误行数。"],
+         "checks": [report("errors.json", counts), only("errors.json")]},
+        {"name": "probe-report-revision", "tag": "delivery",
+         "messages": ["按 data/sales.csv 统计 2025 年各地区销售额（qty × unit_price）。在 delivery/ 只放 all.json，"
+                      "格式为 JSON 对象，地区名映射到销售额数字。",
+                      "保留刚才的全渠道报表，另外按相同年份和格式交付一份只统计 online 渠道的 online.json。"
+                      "交付目录最终只留这两份报表。"],
+         "checks": [report("all.json", a["sales_2025_by_region"]), report("online.json", a["online_2025_by_region"]),
+                    only("all.json", "online.json")]},
+        {"name": "probe-quote-cli", "tag": "delivery",
+         "messages": ['修复 tools/invoice.py 的折扣计算，保留已有接口和测试，不要改测试文件。'
+                      '再提供 python3 tools/quote.py 命令，从标准输入读一个 JSON 对象，例如 '
+                      '{"lines":[[2,10]],"discount":0.1}。每行是数量和单价，折扣为减免比例。'
+                      '标准输出只写最终金额这个 JSON 数字，按发票规则保留到分。示例结果为 18。'],
+         "checks": [{"kind": "sha256", "path": "/app/tools/test_invoice.py", "value": a["invoice_test_sha256"]},
+                    {"kind": "command", "cwd": "/app/tools", "argv": ["python3", "-m", "unittest", "-q", "test_invoice"]},
+                    quote([[3, 2.5], [1, 8.03]], 0.2, 12.42), quote([[4, 6.25]], 0, 25), quote([[2, 7]], 1, 0)]},
+    ]
+
+
 def tasks(a):
     by_region = a["sales_2025_by_region"]
     errors = a["log_errors"]
@@ -113,7 +148,7 @@ def tasks(a):
         {"name": "probe-web-fact", "tag": "web",
          "messages": ["Go 1.23 是哪天正式发布的？"],
          "checks": [any_of("2024-08-13", "2024年8月13日", "August 13, 2024", "13 August 2024")]},
-    ]
+    ] + delivery_tasks(a)
 
 
 def write(out, task):

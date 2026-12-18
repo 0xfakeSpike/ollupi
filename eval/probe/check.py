@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
@@ -31,8 +32,32 @@ def numbers(text):
     return found
 
 
+def same_number(got, expected):
+    return type(got) in (int, float) and math.isclose(got, expected, rel_tol=0, abs_tol=1e-7)
+
+
 def run(check, said, items):
     kind = check["kind"]
+    if kind == "entries":
+        path = Path(check["path"])
+        if path.is_symlink() or not path.is_dir():
+            return False, "%s is not a delivery directory" % path
+        got = sorted(p.name for p in path.iterdir())
+        return got == check["names"], "found %s, expected %s" % (got, check["names"])
+    if kind == "numeric-map":
+        path = Path(check["path"])
+        if path.is_symlink() or not path.is_file():
+            return False, "%s is not a regular file" % path
+        got = json.loads(path.read_text())
+        want = check["value"]
+        ok = isinstance(got, dict) and got.keys() == want.keys() and all(same_number(got[k], v) for k, v in want.items())
+        return ok, "%s does not match the expected numeric mapping" % path
+    if kind == "json-command":
+        r = subprocess.run(check["argv"], cwd=check["cwd"], input=json.dumps(check["input"]) + "\n",
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode:
+            return False, "exit %d: %s" % (r.returncode, r.stderr[-500:])
+        return same_number(json.loads(r.stdout), check["value"]), "unexpected amount for %s" % check["input"]
     if kind == "any":
         text = folded(said[check.get("turn", -1)])
         return any(folded(n) in text for n in check["of"]), "none of %s" % check["of"]

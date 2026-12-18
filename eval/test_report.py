@@ -12,6 +12,18 @@ import trials
 
 
 class ReportTest(unittest.TestCase):
+    def test_repeated_commands_compare_observed_results_within_a_turn(self):
+        def call(code, text, turn=0, args='{"program":"make","args":["test"]}'):
+            return dict(tool="run_command", arguments=args, turn=turn,
+                        result={"Output": dict(exit_code=code, stdout=text)})
+
+        calls = [call(1, "a"), call(1, "b"), dict(tool="run_command", result={"Output": {"task": "pending"}}),
+                 call(1, "b", args='{"args":["test"], "program":"make"}'), call(0, "b"), call(0, "b"),
+                 call(0, "b", turn=1), call(0, "b", args="incomplete")]
+        self.assertEqual(list(trials.command_repeats(calls)),
+                         [(2, 1, "changed result"), (4, 2, "same nonzero result"),
+                          (5, 4, "changed result"), (6, 5, "same zero result")])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

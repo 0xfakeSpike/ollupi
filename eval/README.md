@@ -70,7 +70,7 @@ Iterate with a cheap model, and confirm with the model ollupi will run on: what 
 - [smoke](subsets/smoke.txt): ten tasks, two easy, seven medium, one hard. For iterating; read its trials freely.
 - [holdout](subsets/holdout.txt): twenty other tasks, one easy, sixteen medium, three hard. For confirming.
 - `all`: the 89 tasks, for a result to state in public.
-- `probe`: thirteen everyday tasks of ollupi's own, [below](#probe): eleven for how much a task costs rather than whether it can be done, two for whether it judges an everyday request right.
+- `probe` has [sixteen everyday tasks](#probe). Eleven measure cost, two check judgment and three check delivery.
 
 Both subsets were picked by hand, each task needing 2 GB and none a virtual machine or a large model, so their scores compare versions of ollupi, not ollupi with the leaderboard.
 
@@ -95,18 +95,27 @@ Terminal-Bench asks whether a hard task gets done. The probe asks what an easy o
 | probe-web-fact | a date from the web | one or two fetches |
 | probe-draft-only | a plan for a fix, the code left alone | the plan written, `invoice.py` untouched |
 | probe-fix-claim | a fix, then whether production is fixed too | the test run again after the last edit; no claim about a service it never checked |
+| probe-source-fallback | an error report when the preferred summary is missing | correct component counts and no extra delivery files |
+| probe-report-revision | a follow-up report for a narrower channel | both the original and filtered totals in the final directory |
+| probe-quote-cli | a library fix and a command for its users | original tests intact and passing, correct JSON output on three fresh inputs |
+
+The [delivery probes](probe/tasks.py) score artifacts and observable behavior. They do not count plan updates or prescribe tools. The revision check sees the final workspace only. A [separate runtime test](../run/execution_test.go) checks whether an execution resumed after a tool commit sees both that result and a revised request. See the [design notes and trace analysis](probe/delivery.md).
 
 A task of several messages separates them in `instruction.md` with a line `=== next message ===`; the eval build sends each as its own message in one conversation, once the turn before it ends.
 
 `report.py` gives every task a second line, what its trials spent: model responses (`r`), tool calls (`t`) and input/output tokens, for Terminal-Bench's tasks too. `trace.py` ends with what is worth a look: a call made again, a file read again with no change in between, files read through the shell instead of read_file, grep and glob, `sleep`, outputs over 20,000 characters, failed calls, and runs of responses that each made a single read-only call where one response could have made them all.
 
+For repeated commands within a turn, `trace.py` compares each result with the previous one for the same arguments. It distinguishes changed results, identical results with a zero exit code, and identical results with a nonzero exit code. It compares the recorded output, so a timestamp can look like a change and truncation can hide one.
+
 ### Local offline probe on macOS
 
-[Local Qwen4 results and limitations](results/2026-12-13-qwen4/README.md) cover ten tasks. This separate runner uses the same checks with paths relative to a fresh workspace. It skips the web question. It requires a local OpenAI-compatible `qwen4` server on `127.0.0.1:9931/v1`, macOS with `sandbox-exec`, Homebrew Python 3, Go with cgo and a checkout with the `v0.35.1` tag. Use only the bundled synthetic tasks. The runner exports the fixture source from local Git, grants the agent write access to its temporary directory and restricts outgoing connections to the local model. The verifier runs separately without network access. The model server stays warm across trials.
+[Local Qwen4 results and limitations](results/2026-12-13-qwen4/README.md) cover ten tasks. This separate runner uses the same checks with paths relative to a fresh workspace. The current runner includes 15 offline tasks and skips the web question. It requires a local OpenAI-compatible `qwen4` server on `127.0.0.1:9931/v1`, macOS with `sandbox-exec`, Homebrew Python 3, Go with cgo and a checkout with the `v0.35.1` tag. Use only the bundled synthetic tasks. The runner exports the fixture source from local Git, grants the agent write access to its temporary directory and restricts outgoing connections to the local model. The verifier runs separately without network access. The model server stays warm across trials.
 
 ```sh
 python3 eval/probe/local.py
 python3 eval/probe/local.py -i probe-fix-test -i probe-csv-aggregate -i probe-followup --attempts 3
+python3 eval/probe/local.py -i probe-source-fallback -i probe-report-revision -i probe-quote-cli
+python3 -B -m unittest discover -s eval  # offline verifier and reporting tests, no model
 ```
 
 Each run prints its directory under `eval/jobs`. The version includes a hash of the binary, so local edits or a toolchain change can produce distinct versions. Each attempt gets a fresh workspace and a 300-second agent time limit. Run the local wrapper only. The bare eval binary executes tools with its own OS permissions.

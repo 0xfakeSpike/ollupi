@@ -69,6 +69,36 @@ def tool_output(item):
     return result.get("Output", result.get("output"))
 
 
+def command_repeats(calls):
+    """Compare successive observations for the same command within one turn."""
+    last = {}
+    for n, item in enumerate(calls, 1):
+        if item.get("tool") != "run_command":
+            continue
+        out = tool_output(item)
+        if not isinstance(out, dict) or "exit_code" not in out:
+            continue  # No observation yet, e.g. a background task handle.
+        try:
+            args = json.loads(item.get("arguments") or "{}")
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(args, dict) or not args:
+            continue
+        key = (item.get("turn", 0), json.dumps(args, sort_keys=True))
+        observed = tuple(out.get(k) for k in ("work_dir", "exit_code", "stdout", "stderr",
+                                               "signal", "timed_out_after_sec", "truncated"))
+        if key in last:
+            previous, before = last[key]
+            if observed != before:
+                kind = "changed result"
+            elif out["exit_code"] != 0:
+                kind = "same nonzero result"
+            else:
+                kind = "same zero result"
+            yield n, previous, kind
+        last[key] = n, observed
+
+
 @dataclass
 class Cost:
     """What a trial's turns spent: model responses, tool calls and tokens."""
