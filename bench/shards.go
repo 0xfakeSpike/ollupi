@@ -92,7 +92,7 @@ func (l shardLoad) run(n int, viaRouter bool, alone time.Duration) string {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	f := &fleet{url: "ws://" + target}
+	f := &fleet{}
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: users}}
 	conns := make([]*rpcConn, users)
 	var wg sync.WaitGroup
@@ -100,7 +100,7 @@ func (l shardLoad) run(n int, viaRouter bool, alone time.Duration) string {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ws := f.connect(ctx, fmt.Sprintf("user%06d", u), client)
+			ws := f.connect(ctx, fmt.Sprintf("user%06d", u), "ws://"+target, client)
 			conns[u] = newRPCConn(ctx, ws)
 		}()
 	}

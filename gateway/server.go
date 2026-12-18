@@ -318,3 +318,6 @@ func (s *Server) serves(w http.ResponseWriter, r *http.Request, user string) boo
 }
 
 func (s *Server) Connections() int { return s.hub.Count() }
+
+// ConnectionStats returns aggregate counts and timing distributions for this gateway.
+func (s *Server) ConnectionStats() wshub.Stats { return s.hub.Stats() }

@@ -210,9 +210,47 @@ func TestShards(t *testing.T) {
 func TestConns(t *testing.T) {
 	for name, extra := range map[string][]string{"shard": nil, "router": {"-router"}} {
 		t.Run(name, func(t *testing.T) {
-			out := bench(t, append([]string{"conns", "-n", "10,20", "-idle", "1s", "-wait", "1m", "-storm"}, extra...)...)
-			want(t, line(t, out, "connected", "20"), "n", "20")
-			want(t, line(t, out, "back", "20"), "all_back", "true")
+			out := bench(t, append([]string{"conns", "-n", "10,20", "-idle", "1s", "-wait", "1m", "-listeners", "3", "-ramp", "100", "-max-dials", "4", "-storm"}, extra...)...)
+			want(t, line(t, out, "connected", "20"), "n", "20", "listeners", "3", "live", "20", "server_live", "20", "idle_drops", "0")
+			want(t, line(t, out, "back", "20"), "all_back", "true", "live", "20", "server_live", "20")
 		})
+	}
+}
+
+func TestRecoveryCountsOnlyFirstReturnSinceRestart(t *testing.T) {
+	var r recoveryTimes
+	r.record("a", time.Now())
+	start := r.begin()
+	r.record("b", start.Add(-time.Second))
+	r.record("a", start)
+	if r.count() != 1 {
+		t.Fatal("counted an outage before the restart")
+	}
+	first := r.times()[0]
+	r.record("a", start)
+	r.record("b", start)
+	times := r.times()
+	if len(times) != 2 || times[0] != first || times[1] < first {
+		t.Fatal(times)
+	}
+}
+
+func TestStopRetriesBeforeClosingSessions(t *testing.T) {
+	f := &fleet{dials: make(chan struct{}, 1)}
+	f.dials <- struct{}{}
+	attempts, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		f.hold(attempts, t.Context(), "user", "ws://127.0.0.1:0", nil)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("still retrying after cancellation")
+	}
+	if f.failed.Load() != 0 || len(f.dials) != 1 {
+		t.Fatal("cancelled wait changed failure counts or permits")
 	}
 }
