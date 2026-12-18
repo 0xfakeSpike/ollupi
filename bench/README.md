@@ -1,5 +1,7 @@
 # Bench
 
+For task success and work per verified pass with a real model, see [eval](../eval/README.md#saving-metrics). [Measurement guide in Chinese](../docs/performance.md)
+
 These experiments exercise the real Host, SQLite and scheduler with simulated models and tools. Gateway coverage depends on the workload. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
 ## Asynchronous scheduling

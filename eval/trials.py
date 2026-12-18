@@ -80,6 +80,7 @@ class Cost:
     cached: int
     output: int
     read_lines: int
+    tree: dict | None = None
 
     @classmethod
     def read(cls, path):
@@ -89,7 +90,10 @@ class Cost:
         items, usage = data["items"], data["turn"].get("usage") or {}
         calls = [it for it in items if it["type"] == "toolCall"]
         reads = [tool_output(it) for it in calls if it.get("tool") == "read_file"]
+        tree = data.get("tree")
         return cls(
+            tree={k: tree[k] for k in ("children", "responses", "calls", "input", "cached", "output", "complete")}
+            if tree is not None else None,
             read_lines=sum(r["endLine"] - r["startLine"] + 1 for r in reads if isinstance(r, dict)
                            and 1 <= (r.get("startLine") or 0) <= (r.get("endLine") or 0)),
             responses=len({it["responseId"] for it in items if it.get("responseId")}),

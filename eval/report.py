@@ -77,9 +77,12 @@ def export_job(trials, path):
         if t.tested and t.task.startswith("probe-"):
             ctrf = json.loads((t.path / "verifier/ctrf.json").read_text())
             checks = len(ctrf["results"]["tests"])
+        cost = asdict(t.cost) if t.cost else None
+        if cost and cost["tree"] is None:
+            del cost["tree"]  # Preserve the original root-only export format.
         records.append(dict(task=t.task, checks=checks, tested=t.tested, passed=t.passed if t.tested else None,
                             exception=t.exception, seconds=round(t.minutes * 60, 2) if t.minutes is not None else None,
-                            cost=asdict(t.cost) if t.cost else None))
+                            cost=cost))
     report = dict(job=first.job, model=first.model, version=first.version,
                   tested=sum(t.tested for t in trials), passed=sum(t.tested and t.passed for t in trials),
                   trials=records)

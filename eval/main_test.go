@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 // Harbor tasks can start in a plain folder with no repository or remote.
 func TestTaskDirectory(t *testing.T) {
 	if os.Getenv("OLLUPI_TEST_CHILD") == "1" {
+		os.Args = []string{os.Args[0], "-out", "items.json"}
 		main()
 		return
 	}
@@ -38,7 +40,7 @@ func TestTaskDirectory(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: "+`{"id":"x","object":"chat.completion.chunk","created":1,"model":"fake","choices":[{"index":0,"delta":{"content":"task completed"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+		fmt.Fprint(w, "data: "+`{"id":"x","object":"chat.completion.chunk","created":1,"model":"fake","choices":[{"index":0,"delta":{"content":"task completed"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":2,"total_tokens":32}}`+"\n\ndata: [DONE]\n\n")
 	}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -59,5 +61,16 @@ func TestTaskDirectory(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "task completed") {
 		t.Fatalf("eval: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "items.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct{ Tree taskCost }
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Tree != (taskCost{Responses: 1, Input: 30, Output: 2, Complete: true}) {
+		t.Fatalf("saved cost: %+v", saved.Tree)
 	}
 }

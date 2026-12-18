@@ -115,10 +115,13 @@ Each run prints its directory under `eval/jobs`. The version includes a hash of 
 
 ```sh
 python3 eval/report.py --job JOB_NAME --export metrics.json
+python3 eval/efficiency.py metrics.json
 python3 eval/trace.py eval/jobs/JOB_NAME/TRIAL_NAME
 ```
 
 Use the directory name as JOB_NAME. Export after the job ends. The JSON counts individual attempts and includes the model, version, duration, exception type, verifier status and token and tool usage. An attempt missing verification gets a null outcome. The table averages tested attempts within each task, so its denominator is tasks. The default comparison uses only the latest model, orders builds by their last job name, and uses only the newest job for each version and task, even if verification failed. Keep job names chronologically sortable. Use `--all` to inspect other models. Raw jobs may include prompts and tool output. Keep them private.
+
+[efficiency.py](efficiency.py) reports each file separately. It divides all verified attempts’ work, including failures, by the number of passes. Unverified attempts appear separately. Input includes cached tokens. Agent seconds sum individual execution times. Missing costs or zero passes give no per-pass estimate. New exports use `cost.tree` for recorded model responses, tool calls and tokens across the root and its descendants. The original table and older exports cover only the root. Compare like scopes and identical task sets. [Measurement guide in Chinese](../docs/performance.md)
 
 ## Against other harnesses
 

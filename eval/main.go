@@ -145,11 +145,25 @@ func main() {
 		saving.Lock()
 		defer saving.Unlock()
 		var v conversation.View
-		if err := h.Store.Read(context.Background(), func(r store.Reader) (err error) { v, err = r.View(th.ID); return err }); err != nil {
+		var cost taskCost
+		if err := h.Store.Read(context.Background(), func(r store.Reader) error {
+			var err error
+			v, err = r.View(th.ID)
+			if err != nil || *out == "" || len(turns) == 0 {
+				return err
+			}
+			// Only walk descendants at the end of the trial. Interrupted
+			// snapshots explicitly carry an incomplete cost.
+			last, _ := v.TurnOf(turns[len(turns)-1])
+			if last.Ended != nil && (len(turns) == len(messages) || last.Ended.Status != conversation.Completed) {
+				cost = measureTask(v, turns, r.View)
+			}
+			return nil
+		}); err != nil {
 			log.Fatalf("eval: %v", err)
 		}
 		if *out != "" && len(turns) > 0 {
-			if err := writeRun(*out, v, turns); err != nil {
+			if err := writeRun(*out, v, turns, cost); err != nil {
 				log.Printf("eval: %v", err)
 			}
 			// A request is written once the model has answered it, which is
@@ -266,7 +280,7 @@ type runItem struct {
 	CompletedAt  *time.Time                 `json:"completedAt,omitempty"`
 }
 
-func writeRun(path string, v conversation.View, turnIDs []string) error {
+func writeRun(path string, v conversation.View, turnIDs []string, cost taskCost) error {
 	first, _ := v.TurnOf(turnIDs[0])
 	run := runTurn{Status: "inProgress", Model: first.Model, StartedAt: first.QueuedAt}
 	stats := map[string]conversation.ContextStats{}
@@ -298,7 +312,8 @@ func writeRun(path string, v conversation.View, turnIDs []string) error {
 	raw, err := json.MarshalIndent(struct {
 		Turn  runTurn   `json:"turn"`
 		Items []runItem `json:"items"`
-	}{run, items}, "", "  ")
+		Tree  taskCost  `json:"tree"`
+	}{run, items, cost}, "", "  ")
 	if err != nil {
 		return err
 	}
