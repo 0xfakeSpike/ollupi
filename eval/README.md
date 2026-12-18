@@ -7,6 +7,7 @@ The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborfram
 ## Setup, once
 
 - Docker Desktop, with at least 4 GB for its VM.
+- Go 1.26+ and a checkout of [ollupi-sandbox-linux](https://github.com/ollupi/ollupi-sandbox-linux) beside the engine. Set `OLLUPI_SANDBOX_LINUX_SRC` to use a different checkout. The Linux kernel must support Landlock ABI 3 or newer and seccomp filters. Use a disposable task container with a private task directory and resource limits.
 - Harbor: `uv tool install --python 3.12 harbor==0.25.0`. It installs into `~/.local/bin`, which the scripts put on their `PATH`.
 - The model, from the host's environment, which the Harbor agent passes into each task's container (never on a command line):
 
@@ -120,8 +121,10 @@ A score of ollupi's sits next to them only when it was made the way theirs were:
 
 ## How ollupi runs a task
 
-[harbor/ollupi_agent.py](harbor/ollupi_agent.py) is the Harbor agent. It uploads the build into each task's container and runs it there in the task's folder, with the listed provider settings, the task in `OLLUPI_INSTRUCTION` and the model, Harbor's `-m` without its provider prefix, in `OLLUPI_MODEL`.
+[harbor/ollupi_agent.py](harbor/ollupi_agent.py) is the Harbor agent. It uploads the statically linked agent and Linux runner into each task's container and runs it there in the task's folder, with the listed provider settings, the task in `OLLUPI_INSTRUCTION` and the model, Harbor's `-m` without its provider prefix, in `OLLUPI_MODEL`.
 
-The build, [main.go](main.go), runs one task through ollupi's agent and exits: one user, one conversation, a turn for each message of the task (most have one), no gateway. The container is the sandbox, so commands run with full access and nothing asks for approval; a question the model asks is answered that no one is there to answer. It is meant only for a task's container: on any other machine its commands would run on that machine unconfined. It prints the last message, keeps the turns' items in `-out`, rewritten as each completes, and exits 1 when a turn does not complete.
+[main.go](main.go) runs one user and conversation per task with a turn per message and no gateway. It prints the last message, rewrites `-out` as items complete and exits 1 if a turn fails. Questions receive an automated reply.
+
+[Linux Eval](sandbox_linux.go) starts a fresh runner beside the agent and binds the current task directory in place so the verifier can inspect edits. The agent contacts the model separately. Tool subprocesses run offline with workspace-only writes, a restricted system path and a clean environment. Scripts that install packages, start persistent servers, access paths outside the task tree or need network sockets may fail. Record this difference when comparing historical results. A missing runner or unavailable kernel policy fails startup. To run the real directory integration test on Linux, set `OLLUPI_LINUX_SANDBOX_BIN` to the absolute runner path before `go test -tags sqlite_fts5 ./eval`.
 
 Each Harbor trial keeps `agent/ollupi.txt` (the log), `agent/ollupi-items.json` (the turn), `agent/ollupi-prompts.jsonl` (what each model call was sent, one object a line), `verifier/test-stdout.txt` and `result.json` under `eval/jobs/<job>/<task>__<id>/`; [trials.py](trials.py) reads them for the two scripts.

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +20,23 @@ func TestTaskDirectory(t *testing.T) {
 		main()
 		return
 	}
+	dir := t.TempDir()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The directory test also runs on CI without a runner checkout.
+		// Only simulate metadata. No code runs in this stand-in.
+		if strings.HasPrefix(r.URL.Path, "/v1/workspaces/") {
+			switch strings.TrimPrefix(r.URL.Path, "/v1/workspaces/") {
+			case "open":
+				fmt.Fprintf(w, `{"Roots":[%q],"Summary":"test workspace"}`, dir)
+			case "directory", "canonical":
+				fmt.Fprintf(w, "%q", dir)
+			case "close", "check":
+				fmt.Fprint(w, "null")
+			default:
+				http.Error(w, "unsupported operation", 422)
+			}
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: "+`{"id":"x","object":"chat.completion.chunk","created":1,"model":"fake","choices":[{"index":0,"delta":{"content":"task completed"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
@@ -26,8 +44,18 @@ func TestTaskDirectory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTaskDirectory$")
-	cmd.Dir = t.TempDir()
+	cmd.Dir = dir
 	cmd.Env = []string{"OLLUPI_TEST_CHILD=1", "OLLUPI_BASE_URL=" + srv.URL, "OLLUPI_API_KEY=test", "OLLUPI_MODEL=fake", "OLLUPI_INSTRUCTION=hello", "TMPDIR=" + t.TempDir(), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
+	if runtime.GOOS == "linux" {
+		bin := os.Getenv("OLLUPI_LINUX_SANDBOX_BIN")
+		if bin == "" {
+			bin = filepath.Join(t.TempDir(), "metadata-only")
+			if err := os.WriteFile(bin, []byte("#!/bin/sh\necho "+srv.URL+"\nexec /bin/cat >/dev/null\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd.Env = append(cmd.Env, "OLLUPI_LINUX_SANDBOX_BIN="+bin)
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "task completed") {
 		t.Fatalf("eval: %v\n%s", err, out)

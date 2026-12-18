@@ -23,7 +23,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
@@ -36,12 +35,6 @@ var version = "dev"
 const noOneThere = "No one is available to answer: decide for yourself and carry on with the task."
 
 const user = "eval"
-
-// The container is the sandbox. Bind its task directory in place so the
-// verifier sees edits, even when the task has no Git checkout.
-type taskProvider struct{ harnessbox.Provider }
-
-func (taskProvider) LocalFolders() bool { return true }
 
 func main() {
 	log.SetOutput(os.Stderr)
@@ -73,11 +66,16 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	task, shutdown, err := taskSandbox(ctx, home, dir)
+	if err != nil {
+		log.Fatalf("eval: task sandbox: %v", err)
+	}
+	defer shutdown()
 	h, err := host.New(ctx, host.Config{
 		Home: home, Name: "ollupi",
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.Never)},
-		Sandboxes:   map[string]sandbox.Provider{"harness": taskProvider{harnessbox.Provider{Dir: filepath.Join(home, "users")}}},
-		Sandbox:     "harness",
+		Sandboxes:   map[string]sandbox.Provider{"task": task},
+		Sandbox:     "task",
 	})
 	if err != nil {
 		log.Fatalf("eval: %v", err)

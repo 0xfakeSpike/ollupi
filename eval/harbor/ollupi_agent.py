@@ -10,6 +10,7 @@ from harbor.models.agent.context import AgentContext
 
 BUILD_DIR = Path(__file__).resolve().parent.parent / "build"
 BINARY = "/installed-agent/ollupi-eval"
+RUNNER = "/installed-agent/ollupi-sandbox-linux"
 ARCHES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
 
@@ -30,11 +31,12 @@ class Ollupi(BaseInstalledAgent):
         arch = os.environ.get("OLLUPI_EVAL_ARCH") or ARCHES.get(machine)
         if arch not in ("amd64", "arm64"):
             raise ValueError(f"ollupi: unsupported eval architecture {arch or machine}")
-        binary = BUILD_DIR / f"ollupi-eval-linux-{arch}"
-        if not binary.is_file():
-            raise RuntimeError(f"ollupi: {binary} is missing; run eval/build.sh for a {machine} container")
-        await environment.upload_file(binary, BINARY)
-        await self.exec_as_root(environment, command=f"chmod 755 {BINARY}")
+        for name, destination in (("ollupi-eval-linux", BINARY), ("ollupi-sandbox-linux", RUNNER)):
+            binary = BUILD_DIR / f"{name}-{arch}"
+            if not binary.is_file():
+                raise RuntimeError(f"ollupi: {binary} is missing; run eval/build.sh for a {machine} container")
+            await environment.upload_file(binary, destination)
+        await self.exec_as_root(environment, command=f"chmod 755 {BINARY} {RUNNER}")
 
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:
