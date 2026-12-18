@@ -44,7 +44,7 @@ A heavy user runs 1,024 sessions alongside 32 users with eight sessions each. Th
 
 ## Shards
 
-All shard processes, the provider, router and driver share the test machine. Each step runs 4,096 sessions. [Shards](shards.txt)
+All shard processes, the provider, router and driver share the test machine. Each step runs 4,096 sessions over **64 client WebSockets**. Each of the 64 users shares one socket across 64 sessions. The driver sends `thread/start` and `turn/start` requests and reads `turn/changed` notifications. Three turns per session give 12,288 turns per step. Models and tools are simulated. These rates describe completed turns, not network bandwidth. [Raw shard log](shards.txt)
 
 | Shards | Route | Turns/s | p50 (s) | p99 (s) | CPU cores, all processes | Failed turns |
 | --- | --- | --- | --- | --- | --- | --- |

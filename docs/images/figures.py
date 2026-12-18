@@ -1,18 +1,10 @@
-"""Ollupi figures: every README image in one visual system.
+"""Render the Ollupi documentation figures with Python's standard library.
 
-Each figure is 1600 wide and drawn in the desktop app's dusk theme (packages/ui/src/theme.css, [data-theme='dusk'],
-light): paper with the evening's light seeping in at the corners — lavender, peach, mist blue — and a fine grain. A
-header carries the dusk emblem (the little wolf in the evening sky), an eyebrow, a title that states the point and a
-line of context; a footer carries the conditions or the source. Dusk indigo is Ollupi, sunset is the per-agent
-isolation it replaces or the control that loses, the wolf's coat is tool execution, lavender grey is neutral; waiting is
-hatched. Text never takes a series color.
-
-The emblem is the brand's, read from the desktop app's repository (assets/brand/mark-dusk.svg), checked out beside this
-one or wherever OLLUPI_DESKTOP points; the figures written here carry their own copy of it.
-
-Run from anywhere: python3 docs/images/figures.py. The charts' numbers are the bench's output (bench/results and
-bench/compare/results), written in below; the soak is read from bench/results/soak.csv. After a new measurement,
-update both and run this again. The December 18 stress charts read steady.csv and runs.log directly.
+Run python3 docs/images/figures.py. The connection, stress, soak and release
+comparison charts read the archived benchmark output. Older figures use the
+measurements transcribed below. The two standalone diagrams queues.svg and
+ladder.svg are edited directly. Preserve the scale of measured data when
+adding sketch details.
 """
 import csv
 import math
@@ -24,72 +16,69 @@ ROOT = os.path.dirname(os.path.dirname(OUT))
 SOAK_CSV = f"{ROOT}/bench/results/soak.csv"
 W, PAD = 1600, 72
 
-INDIGO, INDIGO_2, INDIGO_DEEP = "#3d3768", "#a69dd4", "#26222f"
-TINT, TINT_2, LINE = "#efeaf7", "#dcd2ee", "#c9bfe2"
-ROSE, ROSE_TINT, ROSE_LINE = "#e0714a", "#f8e0d6", "#efc0ab"
-PINK = "#d4925a"
-INK2, MUTED, FAINT = "#514b5c", "#696373", "#9a93a6"
-GRID, RULE, BASE, PAPER = "#ece7ee", "#e2dce6", "#cdc6d8", "#f6f2f3"
-SHEET = "#fbf9f6"
-FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
+INK, MUTED, FAINT = "#202b39", "#475664", "#556370"
+BLUE, MINT, GOLD, CORAL, LILAC = "#9cd5ff", "#91e4c3", "#ffc451", "#ff875a", "#c8bcff"
+TINT, TINT_2, LINE = "#e1f3ff", "#c6f5e3", "#8296a2"
+ROSE_TINT, ROSE_LINE = "#fff0df", "#c68e76"
+GRID, RULE, BASE, PAPER = "#d4d9d5", "#bfc5c1", "#b7c5d2", "#fffbef"
+FONT = '"Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif'
 MONO = "ui-monospace, 'SF Mono', Menlo, monospace"
 ENV = "Ollupi v0.18.0 · Apple M1 · 8 cores · 8 GB · one SQLite database · simulated model and tools"
 SOURCE = "github.com/0xfakeSpike/ollupi"
 
-DESKTOP = os.environ.get("OLLUPI_DESKTOP", os.path.join(os.path.dirname(ROOT), "ollupi-desktop"))
-WOLF = re.search(r"<svg[^>]*>(.*)</svg>", open(f"{DESKTOP}/assets/brand/mark-dusk.svg").read(), re.S).group(1)
+# Hand-drawn version of the seated Ollupi wolf in ollupi-desktop/assets/brand.
+# Its pointed ears, dark saddle and curled tail stay legible at icon size.
+WOLF = """
+<g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
+<path fill="#ffe0a3" stroke="none" d="M54 21L59 10L62 22Z"/>
+<path fill="#ecaa63" d="M23 94Q9 89 16 72Q21 62 34 54L31 52Q37 48 40 40
+ Q35 26 32 9Q32 4 37 7Q46 12 52 21Q67 18 74 30L90 35Q97 38 90 44
+ Q85 48 74 49Q67 56 68 69L71 86Q77 87 76 92Q76 96 70 96H63Q59 96 59 91
+ Q58 97 53 97H27Z"/>
+<path fill="#423851" stroke="none" d="M15 81Q12 67 36 54L34 52Q40 46 41 38L48 40
+ Q49 51 38 62Q24 73 22 86Z"/>
+<path fill="#fff1ce" stroke="none" d="M37 12Q42 15 48 24L41 28Z
+ M50 44Q62 45 75 39L89 39Q90 45 73 48Q62 58 67 82Q53 74 55 62L50 65Q54 53 50 44Z"/>
+<path fill="none" d="M59 91L57 75M45 70Q53 77 47 87Q54 86 55 92" stroke-width="2.2"/>
+<path fill="#edab65" d="M20 76Q5 74 5 85Q5 97 24 99Q41 101 51 94
+ Q55 90 51 87Q49 85 43 86Q27 89 20 76Z"/>
+<path fill="#423851" stroke="none" d="M37 88L43 87Q51 85 51 90Q52 94 36 97L39 93L35 93Z"/>
+<path fill="none" stroke="#fff7dc" stroke-width="2.8" d="M12 83Q14 80 18 81M46 31L48 30M52 28Q56 26 59 26"/>
+<path fill="none" stroke="#70533e" stroke-width="1.6" d="M30 76L33 72M34 78L38 73M38 79L41 75"/>
+<ellipse cx="58" cy="43" rx="5" ry="2.6" fill="#f77d56" stroke="none"/>
+<ellipse cx="67" cy="34" rx="4.2" ry="5.3" fill="#202b39" stroke="none"/>
+<circle cx="68.3" cy="32.1" r="1.45" fill="white" stroke="none"/>
+<path fill="#202b39" stroke-width="1.8" d="M86 35Q96 34 93 40L90 42Q84 40 86 35Z"/>
+<path fill="none" stroke-width="2.1" d="M71 43Q76 47 82 42"/>
+<path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
+</g>"""
 
 
 def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-class Figure:
-    def __init__(self, h, eyebrow, title, sub, foot_left, foot_right):
-        self.h = h
+class Sheet:
+    def __init__(self, width, height, title, scale=1):
         self.p = [
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}">',
-            '<defs>'
-            f'<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-            f'<rect width="10" height="10" fill="{PAPER}"/><line x1="0" y1="0" x2="0" y2="10" stroke="{BASE}" stroke-width="4"/></pattern>'
-            '<radialGradient id="glow-lavender"><stop offset="0" stop-color="#c4b2ec" stop-opacity=".55"/><stop offset="1" stop-color="#c4b2ec" stop-opacity="0"/></radialGradient>'
-            '<radialGradient id="glow-peach"><stop offset="0" stop-color="#f7cdba" stop-opacity=".6"/><stop offset="1" stop-color="#f7cdba" stop-opacity="0"/></radialGradient>'
-            '<radialGradient id="glow-mist"><stop offset="0" stop-color="#bed0ee" stop-opacity=".5"/><stop offset="1" stop-color="#bed0ee" stop-opacity="0"/></radialGradient>'
-            '<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".95" numOctaves="3" stitchTiles="stitch"/>'
-            '<feColorMatrix values="0 0 0 0 .2 0 0 0 0 .16 0 0 0 0 .28 0 0 0 1.1 -.35"/></filter>'
-            f'<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse">'
-            f'<path d="M0,1 L9,5 L0,9 z" fill="{FAINT}"/></marker>'
-            '</defs>',
-            f'<style>text {{ font-family: {FONT}; fill: {INDIGO_DEEP}; }}'
-            f' .eyebrow {{ font-size: 16px; font-weight: 600; letter-spacing: 3px; fill: {INDIGO}; }}'
-            f' .title {{ font-size: 36px; font-weight: 700; }}'
-            f' .sub {{ font-size: 19px; fill: {MUTED}; }}'
-            f' .kpi {{ font-size: 44px; font-weight: 700; letter-spacing: -0.5px; }}'
-            f' .unit {{ font-size: 21px; font-weight: 600; fill: {INK2}; }}'
-            f' .cap {{ font-size: 17px; fill: {MUTED}; }}'
-            f' .h {{ font-size: 22px; font-weight: 700; }}'
-            f' .hs {{ font-size: 19px; font-weight: 600; }}'
-            f' .b {{ font-size: 17px; fill: {INK2}; }}'
-            f' .s {{ font-size: 15px; fill: {MUTED}; }}'
-            f' .code {{ font-family: {MONO}; font-weight: 700; fill: {INDIGO}; }}'
-            f' .tick {{ font-size: 16px; fill: {MUTED}; }}'
-            f' .lab {{ font-size: 17px; fill: {INK2}; }}'
-            f' .val {{ font-size: 17px; font-weight: 600; }}'
-            f' .chip {{ font-size: 15px; font-weight: 600; }}'
-            f' .foot {{ font-size: 15px; fill: {FAINT}; }}</style>',
-            f'<rect width="{W}" height="{h}" fill="{SHEET}"/>',
-            f'<ellipse cx="0" cy="{h}" rx="{W * 0.55}" ry="{h * 0.7}" fill="url(#glow-lavender)"/>',
-            f'<ellipse cx="{W}" cy="0" rx="{W * 0.5}" ry="{h * 0.6}" fill="url(#glow-peach)"/>',
-            f'<ellipse cx="{W}" cy="{h}" rx="{W * 0.4}" ry="{h * 0.55}" fill="url(#glow-mist)"/>',
-            f'<rect width="{W}" height="{h}" filter="url(#grain)" opacity=".28"/>',
-            f'<svg x="{PAD}" y="40" width="68" height="68" viewBox="0 0 100 100">{WOLF}</svg>',
-            f'<text class="eyebrow" x="{PAD + 92}" y="62">{esc(eyebrow)}</text>',
-            f'<text class="title" x="{PAD + 92}" y="104">{esc(title)}</text>',
-            f'<text class="sub" x="{PAD}" y="152">{esc(sub)}</text>',
-            f'<line x1="{PAD}" y1="{h - 60}" x2="{W - PAD}" y2="{h - 60}" stroke="{RULE}" stroke-width="2"/>',
-            f'<text class="foot" x="{PAD}" y="{h - 28}">{esc(foot_left)}</text>',
-            f'<text class="foot" x="{W - PAD}" y="{h - 28}" text-anchor="end" style="font-family: {MONO}">{esc(foot_right)}</text>',
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width * scale}" height="{height * scale}" stroke-linecap="round" stroke-linejoin="round">',
+            f'<title>{esc(title)}</title>',
+            '<defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse">'
+            f'<rect width="15" height="15" fill="{PAPER}"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern>'
+            '<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            f'<rect width="10" height="10" fill="{PAPER}"/><path d="M0 0V10" stroke="{BASE}" stroke-width="3"/></pattern>'
+            '<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse">'
+            f'<path d="M0 1L9 5L0 9L2 5Z" fill="{INK}"/></marker></defs>',
+            f'<rect width="{width}" height="{height}" fill="url(#paper)"/>',
+            f'<style>text {{ font-family: {FONT}; fill: {INK}; font-weight: 600 }}</style>',
         ]
+
+    def wolf(self, x, y, scale=1):
+        self.add(f'<g transform="translate({x} {y}) scale({scale})">{WOLF}</g>')
+
+    def highlight(self, x, y, width, color, stroke=11):
+        self.add(f'<path d="M{x} {y}q{width * .5} -4 {width} -1" stroke="{color}" stroke-width="{stroke}" fill="none"/>')
 
     def add(self, s):
         self.p.append(s)
@@ -98,22 +87,61 @@ class Figure:
         st = f' style="{style}"' if style else ""
         self.p.append(f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}"{st}>{esc(s)}</text>')
 
-    def card(self, x, y, w, h, fill="#ffffff", stroke=LINE, r=14, dash=False, sw=2):
-        d = ' stroke-dasharray="8 6"' if dash else ""
-        self.p.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
+    def save(self, name):
+        with open(f"{OUT}/{name}", "w") as f:
+            f.write("\n".join(self.p + ["</svg>"]) + "\n")
 
-    def block(self, x, y, w, h, fill, label="", ink="#ffffff", r=8):
-        self.p.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" rx="{r}" fill="{fill}"/>')
+
+class Figure(Sheet):
+    def __init__(self, h, eyebrow, title, sub, foot_left, foot_right):
+        super().__init__(W, h, title)
+        self.add(f"""<style>
+.eyebrow {{ font-size:17px; letter-spacing:2px }}
+.title {{ font-size:34px; font-weight:700 }}
+.sub, .hs {{ font-size:19px }}
+.kpi {{ font-size:42px; font-weight:700 }}
+.unit, .h {{ font-size:22px; font-weight:700 }}
+.cap, .b, .lab, .val {{ font-size:17px }}
+.sub, .cap, .s, .tick, .foot {{ fill:{MUTED} }}
+.s, .chip, .foot {{ font-size:15px }}
+.tick {{ font-size:16px }}
+.code {{ font-family:{MONO} }}
+</style>""")
+        self.wolf(112, 78, 1.04)
+        self.highlight(191, 58, 75, BLUE, 13)
+        self.text(189, 59, eyebrow, "eyebrow")
+        self.text(189, 106, title, "title")
+        self.text(PAD, 152, sub, "sub")
+        self.add(f'<path d="M{PAD} {h - 60}q730 -3 1456 0" fill="none" stroke="{MUTED}" stroke-width="1.8"/>')
+        self.text(PAD, h - 28, foot_left, "foot")
+        self.text(W - PAD, h - 28, foot_right, "foot", "end", f"font-family:{MONO}")
+
+    def card(self, x, y, w, h, fill="#fffef8", stroke=INK, r=14, dash=False, sw=2):
+        d = ' stroke-dasharray="8 6"' if dash else ""
+        self.add(f'<rect x="{x+4}" y="{y+5}" width="{w}" height="{h}" rx="{r}" fill="{INK}" opacity=".12"/>')
+        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
+        if w >= 210 and h >= 40:
+            self.add(f'<path d="M{x+w-34} {y+h-8}l6 -8m2 8l8 -11m0 11l6 -8" fill="none" stroke="{FAINT}" stroke-width="1.6"/>')
+
+    def block(self, x, y, w, h, fill, label="", ink=INK, r=8):
+        if w <= 0:
+            return
+        self.add(f'<rect x="{x:.2f}" y="{y}" width="{w:.2f}" height="{h}" rx="{r}" fill="{fill}" stroke="{INK}" stroke-width="{min(2.4,w):.2f}"/>')
         if label:
             self.text(x + w / 2, y + h / 2 + 6, label, "chip", "middle", f"fill:{ink}")
+        elif w >= 42:
+            self.add(f'<path d="M{x+6} {y+12}v-6h24" fill="none" stroke="white" stroke-width="3"/>')
+            self.add(f'<path d="M{x+w-23:.1f} {y+11}l4 -6m2 6l4 -6m2 6l4 -6" stroke="{MUTED}" stroke-width="1.5"/>')
+            ticks = "".join(f"M{x+i} {y+h-1}v-{9 if i%60==0 else 5}" for i in range(12, int(w)-3, 12))
+            self.add(f'<path d="{ticks}" stroke="{INK}" stroke-width="1.3"/>')
 
     def arrow(self, d, dash=False):
         st = ' stroke-dasharray="7 6"' if dash else ""
-        self.p.append(f'<path d="{d}" fill="none" stroke="{FAINT}" stroke-width="2" marker-end="url(#arrow)"{st}/>')
+        self.add(f'<path d="{d}" fill="none" stroke="{FAINT}" stroke-width="2" marker-end="url(#arrow)"{st}/>')
 
     def kpis(self, items, y=196):
         width = (W - 2 * PAD) / len(items)
-        self.add(f'<rect x="{PAD}" y="{y}" width="{W - 2 * PAD}" height="124" rx="16" fill="{TINT}"/>')
+        self.card(PAD, y, W - 2 * PAD, 124, TINT)
         for i, (value, unit, caption) in enumerate(items):
             x = PAD + i * width + 32
             if i:
@@ -129,7 +157,7 @@ class Figure:
             self.text(cx, y + 6, label, "lab")
             if bars:
                 cx -= 28
-                self.add(f'<rect x="{cx}" y="{y - 9}" width="18" height="18" rx="4" fill="{color}"/>')
+                self.add(f'<rect x="{cx}" y="{y - 9}" width="18" height="18" rx="4" fill="{color}" stroke="{INK}" stroke-width="2"/>')
                 cx -= 28
                 continue
             cx -= 42
@@ -137,15 +165,259 @@ class Figure:
             self.add(f'<line x1="{cx}" y1="{y}" x2="{cx + 30}" y2="{y}" stroke="{color}" stroke-width="{3 if dashed else 5}" stroke-linecap="round"{d}/>')
             cx -= 28
 
-    def save(self, name):
-        with open(f"{OUT}/{name}", "w") as f:
-            f.write("\n".join(self.p + ["</svg>"]) + "\n")
 
+def connections():
+    """Each point is a client progress sample from the same local run."""
+    rows, steps = [], []
+    with open(f"{ROOT}/bench/results/conns-2026-12-18/ladder.log") as log:
+        for line in log:
+            if '"event":"teardown"' in line:
+                break
+            if line.startswith("step "):
+                steps.append(dict(field.split("=", 1) for field in line.split()[1:]))
+            m = re.match(r"2026/12/18 (\d+):(\d+):(\d+) live=(\d+) drops=(\d+)", line)
+            if m:
+                h, minute, s, n, drops = map(int, m.groups())
+                rows.append((3600 * h + 60 * minute + s, n, drops))
+
+    # The labels describe these three specific holds. Fail on a different run.
+    holds = [(int(s["n"]), float(s["idle_s"]), int(s["idle_drops"])) for s in steps]
+    if holds != [(80000, 180, 0), (85000, 180, 0), (90000, 180, 143)] or rows[-1][2] != 143:
+        raise ValueError("Connection milestones changed. Review the figure annotations.")
+    start, end = rows[0][0], rows[-1][0]
+
+    def x(t):
+        return 60 + 622 * (t - start) / (end - start)
+
+    def y(n):
+        return 229 - 163 * n / 90000
+
+    path = " L".join(f"{x(t):.2f} {y(n):.2f}" for t, n, _ in rows)
+    for zh, suffix in [(True, "-zh"), (False, "")]:
+        title = "单分片长连接压测" if zh else "One shard · WebSockets"
+        f = Sheet(720, 300, f"Ollupi · {title}", scale=2)
+
+        def label(text, cx, cy, size=16, color=INK, align="middle"):
+            f.text(cx, cy + size * .33, text, "label", align, f"font-size:{size}px;fill:{color};font-weight:700")
+
+        f.highlight(26, 36, 70, BLUE)
+        label("Ollupi", 59, 27, 25)
+        label(title, 109, 28, 21 if zh else 18, align="start")
+        f.add(f'<path d="M60 229L{path}L682 229Z" fill="{BLUE}" opacity=".29"/>')
+        for n in range(0, 80001, 20000):
+            if n:
+                f.add(f'<path d="M60 {y(n):.1f}H683" stroke="{RULE}" stroke-dasharray="3 6"/>')
+            tick = f"{n//10000} 万" if zh else f"{n//1000}k"
+            label(tick if n else "0", 48, y(n), 16, MUTED, "end")
+        f.add(f'<path d="M60 62Q59 165 60 229Q350 230 695 229" fill="none" stroke="{INK}" stroke-width="2"/>')
+        f.add(f'<path d="M60 57l-5 11 5 -3 5 3Z M698 229l-11 -5 3 5 -3 5Z" fill="{INK}"/>')
+        for sec in range((start // 60 + 1) * 60, end, 240):
+            f.add(f'<path d="M{x(sec):.1f} 229v5" stroke="{INK}" stroke-width="1.8"/>')
+            label(f"{sec//3600}:{sec//60%60:02}", x(sec), 247, 16, MUTED)
+        for color, width in [(BLUE, 8.6), (INK, 2.5)]:
+            f.add(f'<path d="M{path}" fill="none" stroke="{color}" stroke-width="{width}"/>')
+        for target, mid, color in [(80000, 359, BLUE), (85000, 496, MINT), (90000, 629, "#ffb797")]:
+            first = next(t for t, n, _ in rows if n == target)
+            f.add(f'<circle cx="{x(first):.1f}" cy="{y(target):.1f}" r="6" fill="{color}" stroke="{INK}" stroke-width="2.2"/>')
+            f.highlight(mid - 40, y(target) - 17, 80, color)
+            label(f"{target:,}", mid, y(target) - 23, 23)
+        f.add(f'<path d="M545 40l2 -11M550 43l11 -8M554 48l8 -1" stroke="{INK}" stroke-width="2.3"/>')
+        for route in ("M502 86Q507 94 500 110", "M633 75Q643 94 637 113"):
+            f.add(f'<path d="{route}" fill="none" stroke="{MUTED}" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#arrow)"/>')
+        f.add('<ellipse cx="324" cy="210" rx="39" ry="4" fill="#303442" opacity=".12"/>')
+        f.wolf(333, 164, 1)
+        for a, b, scale, color in [(273, 131, .63, GOLD), (390, 132, .48, MINT), (274, 188, .43, CORAL)]:
+            f.add(f'<path transform="translate({a} {b}) scale({scale})" d="M0 -13Q1 -2 10 0Q1 2 0 13Q-2 2 -10 0Q-1 -2 0 -13Z" fill="{color}" stroke="{INK}" stroke-width="2"/>')
+        f.add(f"""<g transform="translate(493 157) rotate(-2)">
+<rect x="-72" y="-36" width="150" height="80" rx="10" fill="{INK}" opacity=".15"/>
+<path d="M-65 -40Q0 -42 64 -40Q74 -40 74 -30L75 30Q75 40 65 40L-64 40Q-75 40 -75 30L-75 5L-87 -3L-75 -11L-75 -30Q-75 -40 -65 -40Z" fill="{MINT}" stroke="{INK}" stroke-width="2.2"/>
+<path d="M-68 -23V-29Q-68 -34 -62 -34H-43M-38 -34h3" stroke="white" stroke-width="3" fill="none"/>
+<path d="M51 35l5 -7M57 35l7 -10M64 35l5 -7" stroke="{MUTED}" stroke-width="1.4"/>""")
+        label("180 秒" if zh else "180 s", 0, -16, 21)
+        label("零掉线" if zh else "0 drops", 0, 12, 28)
+        f.add('</g><g transform="translate(637 157) rotate(3)">')
+        label("掉线" if zh else "Drops", 0, -18, 18)
+        f.highlight(-32, 15, 67, "#ffbd98")
+        label(str(rows[-1][2]) + (" 次" if zh else ""), 0, 9, 21)
+        f.add('</g>')
+        caption = ("Apple M6  ·  本机直连  ·  空闲 WebSocket  ·  每档 180 秒" if zh else
+                   "Apple M6  ·  Local loopback  ·  Idle WebSockets  ·  180 s per step")
+        label(caption, 360, 279, 16, MUTED)
+        f.save(f"bench-connections{suffix}.svg")
+
+
+def message_path():
+    """Trace a turn inside a shard, including its return paths and wait states."""
+    for zh, suffix in [(True, "-zh"), (False, "")]:
+        def t(cn, en):
+            return cn if zh else en
+
+        title = t("单分片运行架构", "Inside a single shard")
+        f = Sheet(1120, 1096, title, scale=2)
+        f.add("<desc>" + t(
+            "网关将请求交给 app，写入 SQLite 后，Feed 通知网关与两个调度器。模型和工具分别排队，结果写回同一分片。",
+            "The gateway passes commands to app. SQLite commits notify the gateway and both schedulers via the feed. Models and tools use separate limits and commit their results."
+        ) + "</desc>")
+
+        def text(x, y, s, size=18, color=INK, anchor="middle", weight=700):
+            f.text(x, y, s, "label", anchor, f"font-size:{size}px;fill:{color};font-weight:{weight}")
+
+        def arrow(path, event=False):
+            style = f'stroke="{MUTED}" stroke-dasharray="5 6"' if event else f'stroke="{INK}"'
+            f.add(f'<path d="{path}" fill="none" {style} stroke-width="2.4" marker-end="url(#arrow)"/>')
+
+        def panel(x, y, w, h, color):
+            f.add(f'<rect x="{x+4}" y="{y+5}" width="{w}" height="{h}" rx="17" fill="{INK}" opacity=".12"/>')
+            f.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="17" fill="{color}" stroke="{INK}" stroke-width="2.5"/>')
+            f.add(f'<path d="M{x+8} {y+25}q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>')
+            f.add(f'<path d="M{x+w-34} {y+h-9}l5 -7m3 7l7 -10m1 10l6 -8" stroke="{MUTED}" stroke-width="1.6"/>')
+
+        def icon(x, y, art, scale=1, tilt=-5):
+            f.add(f'<g transform="translate({x} {y}) rotate({tilt}) scale({scale})" fill="#fffef8" stroke="{INK}" stroke-width="2.6">{art}</g>')
+
+        def slots(x, y, fill):
+            for k in range(3):
+                f.add(f'<rect x="{x+22*k}" y="{y}" width="16" height="23" rx="4" fill="{fill}" stroke="{INK}" stroke-width="2"/>')
+                f.add(f'<path d="M{x+22*k+4} {y+9}v-5h5" stroke="white" fill="none" stroke-width="2"/>')
+
+        def note(x, y, cn, en):
+            text(x, y, t(cn, en), 17, MUTED, weight=600)
+
+        # The top row follows a command. Replies and feed events travel back to the client.
+        f.highlight(39, 56, 108, BLUE, 17)
+        text(37, 57, "Ollupi", 35, anchor="start")
+        text(170, 57, title, 30, anchor="start")
+        arrow("M668 47h44")
+        text(724, 53, t("请求与写入", "Calls & writes"), 17, anchor="start")
+        arrow("M874 47h44", True)
+        text(930, 53, t("事件与唤醒", "Events & wakeups"), 17, anchor="start")
+
+        panel(36, 96, 174, 158, TINT)
+        icon(123, 143, f'''<rect x="-34" y="-24" width="68" height="45" rx="6" fill="{BLUE}"/>
+<path d="M-34 21H34L41 27Q40 31 34 31H-35Q-40 31 -41 27Z"/>
+<path d="M-23 -11H24M-23 -2H7M-23 8H17" fill="none" stroke="white" stroke-width="4"/>''', .95, 1)
+        text(123, 207, t("客户端", "Client"), 23)
+        note(123, 235, "桌面端 · iOS", "Desktop · iOS")
+
+        panel(272, 96, 194, 158, TINT)
+        icon(369, 145, f'''<rect x="-32" y="-21" width="64" height="43" rx="6"/>
+<path d="M-30 -18L0 6L30 -18M-30 19L-9 0M30 19L9 0" fill="none"/>
+<circle cy="5" r="5" fill="{CORAL}"/>''')
+        text(369, 207, t("网关", "Gateway"), 23)
+        note(369, 235, "WS · JSON-RPC", "WS · JSON-RPC")
+        arrow("M214 156H266")
+        arrow("M268 193H216", True)
+
+        panel(528, 96, 168, 158, "#fff1c8")
+        icon(612, 145, f'''<rect x="-22" y="-25" width="45" height="53" rx="6"/>
+<rect x="-10" y="-29" width="20" height="9" rx="3" fill="{GOLD}"/>
+<path d="M-12 -8l4 4 8 -9M5 -8h9M-12 6h25M-12 15h16" fill="none"/>''', 1, 5)
+        text(612, 207, "app", 23)
+        note(612, 235, "消息 · 审批", "Send · Decide")
+        arrow("M470 174H522")
+        arrow("M700 174H756")
+
+        panel(762, 96, 274, 158, "#ebe6ff")
+        icon(813, 144, f'''<path d="M-30 -18V18A30 10 0 0 0 30 18V-18Z" fill="{LILAC}"/>
+<ellipse cy="-18" rx="30" ry="10"/>
+<path d="M-30 -2A30 10 0 0 0 30 -2" fill="none"/>
+<path d="M-23 -8V14" stroke="white" stroke-width="3"/>''', .92, 2)
+        text(932, 143, "SQLite", 25)
+        note(932, 168, "会话日志与任务", "Log & tasks")
+        text(899, 204, "store.Update", 19)
+        note(899, 233, "单写入 · 4 路快照读", "1 writer · 4 snapshot readers")
+
+        # The feed also carries live text deltas that bypass SQLite.
+        arrow("M898 258V309", True)
+        note(968, 291, "提交后", "Commit")
+        arrow("M369 310V260", True)
+        note(458, 291, "通知与流式增量", "Changes + deltas")
+        panel(272, 315, 764, 76, "#c8f5e4")
+        slots(298, 341, MINT)
+        text(443, 361, "store.Feed", 24)
+        text(777, 360, t("按提交顺序分发事件，也转发流式增量", "Ordered commit events and live text deltas"), 19)
+        arrow("M123 311V260", True)
+        text(123, 343, t("断线重连", "Reconnect"), 20)
+        note(123, 370, "按 seq 重读状态", "Re-read by seq")
+
+        # Separate session ownership, model admission and tool execution.
+        arrow("M323 394V464", True)
+        note(222, 433, "会话可运行", "Runnable thread")
+        arrow("M889 394V464", True)
+        note(973, 433, "后台任务", "Task launch")
+        arrow("M556 467V396", True)
+        note(606, 433, "流式增量", "Delta")
+        panel(36, 470, 322, 184, TINT)
+        slots(62, 500, BLUE)
+        text(235, 520, t("会话调度器", "Agent scheduler"), 22)
+        text(197, 559, "schedule.Agents", 19)
+        note(197, 592, "就绪队列与恢复队列", "Ready and resume queues")
+        note(197, 621, "分片与用户槽位上限", "Shard and per-user slot limits")
+        arrow("M362 549H417")
+        arrow("M419 580H364", True)
+        panel(423, 470, 266, 184, "#fff0c3")
+        f.wolf(476, 529, .88)
+        text(595, 516, "Runner", 24)
+        text(595, 548, "agent.Next", 18)
+        note(556, 592, "读取会话状态，决定下一步", "Read state and pick a step")
+        note(556, 621, "分派调用或结束轮次", "Hand off or end the turn")
+        arrow("M694 547H749")
+        text(721, 530, t("前台", "Batch"), 15, MUTED)
+        arrow("M751 580H695", True)
+        panel(755, 470, 281, 184, "#ebe6ff")
+        slots(777, 500, LILAC)
+        text(949, 520, t("工具调度器", "Tool scheduler"), 21)
+        text(895, 559, "schedule.Tools", 19)
+        note(895, 592, "前台批次与后台任务", "Foreground and background")
+        note(895, 621, "共用工具槽位", "share the same tool slots")
+
+        # After a restart the scheduler reads a fresh snapshot before applying newer events.
+        arrow("M194 710V660", True)
+        panel(36, 715, 322, 142, "#fffef8")
+        icon(85, 758, '<path d="M-12 -10A16 16 0 1 0 13 -9M-14 -22L-13 -9L0 -11" fill="none"/>', 1, -10)
+        text(222, 765, t("重启或通知溢出", "Restart or overflow"), 21)
+        note(197, 802, "重新读取 SQLite 快照", "Reload a SQLite snapshot")
+        note(197, 830, "各调度器重建就绪队列", "Rebuild each ready queue")
+        arrow("M529 658V709")
+        arrow("M584 710V660", True)
+        note(628, 692, "响应", "Reply")
+        arrow("M895 658V709")
+        panel(423, 715, 266, 142, "#daf7eb")
+        icon(470, 759, f'<path d="M0 -22Q2 -4 19 0Q2 3 0 22Q-2 3 -19 0Q-2 -3 0 -22Z" fill="{MINT}"/>')
+        text(592, 766, t("模型请求", "Model calls"), 22)
+        note(556, 802, "按连接配额排队", "Queue by connection limit")
+        note(556, 830, "流式推理", "Stream the response")
+        panel(755, 715, 281, 142, "#ebe6ff")
+        icon(800, 759, '<path d="M-16 10L-4 -3C-7 -13 0 -20 11 -18L5 -11L12 -5L18 -11Q22 3 5 4L-8 18Q-17 23 -16 10Z"/>')
+        text(931, 766, t("工具执行", "Tool execution"), 21)
+        note(895, 802, "内置工具 · MCP · 设备", "Built-ins · MCP · Devices")
+        note(895, 830, "文件与命令在沙箱中执行", "Sandboxed files and commands")
+
+        # The return rail ends at the same write transaction as incoming commands.
+        arrow("M461 658V676Q461 685 451 685H401Q390 685 390 697V886Q390 891 380 891H221Q210 891 210 902")
+        f.add('<g transform="translate(382 803) rotate(-90)">')
+        text(0, 0, t("结束轮次", "End turn"), 15, MUTED)
+        f.add('</g>')
+        arrow("M556 861V902")
+        arrow("M895 861V902")
+        panel(36, 908, 1000, 66, "#ffdfce")
+        text(158, 949, t("结果写回日志", "Commit results"), 21)
+        text(655, 949, "ModelResponded   ·   ToolResult   ·   TaskReported   ·   TurnEnded", 18)
+        arrow("M1040 941H1065Q1082 941 1082 924V192Q1082 174 1065 174H1042")
+        f.highlight(45, 1022, 166 if zh else 182, MINT, 15)
+        text(44, 1022, t("模型或前台工具", "Model / foreground tool"), 20 if zh else 16, anchor="start")
+        text(245, 1022, t("完成交接后让出 Agent 槽位，保留会话执行权，结果返回后可继续决策。",
+                          "Handoff frees the agent slot. The scheduler keeps ownership while waiting."), 18, anchor="start")
+        f.highlight(45, 1064, 166, GOLD, 15)
+        text(44, 1064, t("等待审批或回答", "User input"), 20, anchor="start")
+        text(245, 1064, t("同时释放槽位和会话执行权，用户回复写入日志后重新排队。",
+                          "The scheduler releases the slot and thread ownership. A reply requeues the thread."), 18, anchor="start")
+        f.save(f"message-path{suffix}.svg")
 
 
 def architecture():
-    f = Figure(1370, "OLLUPI · ARCHITECTURE", "One write path, one feed, every session in one process",
-               "Every change is one transaction through one writer; after it commits, the store tells its feed, and each listener reads the store again",
+    f = Figure(1370, "OLLUPI · ARCHITECTURE", "One write path and one event feed per shard",
+               "A single writer commits changes to SQLite. The feed notifies subscribers in commit order.",
                "Events only wake: whoever hears one reads the store, so a missed event loses no work", SOURCE)
     f.card(560, 196, 480, 56, TINT, LINE)
     f.text(800, 231, "ollupi-desktop · other clients", "hs", "middle")
@@ -164,28 +436,28 @@ def architecture():
     f.text(631, 420, "requests", "s")
     for i, (h, lines) in enumerate(writers):
         x = 72 + i * 370
-        f.card(x, 436, 346, 116)
+        f.card(x, 436, 346, 116, [TINT, "#fff0c3", "#e9e3ff", TINT_2][i])
         f.text(x + 22, 474, h, "hs code")
         for j, line in enumerate(lines):
             f.text(x + 22, 506 + j * 26, line, "b")
         f.arrow(f"M{x + 173},554 V588")
     y = 592
-    f.card(72, y, 1456, 190, TINT, INDIGO, r=18)
+    f.card(72, y, 1456, 190, TINT, INK, r=18)
     f.text(100, y + 40, "store.Update", "h code")
     f.text(100, y + 66, "Every change, one transaction", "s")
     for k in range(6):
-        f.block(100 + k * 40, y + 86, 32, 34, [LINE, INDIGO_2, INDIGO_2, "#7d74b0", "#5a5290", INDIGO][k])
+        f.block(100 + k * 40, y + 86, 32, 34, [LINE, LILAC, LILAC, MINT, GOLD, BLUE][k])
     f.text(100, y + 144, "write queue", "s")
     f.arrow(f"M346,{y + 103} H388")
-    f.card(392, y + 84, 150, 38, "#ffffff", INDIGO, r=10)
-    f.text(467, y + 109, "one writer", "chip", "middle", f"fill:{INDIGO}")
+    f.card(392, y + 84, 150, 38, "#ffffff", BLUE, r=10)
+    f.text(467, y + 109, "one writer", "chip", "middle", f"fill:{INK}")
     f.arrow(f"M544,{y + 103} H586")
-    f.add(f'<g transform="translate(596,{y + 80})" fill="none" stroke="{INDIGO}" stroke-width="3"><ellipse cx="22" cy="8" rx="22" ry="8"/>'
+    f.add(f'<g transform="translate(596,{y + 80})" fill="none" stroke="{INK}" stroke-width="3"><ellipse cx="22" cy="8" rx="22" ry="8"/>'
           f'<path d="M0,8 V40 A22,8 0 0 0 44,40 V8"/><path d="M0,24 A22,8 0 0 0 44,24"/></g>')
     f.text(656, y + 100, "SQLite", "hs")
     f.text(656, y + 124, "WAL, one write connection", "s")
     f.add(f'<line x1="900" y1="{y + 24}" x2="900" y2="{y + 136}" stroke="{LINE}" stroke-width="2"/>')
-    f.text(930, y + 40, "Store.Read", "h code")
+    f.text(930, y + 40, "store.Read", "h code")
     f.text(930, y + 72, "Four read-only connections, each on a snapshot", "b")
     f.text(930, y + 98, "of the last commit; a read never waits for a write", "b")
     f.text(930, y + 124, "and the gateway answers reads side by side", "s")
@@ -193,10 +465,10 @@ def architecture():
     f.arrow(f"M800,{y + 192} V{y + 226}")
     f.text(816, y + 214, "after each commit", "s")
     y = 822
-    f.card(72, y, 1456, 76, TINT_2, INDIGO_2, r=38)
+    f.card(72, y, 1456, 76, TINT_2, INK, r=38)
     f.text(104, y + 46, "store.Feed", "h code")
     for k in range(5):
-        f.block(262 + k * 30, y + 22, 24, 32, [INDIGO_2, "#7d74b0", "#5a5290", INDIGO, INDIGO][k], r=6)
+        f.block(262 + k * 30, y + 22, 24, 32, [LILAC, MINT, GOLD, BLUE, BLUE][k], r=6)
     f.arrow(f"M416,{y + 38} H446")
     f.text(458, y + 45, "One event queue, one dispatcher: told in seq order, deltas in between · it only wakes; the work waits in SQLite", "b")
     subs = [("gateway", ["Notifications to the", "user's connections,", "approval requests"]),
@@ -209,23 +481,23 @@ def architecture():
     for i, (h, lines) in enumerate(subs):
         x = 72 + i * 210
         f.arrow(f"M{x + 98},{y + 78} V{y + 112}")
-        f.card(x, y + 116, 196, 128)
+        f.card(x, y + 116, 196, 128, [TINT, "#fff0c3", "#e9e3ff", TINT_2][i % 4])
         f.text(x + 18, y + 150, h, "hs code", style="font-size:16px")
         for j, line in enumerate(lines):
             f.text(x + 18, y + 178 + j * 24, line, "s")
     f.arrow("M380,1068 V1102")
     f.text(396, 1092, "starts", "s")
     y = 1106
-    f.card(72, y, 440, 128, "#ffffff", INDIGO, r=16)
+    f.card(72, y, 440, 128, "#ffffff", BLUE, r=16)
     f.text(94, y + 38, "run.Runner", "hs code")
     for j, line in enumerate(["Each step reads state and asks agent.Next.", "Waiting for a model or local tool releases", "the agent slot. Results resume the turn."]):
         f.text(94, y + 70 + j * 24, line, "s")
     f.arrow(f"M514,{y + 64} H532")
-    f.card(536, y, 440, 128)
+    f.card(536, y, 440, 128, TINT_2)
     f.text(558, y + 38, "Models", "hs")
     for j, line in enumerate(["The deployment's catalog, kept in the store", "and set by its operator; each user chooses;", "4 calls at a time per model by default"]):
         f.text(558, y + 70 + j * 24, line, "s")
-    f.card(1000, y, 528, 128)
+    f.card(1000, y, 528, 128, "#e9e3ff")
     f.text(1022, y + 38, "Tools", "hs")
     for j, line in enumerate(["Built-in · MCP servers · the embedder's own", "Permission decided as each call is written", "Run in the sandbox of the conversation's environment"]):
         f.text(1022, y + 70 + j * 24, line, "s")
@@ -254,22 +526,22 @@ def comparison():
             x += ww
 
     for side, x0, title, sub, color, tint, line in [
-            (0, 72, "Per-agent isolation", "One VM or container per agent", ROSE, ROSE_TINT, ROSE_LINE),
-            (1, 816, "Ollupi", "One process, one shared execution pool", INDIGO, TINT, LINE)]:
+            (0, 72, "Per-agent isolation", "One VM or container per agent", CORAL, ROSE_TINT, ROSE_LINE),
+            (1, 816, "Ollupi", "One process, one shared execution pool", BLUE, TINT, LINE)]:
         f.card(x0, 196, 712, 600, tint, line, r=18)
         f.text(x0 + 32, 242, title, "h")
         f.text(x0 + 32, 272, sub, "s")
     lx = 72 + 164
-    lane(lx, 300, "Process 1", [("run", .28, "A"), ("wait", .44, "awaiting approval"), ("run", .28, "A")], ROSE)
-    lane(lx, 364, "Process 2", [("run", .2, "B"), ("wait", .3, "awaiting answer"), ("run", .22, "B"), ("wait", .28, "awaiting approval")], ROSE)
-    lane(lx, 428, "Process 3", [("run", .36, "C"), ("wait", .38, "awaiting answer"), ("run", .26, "C")], ROSE)
+    lane(lx, 300, "Process 1", [("run", .28, "A"), ("wait", .44, "awaiting approval"), ("run", .28, "A")], CORAL)
+    lane(lx, 364, "Process 2", [("run", .2, "B"), ("wait", .3, "awaiting answer"), ("run", .22, "B"), ("wait", .28, "awaiting approval")], CORAL)
+    lane(lx, 428, "Process 3", [("run", .36, "C"), ("wait", .38, "awaiting answer"), ("run", .26, "C")], CORAL)
     f.text(lx - 20, 522, "Sessions D, E", "lab", "end")
     f.card(lx, 496, lane_w - 6, 44, "#ffffff", ROSE_LINE, r=8, dash=True)
     f.text(lx + (lane_w - 6) / 2, 524, "Each needs a new process", "s", "middle")
     rx = 816 + 164
-    lane(rx, 300, "Slot 1", [("run", .2, "A"), ("run", .22, "D"), ("run", .2, "Scheduled"), ("run", .2, "A"), ("run", .18, "E")], INDIGO)
-    lane(rx, 364, "Slot 2", [("run", .2, "B"), ("run", .38, "E"), ("run", .2, "B"), ("run", .22, "D")], INDIGO)
-    lane(rx, 428, "Slot 3", [("run", .3, "C"), ("run", .44, "D's subagent"), ("run", .26, "C")], INDIGO)
+    lane(rx, 300, "Slot 1", [("run", .2, "A"), ("run", .22, "D"), ("run", .2, "Scheduled"), ("run", .2, "A"), ("run", .18, "E")], BLUE)
+    lane(rx, 364, "Slot 2", [("run", .2, "B"), ("run", .38, "E"), ("run", .2, "B"), ("run", .22, "D")], BLUE)
+    lane(rx, 428, "Slot 3", [("run", .3, "C"), ("run", .44, "D's subagent"), ("run", .26, "C")], BLUE)
     f.text(rx - 20, 516, "Waiting", "lab", "end")
     f.text(rx - 20, 538, "No slot held", "s", "end")
     for i, (x, y, t) in enumerate([(0, 496, "A awaits approval"), (.34, 496, "B awaits answer"), (.68, 496, "B awaits approval"), (.17, 534, "C awaits answer")]):
@@ -279,7 +551,7 @@ def comparison():
                             (1, 816, ["One process runs every session, subagent and scheduled task", "A waiting turn releases its slot and another turn takes over", "Scheduling state is in SQLite; a restart resumes where it stopped", "Scheduled tasks message a session when due and share the queue"])]:
         f.add(f'<line x1="{x0 + 32}" y1="608" x2="{x0 + 680}" y2="608" stroke="{ROSE_LINE if side == 0 else LINE}" stroke-width="2"/>')
         for i, t in enumerate(items):
-            f.add(f'<rect x="{x0 + 34}" y="{640 + i * 36 - 7}" width="8" height="8" fill="{ROSE if side == 0 else INDIGO}"/>')
+            f.add(f'<rect x="{x0 + 34}" y="{640 + i * 36 - 7}" width="8" height="8" fill="{CORAL if side == 0 else BLUE}"/>')
             f.text(x0 + 56, 640 + i * 36, t, "b")
     f.save("cli-vs-ollupi.svg")
 
@@ -317,11 +589,13 @@ class Plot:
     def line(self, pts, color, width=4, dashed=False):
         d = " ".join(f"{self.px(a):.1f},{self.py(b):.1f}" for a, b in pts)
         dash = ' stroke-dasharray="10 8"' if dashed else ""
+        if color in (BLUE, LILAC, CORAL):
+            self.f.add(f'<polyline points="{d}" fill="none" stroke="{INK}" stroke-width="{width+3}" stroke-linejoin="round" stroke-linecap="round"{dash}/>')
         self.f.add(f'<polyline points="{d}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round"{dash}/>')
 
     def dots(self, pts, color):
         for a, b in pts:
-            self.f.add(f'<circle cx="{self.px(a):.1f}" cy="{self.py(b):.1f}" r="7" fill="{color}" stroke="#ffffff" stroke-width="3"/>')
+            self.f.add(f'<circle cx="{self.px(a):.1f}" cy="{self.py(b):.1f}" r="7" fill="{color}" stroke="{INK}" stroke-width="2.5"/>')
 
     def label(self, a, b, s, cls="lab", anchor="start", dx=0, dy=0):
         self.f.text(self.px(a) + dx, self.py(b) + dy, s, cls, anchor)
@@ -329,7 +603,7 @@ class Plot:
     def bar(self, cx, v, width, color):
         x0, x1, top, base = cx - width / 2, cx + width / 2, self.py(v), self.py(self.ydom[0])
         self.f.add(f'<path d="M{x0:.1f},{base:.1f} V{top + 5:.1f} Q{x0:.1f},{top:.1f} {x0 + 5:.1f},{top:.1f} '
-                   f'H{x1 - 5:.1f} Q{x1:.1f},{top:.1f} {x1:.1f},{top + 5:.1f} V{base:.1f} Z" fill="{color}"/>')
+                   f'H{x1 - 5:.1f} Q{x1:.1f},{top:.1f} {x1:.1f},{top + 5:.1f} V{base:.1f} Z" fill="{color}" stroke="{INK}" stroke-width="2"/>')
 
 
 CHART_H = 1000
@@ -343,7 +617,7 @@ def hbars(f, x, y, w, title, unit, rows, top):
     bx, bw = x + 230, w - 230 - 130
     for i, (name, v, label, color) in enumerate(rows):
         yy = y + 58 + i * 62
-        width = max(bw * v / top, 6)
+        width = bw * v / top
         f.text(x, yy + 27, name, "lab")
         f.block(bx, yy, width, 40, color, r=6)
         f.text(bx + width + 14, yy + 27, label, "val")
@@ -369,7 +643,7 @@ def compare():
                "pi-coding-agent 1.5.2 · pi-durable 1.5.2 · DeepSeek Harness 0.2.2-rc.5 · " + ENV, "bench/compare")
 
     def rows(values, fmt):
-        return [(n, v, fmt(v), INDIGO if i == 0 else BASE) for i, (n, v) in enumerate(zip(c["names"], values))]
+        return [(n, v, fmt(v), BLUE if i == 0 else BASE) for i, (n, v) in enumerate(zip(c["names"], values))]
 
     def outcomes(x, y, title, sub, labels):
         f.text(x, y, title, "hs")
@@ -377,7 +651,7 @@ def compare():
         for i, (name, (label, kept)) in enumerate(zip(c["names"], labels)):
             yy = y + 58 + i * 62
             f.text(x, yy + 27, name, "lab")
-            f.block(x + 230, yy, 460, 40, TINT_2 if kept else GRID, label, INDIGO_DEEP if kept else INK2, r=6)
+            f.block(x + 230, yy, 460, 40, TINT_2 if kept else GRID, label, INK if kept else MUTED, r=6)
 
     hbars(f, PAD, 196, 690, "Memory per parked session", "KB, lower is better", rows(c["parked_kb"], lambda v: f"{v:g}"), max(c["parked_kb"]))
     hbars(f, 838, 196, 690, "Memory with 2048 sessions running", "MB at peak, lower is better",
@@ -395,7 +669,7 @@ def capacity():
     pts = [(512, 17.4, 21.6, 0.23), (1024, 18.4, 24.6, 1.39), (1536, 17.8, 22.4, 0.78), (2048, 21.5, 27.1, 4.21),
            (3072, 32.0, 43.8, 14.25), (4096, 48.2, 69.8, 29.83)]
     alone = 17.0
-    f = Figure(CHART_H, "OLLUPI BENCH · CAPACITY", "Up to 1536 sessions a turn runs as fast as alone; past that, it waits for SQLite",
+    f = Figure(CHART_H, "OLLUPI BENCH · CAPACITY", "Above 1,536 sessions, SQLite waits account for most of the slowdown",
                "Closed loop: each session starts a turn as soon as the last ends. A turn is 3 model calls (5 s ± 2 s) and 2 tool calls (1 s), 17 s alone",
                ENV, "go run ./bench steady -c N")
     f.kpis([("+5%", "", "turn p50 over alone at 1536 sessions"), ("241", "calls/s", "highest model call throughput (3072 sessions)"),
@@ -405,20 +679,20 @@ def capacity():
     left.frame("Turn duration", "seconds", [(v, f"{v}") for v in (0, 20, 40, 60, 80)], xt, "Sessions running at once")
     left.line([(0, alone), (4400, alone)], FAINT, width=2, dashed=True)
     left.label(4400, alone, "Alone: 17 s", "cap", "end", dy=30)
-    left.line([(x[0], x[2]) for x in pts], INDIGO_2)
-    left.dots([(x[0], x[2]) for x in pts], INDIGO_2)
-    left.line([(x[0], x[1]) for x in pts], INDIGO)
-    left.dots([(x[0], x[1]) for x in pts], INDIGO)
+    left.line([(x[0], x[2]) for x in pts], LILAC)
+    left.dots([(x[0], x[2]) for x in pts], LILAC)
+    left.line([(x[0], x[1]) for x in pts], BLUE)
+    left.dots([(x[0], x[1]) for x in pts], BLUE)
     left.label(4096, 69.8, "p99", "val", "start", dx=16, dy=6)
     left.label(4096, 48.2, "p50", "val", "start", dx=16, dy=6)
     right = Plot(f, 940, 470, 600, 360, (0, 4400), (0, 35))
     right.frame("Where the extra time goes", "seconds per turn", [(v, f"{v}") for v in (0, 10, 20, 30)], xt, "Sessions running at once")
-    right.line([(x[0], x[1] - alone) for x in pts], INDIGO)
-    right.dots([(x[0], x[1] - alone) for x in pts], INDIGO)
-    right.line([(x[0], x[3]) for x in pts], ROSE, dashed=True)
-    right.dots([(x[0], x[3]) for x in pts], ROSE)
+    right.line([(x[0], x[1] - alone) for x in pts], BLUE)
+    right.dots([(x[0], x[1] - alone) for x in pts], BLUE)
+    right.line([(x[0], x[3]) for x in pts], CORAL, dashed=True)
+    right.dots([(x[0], x[3]) for x in pts], CORAL)
     right.label(4096, 31.2, "31.2 s", "val", "end", dx=-18, dy=-10)
-    f.legend(W - PAD, 372, [(INDIGO, "p50 over alone", False), (ROSE, "Waiting for a SQLite connection", True)])
+    f.legend(W - PAD, 372, [(BLUE, "p50 over alone", False), (CORAL, "Waiting for a SQLite connection", True)])
     f.save("bench-capacity.svg")
 
 
@@ -442,7 +716,7 @@ def capacity_remeasurement():
     f.kpis([(peak["p50_s"], "s", "turn p50 at 4,096 sessions, v0.35.19"),
             (peak["turns_per_s"], "turns/s", "throughput at 4,096 sessions, v0.35.19"),
             (peak["rss_peak_mb"], "MiB", "peak RSS at 4,096 sessions, v0.35.19")])
-    f.legend(W - PAD, 360, [(INDIGO, "v0.35.19 (16 GiB)", False), (ROSE, "v0.18.0 (8 GiB)", True)])
+    f.legend(W - PAD, 360, [(BLUE, "v0.35.19 (16 GiB)", False), (CORAL, "v0.18.0 (8 GiB)", True)])
     xt = [(n, f"{n:,}") for n in (1024, 2048, 3072, 4096)]
     for x, metric, title, unit, step in [
         (160, "p50_s", "Median turn duration", "seconds", 10),
@@ -452,7 +726,7 @@ def capacity_remeasurement():
         top = math.ceil(maximum / step) * step
         panel = Plot(f, x, 470, 600, 360, (0, 4352), (0, top))
         panel.frame(title, unit, [(n, str(n)) for n in range(0, top + 1, step)], xt, "Concurrent sessions")
-        for data, color, dashed in [(baseline, ROSE, True), (current, INDIGO, False)]:
+        for data, color, dashed in [(baseline, CORAL, True), (current, BLUE, False)]:
             points = [(int(row["c"]), float(row[metric])) for row in data]
             panel.line(points, color, dashed=dashed)
             panel.dots(points, color)
@@ -466,9 +740,9 @@ def background():
     f.kpis([("10", "ms", "new session's wait, p50, commands in the background"), ("144", "s", "the same, commands in their turns"),
             ("243 / 257", "s", "all 256 commands done; 32 at a time allow 240 s")])
     hbars(f, PAD, 380, 690, "Wait for the first model request", "New sessions, p50, seconds",
-          [("In the background", 0.01, "0.01", INDIGO), ("In the turn", 144.1, "144.1", ROSE)], 144.1)
+          [("In the background", 0.01, "0.01", BLUE), ("In the turn", 144.1, "144.1", CORAL)], 144.1)
     hbars(f, 838, 380, 690, "New session's turn", "p50, seconds; 5.0 s alone",
-          [("In the background", 5.1, "5.1", INDIGO), ("In the turn", 149.0, "149.0", ROSE)], 149.0)
+          [("In the background", 5.1, "5.1", BLUE), ("In the turn", 149.0, "149.0", CORAL)], 149.0)
     f.text(PAD, 600, "In the turn, a command holds its slot for 30 s, so new turns queue behind the long ones.", "b")
     f.text(PAD, 630, "In the background, the turn launches the command, answers, and gives the slot back until the result arrives.", "b")
     f.save("bench-background.svg")
@@ -486,11 +760,11 @@ def recovery():
             [(i + 0.5, d[0]) for i, d in enumerate(data)], "Session history")
     for i, (_, p50, p95) in enumerate(data):
         cx = p.px(i + 0.5)
-        p.bar(cx - 52, p50, 92, INDIGO)
-        p.bar(cx + 52, p95, 92, INDIGO_2)
+        p.bar(cx - 52, p50, 92, BLUE)
+        p.bar(cx + 52, p95, 92, LILAC)
         f.text(cx - 52, p.py(p50) - 14, f"{p50:g}", "val", "middle")
         f.text(cx + 52, p.py(p95) - 14, f"{p95:g}", "val", "middle")
-    f.legend(W - PAD, 422, [(INDIGO, "p50", False), (INDIGO_2, "p95", False)], bars=True)
+    f.legend(W - PAD, 422, [(BLUE, "p50", False), (LILAC, "p95", False)], bars=True)
     f.save("bench-recovery.svg")
 
 
@@ -501,9 +775,9 @@ def users():
     f.kpis([("8", "ms", "others' wait p50, at most 64 slots per user"), ("17.1", "s", "others' turn p50; 17 s alone"),
             ("0", "", "429s for others when the heavy user's key runs out")])
     hbars(f, PAD, 380, 690, "Others' wait for the first model request", "p50, seconds",
-          [("No limit", 205.7, "205.7", ROSE), ("64 slots per user", 0.008, "0.008", INDIGO)], 205.7)
+          [("No limit", 205.7, "205.7", CORAL), ("64 slots per user", 0.008, "0.008", BLUE)], 205.7)
     hbars(f, 838, 380, 690, "Others' turn", "p50, seconds",
-          [("No limit", 223.7, "223.7", ROSE), ("64 slots per user", 17.1, "17.1", INDIGO)], 223.7)
+          [("No limit", 223.7, "223.7", CORAL), ("64 slots per user", 17.1, "17.1", BLUE)], 223.7)
     f.text(PAD, 600, "Without a limit, the heavy user's 1024 sessions take every slot and the others queue behind them.", "b")
     f.text(PAD, 630, "When the heavy user's key is over its provider quota, its 7,389 429s and 148 failed turns stay its own.", "b")
     f.save("bench-users.svg")
@@ -514,7 +788,7 @@ def soak():
     turns = sum(int(r["turns_ended"]) for r in rows)
     minutes = [float(r["minutes"]) for r in rows]
     alone = 3.4
-    f = Figure(CHART_H, "OLLUPI BENCH · LONG RUN", f"8 minutes, {turns:,} turns: turn time holds, memory stays between 100 and 124 MB",
+    f = Figure(CHART_H, "OLLUPI BENCH · LONG RUN", f"Memory stayed between 100 and 124 MB over {turns:,} turns in 8 minutes",
                "256 sessions send turns back to back; after 10 turns a session is replaced by a new one, so each turn's work stays the same. Model calls 1 s, tool calls 0.2 s",
                ENV, "go run ./bench soak -c 256 -d 8m -history 10 -latency 1s -jitter 200ms -tool 200ms")
     goroutines = [int(r["goroutines"]) for r in rows]
@@ -525,14 +799,14 @@ def soak():
     left.frame("Turn duration", "seconds", [(v, f"{v}") for v in (0, 2, 4, 6, 8)], xt, "Minutes")
     left.line([(0, alone), (8.5, alone)], FAINT, width=2, dashed=True)
     left.label(8.5, alone, "Alone: 3.4 s", "cap", "end", dy=30)
-    left.line(list(zip(minutes, (float(r["p99_s"]) for r in rows))), INDIGO_2)
-    left.line(list(zip(minutes, (float(r["p50_s"]) for r in rows))), INDIGO)
+    left.line(list(zip(minutes, (float(r["p99_s"]) for r in rows))), LILAC)
+    left.line(list(zip(minutes, (float(r["p50_s"]) for r in rows))), BLUE)
     left.label(minutes[-1], float(rows[-1]["p99_s"]), "p99", "val", "start", dx=12, dy=6)
     left.label(minutes[-1], float(rows[-1]["p50_s"]), "p50", "val", "start", dx=12, dy=-6)
     right = Plot(f, 940, 470, 600, 360, (0, 8.5), (0, 200))
     right.frame("Resident memory", "MB", [(v, f"{v}") for v in (0, 50, 100, 150, 200)], xt, "Minutes")
     rss = list(zip(minutes, (float(r["rss_mb"]) for r in rows)))
-    right.line(rss, INDIGO)
+    right.line(rss, BLUE)
     right.label(*rss[0], f"{rss[0][1]:g} MB", "val", "start", dy=-16)
     right.label(*rss[-1], f"{rss[-1][1]:g} MB", "val", "end", dy=-16)
     f.save("bench-soak.svg")
@@ -556,13 +830,14 @@ def stress():
         f = Figure(704, "OLLUPI   /   2026-12-18   ·   d1f258b   ·   Apple M6", title, sub,
                    foot, "bench/results/stress-2026-12-18")
         f.card(PAD, 190, W - 2 * PAD, 426)
+        f.highlight(108, 244, 113, GOLD, 12)
         for x, heading in zip((108, 358, 954), headings):
             f.text(x, 244, heading, "h", style="font-size:26px")
         for i, (label, a, b) in enumerate(rows):
             y = 304 + 66 * i
             f.text(108, y + 9, label, "hs", style="font-size:26px")
             for x, value, limit, color in zip((358, 954), (a, b), limits, colors):
-                f.block(x, y - 13, 426, 26, GRID, r=3)
+                f.add(f'<path d="M{x} {y}h426" stroke="{RULE}" stroke-width="2" stroke-dasharray="4 6"/>')
                 f.block(x, y - 13, 426 * value / limit, 26, color, r=3)
                 f.text(x + 526, y + 9, f"{value:,}", "h", "end", "font-size:28px")
         f.save(f"bench-stress-{name}{suffix}.svg")
@@ -580,7 +855,7 @@ def stress():
                "One user · 2 turns per session · median of 3 runs through 128 sessions, one run each at 256 and 512"),
              (t("并发会话", "Sessions"), t("吞吐（轮/秒）", "Throughput (turns/s)"), t("整轮耗时 P99（秒）", "Turn P99 (s)")),
              [(r["conversations"], float(r["turns_per_s"]), float(r["p99_s"])) for r in mixed],
-             (45, 14), (INDIGO, ROSE))
+             (45, 14), (BLUE, MINT))
         bars("users",
              t("重负载用户的积压如何影响其他 8 名用户",
                "How one busy account affected eight other users"),
@@ -591,9 +866,11 @@ def stress():
              (t("重负载用户会话", "Heavy sessions"), t("首次请求等待 P50（毫秒）", "Median wait (ms)"), t("完成轮数", "Completed turns")),
              [(f"{h:,}" + (t("（复测）", " (repeat)") if i and h == users[i-1][0] else ""), ms, turns)
               for i, (h, ms, turns) in enumerate(users)],
-             (1400, 1600), (ROSE, INDIGO))
+             (1400, 1600), (CORAL, MINT))
 
 
+connections()
+message_path()
 stress()
 architecture()
 comparison()

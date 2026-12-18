@@ -6,7 +6,11 @@ These experiments exercise the real Host, SQLite and scheduler with simulated mo
 
 ## WebSocket connection capacity
 
-On 18 December 2026, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The driver and shard ran on the same Apple M6 (32 GiB). Each test user connected directly over loopback and completed `initialize`. The gateway used its default admission and heartbeat settings. No TLS or model inference was involved.
+On 18 December 2026, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The driver and shard shared an Apple M6 (32 GiB) with default gateway settings and no TLS or model inference.
+
+![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](../docs/images/bench-connections.svg)
+
+Each test user connected over loopback. The driver counted a socket as live only after the WebSocket handshake and a successful JSON-RPC `initialize` exchange. During each hold the client kept reading and answered gateway Pings every 30 seconds. The driver submitted no turns or sustained application messages. A reconnect repeated initialization.
 
 | Target | Final client / gateway count | Disconnect events | Shard RSS | Peak window P99 for successful heartbeats |
 | ---: | ---: | ---: | ---: | ---: |
@@ -15,6 +19,8 @@ On 18 December 2026, one shard held **85,000 idle WebSocket connections for 180 
 | 90,000 | 89,998 / 89,999 | 143 | 5,163.9 MiB | 6.29 s |
 
 Heartbeat times are histogram bucket upper bounds. At 85,000 connections, some successful heartbeats already approached the 15 s timeout. At 90,000, the gateway attributed all 143 closures to heartbeat timeouts. Reconnects restored most sockets before the final snapshots. The driver stopped before the 95,000 and 100,000 steps because the two endpoints had not returned to the target. The run measured short holds and did not establish a sustained capacity limit.
+
+The [v0.35.19 application traffic test](results/v0.35.19/README.md#shards) ran separately on an M1 with 64 sockets, 4,096 sessions and simulated models and tools. Its single-shard direct run completed 12,288 turns at 95.1 turns/s. Throughput with 85,000 active senders remains unmeasured.
 
 [Report and command in Chinese](results/conns-2026-12-18/ladder.md) · [Raw output](results/conns-2026-12-18/ladder.log) · [Host samples](results/conns-2026-12-18/ladder-host.log) · [Earlier runs, including two attempts at 100,000](results/conns-2026-12-18/README.md)
 

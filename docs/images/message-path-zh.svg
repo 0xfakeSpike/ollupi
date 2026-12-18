@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1096" width="2240" height="2192" stroke-linecap="round" stroke-linejoin="round">
+<title>单分片运行架构</title>
+<defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse"><rect width="15" height="15" fill="#fffbef"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#fffbef"/><path d="M0 0V10" stroke="#b7c5d2" stroke-width="3"/></pattern><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 1L9 5L0 9L2 5Z" fill="#202b39"/></marker></defs>
+<rect width="1120" height="1096" fill="url(#paper)"/>
+<style>text { font-family: "Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif; fill: #202b39; font-weight: 600 }</style>
+<desc>网关将请求交给 app，写入 SQLite 后，Feed 通知网关与两个调度器。模型和工具分别排队，结果写回同一分片。</desc>
+<path d="M39 56q54.0 -4 108 -1" stroke="#9cd5ff" stroke-width="17" fill="none"/>
+<text class="label" x="37.0" y="57.0" text-anchor="start" style="font-size:35px;fill:#202b39;font-weight:700">Ollupi</text>
+<text class="label" x="170.0" y="57.0" text-anchor="start" style="font-size:30px;fill:#202b39;font-weight:700">单分片运行架构</text>
+<path d="M668 47h44" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="724.0" y="53.0" text-anchor="start" style="font-size:17px;fill:#202b39;font-weight:700">请求与写入</text>
+<path d="M874 47h44" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="930.0" y="53.0" text-anchor="start" style="font-size:17px;fill:#202b39;font-weight:700">事件与唤醒</text>
+<rect x="40" y="101" width="174" height="158" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="36" y="96" width="174" height="158" rx="17" fill="#e1f3ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M44 121q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M176 245l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(123 143) rotate(1) scale(0.95)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><rect x="-34" y="-24" width="68" height="45" rx="6" fill="#9cd5ff"/>
+<path d="M-34 21H34L41 27Q40 31 34 31H-35Q-40 31 -41 27Z"/>
+<path d="M-23 -11H24M-23 -2H7M-23 8H17" fill="none" stroke="white" stroke-width="4"/></g>
+<text class="label" x="123.0" y="207.0" text-anchor="middle" style="font-size:23px;fill:#202b39;font-weight:700">客户端</text>
+<text class="label" x="123.0" y="235.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">桌面端 · iOS</text>
+<rect x="276" y="101" width="194" height="158" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="272" y="96" width="194" height="158" rx="17" fill="#e1f3ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M280 121q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M432 245l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(369 145) rotate(-5) scale(1)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><rect x="-32" y="-21" width="64" height="43" rx="6"/>
+<path d="M-30 -18L0 6L30 -18M-30 19L-9 0M30 19L9 0" fill="none"/>
+<circle cy="5" r="5" fill="#ff875a"/></g>
+<text class="label" x="369.0" y="207.0" text-anchor="middle" style="font-size:23px;fill:#202b39;font-weight:700">网关</text>
+<text class="label" x="369.0" y="235.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">WS · JSON-RPC</text>
+<path d="M214 156H266" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M268 193H216" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="532" y="101" width="168" height="158" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="528" y="96" width="168" height="158" rx="17" fill="#fff1c8" stroke="#202b39" stroke-width="2.5"/>
+<path d="M536 121q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M662 245l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(612 145) rotate(5) scale(1)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><rect x="-22" y="-25" width="45" height="53" rx="6"/>
+<rect x="-10" y="-29" width="20" height="9" rx="3" fill="#ffc451"/>
+<path d="M-12 -8l4 4 8 -9M5 -8h9M-12 6h25M-12 15h16" fill="none"/></g>
+<text class="label" x="612.0" y="207.0" text-anchor="middle" style="font-size:23px;fill:#202b39;font-weight:700">app</text>
+<text class="label" x="612.0" y="235.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">消息 · 审批</text>
+<path d="M470 174H522" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M700 174H756" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="766" y="101" width="274" height="158" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="762" y="96" width="274" height="158" rx="17" fill="#ebe6ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M770 121q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M1002 245l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(813 144) rotate(2) scale(0.92)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><path d="M-30 -18V18A30 10 0 0 0 30 18V-18Z" fill="#c8bcff"/>
+<ellipse cy="-18" rx="30" ry="10"/>
+<path d="M-30 -2A30 10 0 0 0 30 -2" fill="none"/>
+<path d="M-23 -8V14" stroke="white" stroke-width="3"/></g>
+<text class="label" x="932.0" y="143.0" text-anchor="middle" style="font-size:25px;fill:#202b39;font-weight:700">SQLite</text>
+<text class="label" x="932.0" y="168.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">会话日志与任务</text>
+<text class="label" x="899.0" y="204.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">store.Update</text>
+<text class="label" x="899.0" y="233.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">单写入 · 4 路快照读</text>
+<path d="M898 258V309" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="968.0" y="291.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">提交后</text>
+<path d="M369 310V260" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="458.0" y="291.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">通知与流式增量</text>
+<rect x="276" y="320" width="764" height="76" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="272" y="315" width="764" height="76" rx="17" fill="#c8f5e4" stroke="#202b39" stroke-width="2.5"/>
+<path d="M280 340q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M1002 382l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<rect x="298" y="341" width="16" height="23" rx="4" fill="#91e4c3" stroke="#202b39" stroke-width="2"/>
+<path d="M302 350v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="320" y="341" width="16" height="23" rx="4" fill="#91e4c3" stroke="#202b39" stroke-width="2"/>
+<path d="M324 350v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="342" y="341" width="16" height="23" rx="4" fill="#91e4c3" stroke="#202b39" stroke-width="2"/>
+<path d="M346 350v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<text class="label" x="443.0" y="361.0" text-anchor="middle" style="font-size:24px;fill:#202b39;font-weight:700">store.Feed</text>
+<text class="label" x="777.0" y="360.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">按提交顺序分发事件，也转发流式增量</text>
+<path d="M123 311V260" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="123.0" y="343.0" text-anchor="middle" style="font-size:20px;fill:#202b39;font-weight:700">断线重连</text>
+<text class="label" x="123.0" y="370.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">按 seq 重读状态</text>
+<path d="M323 394V464" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="222.0" y="433.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">会话可运行</text>
+<path d="M889 394V464" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="973.0" y="433.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">后台任务</text>
+<path d="M556 467V396" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="606.0" y="433.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">流式增量</text>
+<rect x="40" y="475" width="322" height="184" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="36" y="470" width="322" height="184" rx="17" fill="#e1f3ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M44 495q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M324 645l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<rect x="62" y="500" width="16" height="23" rx="4" fill="#9cd5ff" stroke="#202b39" stroke-width="2"/>
+<path d="M66 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="84" y="500" width="16" height="23" rx="4" fill="#9cd5ff" stroke="#202b39" stroke-width="2"/>
+<path d="M88 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="106" y="500" width="16" height="23" rx="4" fill="#9cd5ff" stroke="#202b39" stroke-width="2"/>
+<path d="M110 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<text class="label" x="235.0" y="520.0" text-anchor="middle" style="font-size:22px;fill:#202b39;font-weight:700">会话调度器</text>
+<text class="label" x="197.0" y="559.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">schedule.Agents</text>
+<text class="label" x="197.0" y="592.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">就绪队列与恢复队列</text>
+<text class="label" x="197.0" y="621.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">分片与用户槽位上限</text>
+<path d="M362 549H417" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M419 580H364" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="427" y="475" width="266" height="184" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="423" y="470" width="266" height="184" rx="17" fill="#fff0c3" stroke="#202b39" stroke-width="2.5"/>
+<path d="M431 495q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M655 645l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(476 529) scale(0.88)">
+<g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
+<path fill="#ffe0a3" stroke="none" d="M54 21L59 10L62 22Z"/>
+<path fill="#ecaa63" d="M23 94Q9 89 16 72Q21 62 34 54L31 52Q37 48 40 40
+ Q35 26 32 9Q32 4 37 7Q46 12 52 21Q67 18 74 30L90 35Q97 38 90 44
+ Q85 48 74 49Q67 56 68 69L71 86Q77 87 76 92Q76 96 70 96H63Q59 96 59 91
+ Q58 97 53 97H27Z"/>
+<path fill="#423851" stroke="none" d="M15 81Q12 67 36 54L34 52Q40 46 41 38L48 40
+ Q49 51 38 62Q24 73 22 86Z"/>
+<path fill="#fff1ce" stroke="none" d="M37 12Q42 15 48 24L41 28Z
+ M50 44Q62 45 75 39L89 39Q90 45 73 48Q62 58 67 82Q53 74 55 62L50 65Q54 53 50 44Z"/>
+<path fill="none" d="M59 91L57 75M45 70Q53 77 47 87Q54 86 55 92" stroke-width="2.2"/>
+<path fill="#edab65" d="M20 76Q5 74 5 85Q5 97 24 99Q41 101 51 94
+ Q55 90 51 87Q49 85 43 86Q27 89 20 76Z"/>
+<path fill="#423851" stroke="none" d="M37 88L43 87Q51 85 51 90Q52 94 36 97L39 93L35 93Z"/>
+<path fill="none" stroke="#fff7dc" stroke-width="2.8" d="M12 83Q14 80 18 81M46 31L48 30M52 28Q56 26 59 26"/>
+<path fill="none" stroke="#70533e" stroke-width="1.6" d="M30 76L33 72M34 78L38 73M38 79L41 75"/>
+<ellipse cx="58" cy="43" rx="5" ry="2.6" fill="#f77d56" stroke="none"/>
+<ellipse cx="67" cy="34" rx="4.2" ry="5.3" fill="#202b39" stroke="none"/>
+<circle cx="68.3" cy="32.1" r="1.45" fill="white" stroke="none"/>
+<path fill="#202b39" stroke-width="1.8" d="M86 35Q96 34 93 40L90 42Q84 40 86 35Z"/>
+<path fill="none" stroke-width="2.1" d="M71 43Q76 47 82 42"/>
+<path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
+</g></g>
+<text class="label" x="595.0" y="516.0" text-anchor="middle" style="font-size:24px;fill:#202b39;font-weight:700">Runner</text>
+<text class="label" x="595.0" y="548.0" text-anchor="middle" style="font-size:18px;fill:#202b39;font-weight:700">agent.Next</text>
+<text class="label" x="556.0" y="592.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">读取会话状态，决定下一步</text>
+<text class="label" x="556.0" y="621.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">分派调用或结束轮次</text>
+<path d="M694 547H749" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="721.0" y="530.0" text-anchor="middle" style="font-size:15px;fill:#475664;font-weight:700">前台</text>
+<path d="M751 580H695" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="759" y="475" width="281" height="184" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="755" y="470" width="281" height="184" rx="17" fill="#ebe6ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M763 495q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M1002 645l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<rect x="777" y="500" width="16" height="23" rx="4" fill="#c8bcff" stroke="#202b39" stroke-width="2"/>
+<path d="M781 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="799" y="500" width="16" height="23" rx="4" fill="#c8bcff" stroke="#202b39" stroke-width="2"/>
+<path d="M803 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<rect x="821" y="500" width="16" height="23" rx="4" fill="#c8bcff" stroke="#202b39" stroke-width="2"/>
+<path d="M825 509v-5h5" stroke="white" fill="none" stroke-width="2"/>
+<text class="label" x="949.0" y="520.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">工具调度器</text>
+<text class="label" x="895.0" y="559.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">schedule.Tools</text>
+<text class="label" x="895.0" y="592.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">前台批次与后台任务</text>
+<text class="label" x="895.0" y="621.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">共用工具槽位</text>
+<path d="M194 710V660" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="40" y="720" width="322" height="142" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="36" y="715" width="322" height="142" rx="17" fill="#fffef8" stroke="#202b39" stroke-width="2.5"/>
+<path d="M44 740q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M324 848l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(85 758) rotate(-10) scale(1)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><path d="M-12 -10A16 16 0 1 0 13 -9M-14 -22L-13 -9L0 -11" fill="none"/></g>
+<text class="label" x="222.0" y="765.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">重启或通知溢出</text>
+<text class="label" x="197.0" y="802.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">重新读取 SQLite 快照</text>
+<text class="label" x="197.0" y="830.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">各调度器重建就绪队列</text>
+<path d="M529 658V709" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M584 710V660" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
+<text class="label" x="628.0" y="692.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">响应</text>
+<path d="M895 658V709" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="427" y="720" width="266" height="142" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="423" y="715" width="266" height="142" rx="17" fill="#daf7eb" stroke="#202b39" stroke-width="2.5"/>
+<path d="M431 740q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M655 848l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(470 759) rotate(-5) scale(1)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><path d="M0 -22Q2 -4 19 0Q2 3 0 22Q-2 3 -19 0Q-2 -3 0 -22Z" fill="#91e4c3"/></g>
+<text class="label" x="592.0" y="766.0" text-anchor="middle" style="font-size:22px;fill:#202b39;font-weight:700">模型请求</text>
+<text class="label" x="556.0" y="802.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">按连接配额排队</text>
+<text class="label" x="556.0" y="830.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">流式推理</text>
+<rect x="759" y="720" width="281" height="142" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="755" y="715" width="281" height="142" rx="17" fill="#ebe6ff" stroke="#202b39" stroke-width="2.5"/>
+<path d="M763 740q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M1002 848l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<g transform="translate(800 759) rotate(-5) scale(1)" fill="#fffef8" stroke="#202b39" stroke-width="2.6"><path d="M-16 10L-4 -3C-7 -13 0 -20 11 -18L5 -11L12 -5L18 -11Q22 3 5 4L-8 18Q-17 23 -16 10Z"/></g>
+<text class="label" x="931.0" y="766.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">工具执行</text>
+<text class="label" x="895.0" y="802.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">内置工具 · MCP · 设备</text>
+<text class="label" x="895.0" y="830.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">文件与命令在沙箱中执行</text>
+<path d="M461 658V676Q461 685 451 685H401Q390 685 390 697V886Q390 891 380 891H221Q210 891 210 902" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<g transform="translate(382 803) rotate(-90)">
+<text class="label" x="0.0" y="0.0" text-anchor="middle" style="font-size:15px;fill:#475664;font-weight:700">结束轮次</text>
+</g>
+<path d="M556 861V902" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M895 861V902" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<rect x="40" y="913" width="1000" height="66" rx="17" fill="#202b39" opacity=".12"/>
+<rect x="36" y="908" width="1000" height="66" rx="17" fill="#ffdfce" stroke="#202b39" stroke-width="2.5"/>
+<path d="M44 933q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
+<path d="M1002 965l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
+<text class="label" x="158.0" y="949.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">结果写回日志</text>
+<text class="label" x="655.0" y="949.0" text-anchor="middle" style="font-size:18px;fill:#202b39;font-weight:700">ModelResponded   ·   ToolResult   ·   TaskReported   ·   TurnEnded</text>
+<path d="M1040 941H1065Q1082 941 1082 924V192Q1082 174 1065 174H1042" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
+<path d="M45 1022q83.0 -4 166 -1" stroke="#91e4c3" stroke-width="15" fill="none"/>
+<text class="label" x="44.0" y="1022.0" text-anchor="start" style="font-size:20px;fill:#202b39;font-weight:700">模型或前台工具</text>
+<text class="label" x="245.0" y="1022.0" text-anchor="start" style="font-size:18px;fill:#202b39;font-weight:700">完成交接后让出 Agent 槽位，保留会话执行权，结果返回后可继续决策。</text>
+<path d="M45 1064q83.0 -4 166 -1" stroke="#ffc451" stroke-width="15" fill="none"/>
+<text class="label" x="44.0" y="1064.0" text-anchor="start" style="font-size:20px;fill:#202b39;font-weight:700">等待审批或回答</text>
+<text class="label" x="245.0" y="1064.0" text-anchor="start" style="font-size:18px;fill:#202b39;font-weight:700">同时释放槽位和会话执行权，用户回复写入日志后重新排队。</text>
+</svg>

@@ -12,9 +12,21 @@
 
 [2026-12-18 单分片直连实验](../bench/results/conns-2026-12-18/ladder.md)在同一台 Apple M6 上运行客户端和网关，每个测试用户经本机回环建立一个 WebSocket 连接。初始化成功后才计为在线。85,000 档驻留 180 秒，两端结束时均有 85,000 个连接，期间无掉线。分片进程的常驻内存为 4,937.1 MiB，压测客户端另占 2,338.3 MiB。
 
+![单分片在线连接增至 85,000 后连续 180 秒零掉线，90,000 档累计掉线 143 次](images/bench-connections-zh.svg)
+
+[连接压测客户端](../bench/conns.go)完成 JSON-RPC `initialize` 后进入读取循环。网关每 30 秒发出 Ping，客户端自动回 Pong。客户端会读取收到的其他帧，但没有持续发送业务请求，也没有统计应用消息字节数。
+
 核对[原始日志](../bench/results/conns-2026-12-18/ladder.log)时，先看每档的 `live`、`server_live` 和 `idle_drops`。重连成功会恢复在线数，期间的掉线仍计入事件总数。90,000 档结束时客户端只差 2 个连接，但驻留期间发生了 143 次掉线。清理前网关的 `closed.ping_timeout` 同样为 143。分析时排除 `teardown` 之后的主动关闭。
 
-这组实验保留默认心跳和准入配置，未启用 TLS，也未提交模型请求。评估活跃会话的吞吐量与延迟时，参考[异步调度实验](../bench/README.md#asynchronous-scheduling)。
+## 如何判读业务吞吐量
+
+| 实验 | 负载与路径 | 可核对的结果 |
+| --- | --- | --- |
+| [空闲长连接](../bench/results/conns-2026-12-18/ladder.md) | M6，同机直连网关，无 TLS 或模型推理 | 85,000 条连接驻留 180 秒，零掉线 |
+| [v0.35.19 分片直连](../bench/results/v0.35.19/shards.txt) | M1，64 条 WebSocket 连接，每条承载 64 个会话，使用模拟模型和工具 | 4,096 个会话各执行 3 轮，完成 12,288 轮，失败 0 轮，吞吐 95.1 轮/秒 |
+| [异步调度](../bench/README.md#asynchronous-scheduling) | M6，直接调用 Host，绕过网关，32 路模拟模型 | 512 个会话时吞吐 40.6 轮/秒，整轮 P99 为 12.8 秒 |
+
+[分片压测客户端](../bench/shards.go)经 WebSocket 发送 `thread/start` 和 `turn/start`，并读取 `turn/changed` 通知来确认轮次结束。每轮会产生多条消息。上述测量无法推算 85,000 条连接同时收发业务消息时的带宽、延迟或掉线率。
 
 ## 重现
 

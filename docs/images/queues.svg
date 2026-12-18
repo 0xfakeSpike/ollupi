@@ -1,167 +1,198 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1336" width="1500" height="1336">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#7a7f8c"/></marker>
-<marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#3978b8"/></marker>
-<marker id="q" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#7a5cc7"/></marker>
-<linearGradient id="river" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d6e6fb"/><stop offset="1" stop-color="#b9d3f5"/></linearGradient></defs>
-<style>text{font-family:-apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;fill:#1f2430} .title{font-size:22px;font-weight:700} .sub{font-size:14px;fill:#5a6070} .head{font-size:16px;font-weight:700;fill:#163a66} .n{font-size:13px;font-weight:700} .q{font-size:13px;font-weight:700;fill:#4b2f99} .a{font-size:13px;fill:#4a4f5c} .qt{font-size:12px;font-weight:600;fill:#7a5cc7} .ev{font-family:ui-monospace, "SF Mono", Menlo, monospace;font-size:12.5px;font-weight:700;fill:#163a66} .st{font-size:13px;font-weight:600;fill:#163a66} .rv{font-size:14px;font-weight:700;fill:#163a66} .tiny{font-size:12px;fill:#3978b8} .note{font-size:13.5px;fill:#4a4f5c}</style>
-<rect width="1500" height="1336" rx="16" fill="#ffffff"/>
+<title>工作队列与事件总线</title>
+<defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse">
+<rect width="15" height="15" fill="#fffbef"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern></defs>
+<style>text{font-family:"Chalkboard SE","Comic Sans MS","Heiti SC","PingFang SC","Microsoft YaHei",Arial,sans-serif;font-weight:600}
+path,line,polyline{stroke-linejoin:round;stroke-linecap:round}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#556370"/></marker>
+<marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#30689b"/></marker>
+<marker id="q" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#69569e"/></marker>
+<linearGradient id="river" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b9e4ff"/><stop offset="1" stop-color="#9cd5ff"/></linearGradient></defs>
+<style>text{fill:#202b39} .title{font-size:22px;font-weight:700} .sub{font-size:14px;fill:#5a6070} .head{font-size:16px;font-weight:700;fill:#163a66} .n{font-size:13px;font-weight:700} .q{font-size:13px;font-weight:700;fill:#4b2f99} .a{font-size:13px;fill:#4a4f5c} .qt{font-size:12px;font-weight:600;fill:#69569e} .ev{font-family:ui-monospace, "SF Mono", Menlo, monospace;font-size:12.5px;font-weight:700;fill:#163a66} .st{font-size:13px;font-weight:600;fill:#163a66} .rv{font-size:14px;font-weight:700;fill:#163a66} .tiny{font-size:12px;fill:#30689b} .note{font-size:13.5px;fill:#4a4f5c}</style>
+<rect width="1500" height="1336" fill="url(#paper)"/>
+<path d="M39 47Q110 41 167 45" fill="none" stroke="#9cd5ff" stroke-width="12"/>
+<g transform="translate(1390 50) scale(.84)">
+<g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
+<path fill="#ffe0a3" stroke="none" d="M54 21L59 10L62 22Z"/>
+<path fill="#ecaa63" d="M23 94Q9 89 16 72Q21 62 34 54L31 52Q37 48 40 40
+ Q35 26 32 9Q32 4 37 7Q46 12 52 21Q67 18 74 30L90 35Q97 38 90 44
+ Q85 48 74 49Q67 56 68 69L71 86Q77 87 76 92Q76 96 70 96H63Q59 96 59 91
+ Q58 97 53 97H27Z"/>
+<path fill="#423851" stroke="none" d="M15 81Q12 67 36 54L34 52Q40 46 41 38L48 40
+ Q49 51 38 62Q24 73 22 86Z"/>
+<path fill="#fff1ce" stroke="none" d="M37 12Q42 15 48 24L41 28Z
+ M50 44Q62 45 75 39L89 39Q90 45 73 48Q62 58 67 82Q53 74 55 62L50 65Q54 53 50 44Z"/>
+<path fill="none" d="M59 91L57 75M45 70Q53 77 47 87Q54 86 55 92" stroke-width="2.2"/>
+<path fill="#edab65" d="M20 76Q5 74 5 85Q5 97 24 99Q41 101 51 94
+ Q55 90 51 87Q49 85 43 86Q27 89 20 76Z"/>
+<path fill="#423851" stroke="none" d="M37 88L43 87Q51 85 51 90Q52 94 36 97L39 93L35 93Z"/>
+<path fill="none" stroke="#fff7dc" stroke-width="2.8" d="M12 83Q14 80 18 81M46 31L48 30M52 28Q56 26 59 26"/>
+<path fill="none" stroke="#70533e" stroke-width="1.6" d="M30 76L33 72M34 78L38 73M38 79L41 75"/>
+<ellipse cx="58" cy="43" rx="5" ry="2.6" fill="#f77d56" stroke="none"/>
+<ellipse cx="67" cy="34" rx="4.2" ry="5.3" fill="#202b39" stroke="none"/>
+<circle cx="68.3" cy="32.1" r="1.45" fill="white" stroke="none"/>
+<path fill="#202b39" stroke-width="1.8" d="M86 35Q96 34 93 40L90 42Q84 40 86 35Z"/>
+<path fill="none" stroke-width="2.1" d="M71 43Q76 47 82 42"/>
+<path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
+</g></g>
 <text class="title" x="40" y="48">队列和总线</text>
 <text class="sub" x="40" y="76">紫色是放工作的队列：两个在 SQLite 里，一个在每条连接的内存里。蓝色是只排先后的队列：每条连接的 inbox、写队列，和总线 store.Feed 里的事件队列。</text>
-<rect x="26" y="96" width="1448" height="44" rx="10" fill="#ffffff" stroke="#3978b8" stroke-width="1.8"/>
+<rect x="26" y="96" width="1448" height="44" rx="10" fill="#fffef8" stroke="#202b39" stroke-width="2.2"/>
 <text class="st" x="44.0" y="123.0" text-anchor="start">客户端 → WebSocket →</text>
-<rect x="204.0" y="111" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.46"/>
-<rect x="226.0" y="111" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.59"/>
-<rect x="248.0" y="111" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.73"/>
-<rect x="270.0" y="111" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.86"/>
-<rect x="292.0" y="111" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="1.00"/>
-<path d="M318.0,118.0 L344.0,118.0" stroke="#3978b8" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
+<rect x="204.0" y="111" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.46"/>
+<rect x="226.0" y="111" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.59"/>
+<rect x="248.0" y="111" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.73"/>
+<rect x="270.0" y="111" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.86"/>
+<rect x="292.0" y="111" width="18" height="14" rx="3" fill="#30689b" fill-opacity="1.00"/>
+<path d="M318.0,118.0 L344.0,118.0" stroke="#30689b" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
 <text class="st" x="356.0" y="123.0" text-anchor="start">inbox：每条连接一个，在内存里；读协程限速 50 条/秒，积满 64 条或 8 MiB 就停读；只读请求并发（每条连接最多 8 个），其余逐条做完才取下一条</text>
-<path d="M440.0,142.0 L440.0,201.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1380.0,142.0 L1380.0,201.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M440.0,142.0 L440.0,201.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1380.0,142.0 L1380.0,201.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <g transform="translate(0 64)">
 <text class="head" x="260.0" y="124.0" text-anchor="middle">① 轮次队列（会话的运行队列）</text>
 <text class="head" x="730.0" y="124.0" text-anchor="middle">② 后台任务队列（工具的执行队列）</text>
 <text class="head" x="1200.0" y="124.0" text-anchor="middle">③ 每个连接的发送队列（给客户端）</text>
-<rect x="40" y="140" width="440" height="108" rx="10" fill="#fff4df" stroke="#c98b2e" stroke-width="1.4"/>
+<rect x="40" y="140" width="440" height="108" rx="10" fill="#fff0c2" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="260.0" y="164.0" text-anchor="middle">写入方：app、Runner、汇报……</text>
 <text class="a" x="260.0" y="186.0" text-anchor="middle">往会话日志追加条目；折叠出的视图可运行，</text>
 <text class="a" x="260.0" y="205.0" text-anchor="middle">就在同一个事务里给会话置 runnable_since</text>
 <text class="a" x="260.0" y="224.0" text-anchor="middle">（新消息、审批、回答、子 agent 和任务汇报）</text>
-<rect x="510" y="140" width="440" height="108" rx="10" fill="#fff4df" stroke="#c98b2e" stroke-width="1.4"/>
+<rect x="510" y="140" width="440" height="108" rx="10" fill="#fff0c2" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="730.0" y="164.0" text-anchor="middle">写入方：Runner 跑到后台工具</text>
 <text class="a" x="730.0" y="186.0" text-anchor="middle">同一个事务里写 TaskLaunched 条目，</text>
 <text class="a" x="730.0" y="205.0" text-anchor="middle">在原工具 Item 上登记排队信息</text>
 <text class="a" x="730.0" y="224.0" text-anchor="middle">（普通工具不进这里，见下）</text>
-<rect x="980" y="140" width="440" height="108" rx="10" fill="#fff4df" stroke="#c98b2e" stroke-width="1.4"/>
+<rect x="980" y="140" width="440" height="108" rx="10" fill="#fff0c2" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="1200.0" y="164.0" text-anchor="middle">写入方：所有写 store 的地方</text>
 <text class="a" x="1200.0" y="186.0" text-anchor="middle">每次提交都会变成这个用户的事件；</text>
 <text class="a" x="1200.0" y="205.0" text-anchor="middle">另有 Runner 边收边发的 Delta，</text>
 <text class="a" x="1200.0" y="224.0" text-anchor="middle">不进事务，直接放进总线的事件队列</text>
-<rect x="26" y="282" width="1448" height="44" rx="10" fill="#ffffff" stroke="#3978b8" stroke-width="1.8"/>
-<rect x="44.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.46"/>
-<rect x="66.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.57"/>
-<rect x="88.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.68"/>
-<rect x="110.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.78"/>
-<rect x="132.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.89"/>
-<rect x="154.0" y="297" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="1.00"/>
-<path d="M178.0,304.0 L204.0,304.0" stroke="#3978b8" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
+<rect x="26" y="282" width="1448" height="44" rx="10" fill="#fffef8" stroke="#202b39" stroke-width="2.2"/>
+<rect x="44.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.46"/>
+<rect x="66.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.57"/>
+<rect x="88.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.68"/>
+<rect x="110.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.78"/>
+<rect x="132.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.89"/>
+<rect x="154.0" y="297" width="18" height="14" rx="3" fill="#30689b" fill-opacity="1.00"/>
+<path d="M178.0,304.0 L204.0,304.0" stroke="#30689b" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
 <text class="st" x="216.0" y="309.0" text-anchor="start">写队列：store.Update 先排进这里，一个写协程独占写连接，逐个执行事务（只排先后，不保存工作）</text>
-<path d="M260.0,250.0 L260.0,279.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M730.0,250.0 L730.0,279.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1140.0,250.0 L1140.0,279.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M260.0,328.0 L260.0,359.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M730.0,328.0 L730.0,359.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1140.0,328.0 L1140.0,359.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<rect x="26" y="362" width="1448" height="150" rx="12" fill="#e9f2ff" stroke="#3978b8" stroke-width="1.4"/>
+<path d="M260.0,250.0 L260.0,279.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M730.0,250.0 L730.0,279.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1140.0,250.0 L1140.0,279.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M260.0,328.0 L260.0,359.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M730.0,328.0 L730.0,359.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1140.0,328.0 L1140.0,359.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="26" y="362" width="1448" height="150" rx="12" fill="#e1f3ff" stroke="#202b39" stroke-width="2"/>
 <text class="st" x="40.0" y="384.0" text-anchor="start">SQLite：一个写连接，提交了才算数、重启也不丢；队列 ①② 和会话日志在同一个事务里写。读走另外 4 个只读连接，不排写队列</text>
-<rect x="70" y="398" width="380" height="104" rx="10" fill="#f1ecff" stroke="#7a5cc7" stroke-width="1.8"/>
+<rect x="70" y="398" width="380" height="104" rx="10" fill="#e7dfff" stroke="#202b39" stroke-width="2.2"/>
 <text class="q" x="260.0" y="422.0" text-anchor="middle">threads 表：runnable_since 非空的会话</text>
-<rect x="169.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.46"/>
-<rect x="200.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.57"/>
-<rect x="231.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.68"/>
-<rect x="262.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.78"/>
-<rect x="293.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.89"/>
-<rect x="324.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="1.00"/>
-<path d="M356.5,443.0 L384.5,443.0" stroke="#7a5cc7" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
+<rect x="169.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.46"/>
+<rect x="200.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.57"/>
+<rect x="231.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.68"/>
+<rect x="262.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.78"/>
+<rect x="293.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.89"/>
+<rect x="324.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="1.00"/>
+<path d="M356.5,443.0 L384.5,443.0" stroke="#69569e" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
 <text class="tiny" x="161.5" y="448.0" text-anchor="end">进</text>
 <text class="tiny" x="388.5" y="448.0" text-anchor="start">出</text>
 <text class="a" x="260.0" y="474.0" text-anchor="middle">顶层会话优先，再按 runnable_since 先后</text>
-<rect x="540" y="398" width="380" height="104" rx="10" fill="#f1ecff" stroke="#7a5cc7" stroke-width="1.8"/>
+<rect x="540" y="398" width="380" height="104" rx="10" fill="#e7dfff" stroke="#202b39" stroke-width="2.2"/>
 <text class="q" x="730.0" y="422.0" text-anchor="middle">items 部分索引收录未报告的后台调用</text>
-<rect x="639.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.46"/>
-<rect x="670.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.57"/>
-<rect x="701.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.68"/>
-<rect x="732.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.78"/>
-<rect x="763.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.89"/>
-<rect x="794.5" y="434" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="1.00"/>
-<path d="M826.5,443.0 L854.5,443.0" stroke="#7a5cc7" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
+<rect x="639.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.46"/>
+<rect x="670.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.57"/>
+<rect x="701.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.68"/>
+<rect x="732.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.78"/>
+<rect x="763.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.89"/>
+<rect x="794.5" y="434" width="26" height="18" rx="4" fill="#69569e" fill-opacity="1.00"/>
+<path d="M826.5,443.0 L854.5,443.0" stroke="#69569e" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
 <text class="tiny" x="631.5" y="448.0" text-anchor="end">进</text>
 <text class="tiny" x="858.5" y="448.0" text-anchor="start">出</text>
 <text class="a" x="730.0" y="474.0" text-anchor="middle">按 task_queued_at 和 task_id 排序</text>
-<rect x="1010" y="398" width="380" height="104" rx="10" fill="#ffffff" stroke="#3978b8" stroke-width="1.4"/>
+<rect x="1010" y="398" width="380" height="104" rx="10" fill="#fffef8" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="1200.0" y="422.0" text-anchor="middle">会话日志、各类资源表</text>
 <text class="a" x="1200.0" y="444.0" text-anchor="middle">这一列在 SQLite 里没有队列</text>
 <path d="M26.0,576.1 L36.0,576.9 L46.0,577.0 L56.0,576.4 L66.0,575.2 L76.0,573.6 L86.0,571.8 L96.0,570.0 L106.0,568.5 L116.0,567.4 L126.0,567.0 L136.0,567.2 L146.0,568.1 L156.0,569.5 L166.0,571.3 L176.0,573.1 L186.0,574.8 L196.0,576.1 L206.0,576.9 L216.0,577.0 L226.0,576.4 L236.0,575.2 L246.0,573.6 L256.0,571.8 L266.0,570.0 L276.0,568.5 L286.0,567.4 L296.0,567.0 L306.0,567.2 L316.0,568.1 L326.0,569.5 L336.0,571.3 L346.0,573.1 L356.0,574.8 L366.0,576.1 L376.0,576.9 L386.0,577.0 L396.0,576.4 L406.0,575.2 L416.0,573.6 L426.0,571.8 L436.0,570.0 L446.0,568.5 L456.0,567.4 L466.0,567.0 L476.0,567.2 L486.0,568.1 L496.0,569.5 L506.0,571.3 L516.0,573.1 L526.0,574.8 L536.0,576.1 L546.0,576.9 L556.0,577.0 L566.0,576.4 L576.0,575.2 L586.0,573.6 L596.0,571.8 L606.0,570.0 L616.0,568.5 L626.0,567.4 L636.0,567.0 L646.0,567.2 L656.0,568.1 L666.0,569.5 L676.0,571.3 L686.0,573.1 L696.0,574.8 L706.0,576.1 L716.0,576.9 L726.0,577.0 L736.0,576.4 L746.0,575.2 L756.0,573.6 L766.0,571.8 L776.0,570.0 L786.0,568.5 L796.0,567.4 L806.0,567.0 L816.0,567.2 L826.0,568.1 L836.0,569.5 L846.0,571.3 L856.0,573.1 L866.0,574.8 L876.0,576.1 L886.0,576.9 L896.0,577.0 L906.0,576.4 L916.0,575.2 L926.0,573.6 L936.0,571.8 L946.0,570.0 L956.0,568.5 L966.0,567.4 L976.0,567.0 L986.0,567.2 L996.0,568.1 L1006.0,569.5 L1016.0,571.3 L1026.0,573.1 L1036.0,574.8 L1046.0,576.1 L1056.0,576.9 L1066.0,577.0 L1076.0,576.4 L1086.0,575.2 L1096.0,573.6 L1106.0,571.8 L1116.0,570.0 L1126.0,568.5 L1136.0,567.4 L1146.0,567.0 L1156.0,567.2 L1166.0,568.1 L1176.0,569.5 L1186.0,571.3 L1196.0,573.1 L1206.0,574.8 L1216.0,576.1 L1226.0,576.9 L1236.0,577.0 L1246.0,576.4 L1256.0,575.2 L1266.0,573.6 L1276.0,571.8 L1286.0,570.0 L1296.0,568.5 L1306.0,567.4 L1316.0,567.0 L1326.0,567.2 L1336.0,568.1 L1346.0,569.5 L1356.0,571.3 L1366.0,573.1 L1376.0,574.8 L1386.0,576.1 L1396.0,576.9 L1406.0,577.0 L1416.0,576.4 L1426.0,575.2 L1436.0,573.6 L1446.0,571.8 L1456.0,570.0 L1466.0,568.5 L1474.0,567.6 L1474.0,660.5 L1466.0,659.6 L1456.0,659.0 L1446.0,659.1 L1436.0,659.9 L1426.0,661.2 L1416.0,662.9 L1406.0,664.7 L1396.0,666.4 L1386.0,667.9 L1376.0,668.7 L1366.0,669.0 L1356.0,668.6 L1346.0,667.5 L1336.0,666.0 L1326.0,664.2 L1316.0,662.4 L1306.0,660.8 L1296.0,659.6 L1286.0,659.0 L1276.0,659.1 L1266.0,659.9 L1256.0,661.2 L1246.0,662.9 L1236.0,664.7 L1226.0,666.4 L1216.0,667.9 L1206.0,668.7 L1196.0,669.0 L1186.0,668.6 L1176.0,667.5 L1166.0,666.0 L1156.0,664.2 L1146.0,662.4 L1136.0,660.8 L1126.0,659.6 L1116.0,659.0 L1106.0,659.1 L1096.0,659.9 L1086.0,661.2 L1076.0,662.9 L1066.0,664.7 L1056.0,666.4 L1046.0,667.9 L1036.0,668.7 L1026.0,669.0 L1016.0,668.6 L1006.0,667.5 L996.0,666.0 L986.0,664.2 L976.0,662.4 L966.0,660.8 L956.0,659.6 L946.0,659.0 L936.0,659.1 L926.0,659.9 L916.0,661.2 L906.0,662.9 L896.0,664.7 L886.0,666.4 L876.0,667.9 L866.0,668.7 L856.0,669.0 L846.0,668.6 L836.0,667.5 L826.0,666.0 L816.0,664.2 L806.0,662.4 L796.0,660.8 L786.0,659.6 L776.0,659.0 L766.0,659.1 L756.0,659.9 L746.0,661.2 L736.0,662.9 L726.0,664.7 L716.0,666.4 L706.0,667.9 L696.0,668.7 L686.0,669.0 L676.0,668.6 L666.0,667.5 L656.0,666.0 L646.0,664.2 L636.0,662.4 L626.0,660.8 L616.0,659.6 L606.0,659.0 L596.0,659.1 L586.0,659.9 L576.0,661.2 L566.0,662.9 L556.0,664.7 L546.0,666.4 L536.0,667.9 L526.0,668.7 L516.0,669.0 L506.0,668.6 L496.0,667.5 L486.0,666.0 L476.0,664.2 L466.0,662.4 L456.0,660.8 L446.0,659.6 L436.0,659.0 L426.0,659.1 L416.0,659.9 L406.0,661.2 L396.0,662.9 L386.0,664.7 L376.0,666.4 L366.0,667.9 L356.0,668.7 L346.0,669.0 L336.0,668.6 L326.0,667.5 L316.0,666.0 L306.0,664.2 L296.0,662.4 L286.0,660.8 L276.0,659.6 L266.0,659.0 L256.0,659.1 L246.0,659.9 L236.0,661.2 L226.0,662.9 L216.0,664.7 L206.0,666.4 L196.0,667.9 L186.0,668.7 L176.0,669.0 L166.0,668.6 L156.0,667.5 L146.0,666.0 L136.0,664.2 L126.0,662.4 L116.0,660.8 L106.0,659.6 L96.0,659.0 L86.0,659.1 L76.0,659.9 L66.0,661.2 L56.0,662.9 L46.0,664.7 L36.0,666.4 L26.0,667.9 Z" fill="url(#river)" stroke="#5b8fd1" stroke-width="1.5"/>
-<path d="M320.0,514.0 L320.0,565.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M790.0,514.0 L790.0,565.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1140.0,514.0 L1140.0,565.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M320.0,514.0 L320.0,565.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M790.0,514.0 L790.0,565.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1140.0,514.0 L1140.0,565.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <text class="tiny" x="328.0" y="548.0" text-anchor="start">提交后发事件</text>
-<path d="M1421,194.0 L1436,194.0 L1436,565" stroke="#3978b8" stroke-width="1.5" fill="none" stroke-dasharray="6 5" marker-end="url(#d)"/>
+<path d="M1421,194.0 L1436,194.0 L1436,565" stroke="#30689b" stroke-width="1.5" fill="none" stroke-dasharray="6 5" marker-end="url(#d)"/>
 <text class="tiny" x="1430.0" y="542.0" text-anchor="end">Delta 不进事务，直接进事件队列</text>
-<rect x="223.5" y="584" width="193.0" height="26" rx="8" fill="#ffffff" fill-opacity=".92"/>
+<rect x="223.5" y="584" width="193.0" height="26" rx="8" fill="#fffef8" fill-opacity=".92"/>
 <text class="ev" x="320.0" y="602.0" text-anchor="middle">Header.Runnable = true</text>
-<rect x="731.0" y="584" width="118.0" height="26" rx="8" fill="#ffffff" fill-opacity=".92"/>
+<rect x="731.0" y="584" width="118.0" height="26" rx="8" fill="#fffef8" fill-opacity=".92"/>
 <text class="ev" x="790.0" y="602.0" text-anchor="middle">TaskLaunched</text>
-<rect x="1039.8" y="584" width="200.5" height="26" rx="8" fill="#ffffff" fill-opacity=".92"/>
+<rect x="1039.8" y="584" width="200.5" height="26" rx="8" fill="#fffef8" fill-opacity=".92"/>
 <text class="ev" x="1140.0" y="602.0" text-anchor="middle">这个用户的所有事件 + Delta</text>
-<rect x="589.2" y="624" width="791.6" height="28" rx="8" fill="#ffffff" fill-opacity=".92"/>
-<rect x="601.2" y="631" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.48"/>
-<rect x="623.2" y="631" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.61"/>
-<rect x="645.2" y="631" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.74"/>
-<rect x="667.2" y="631" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="0.87"/>
-<rect x="689.2" y="631" width="18" height="14" rx="3" fill="#3978b8" fill-opacity="1.00"/>
-<path d="M713.2,638.0 L735.2,638.0" stroke="#3978b8" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
+<rect x="589.2" y="624" width="791.6" height="28" rx="8" fill="#fffef8" fill-opacity=".92"/>
+<rect x="601.2" y="631" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.48"/>
+<rect x="623.2" y="631" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.61"/>
+<rect x="645.2" y="631" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.74"/>
+<rect x="667.2" y="631" width="18" height="14" rx="3" fill="#30689b" fill-opacity="0.87"/>
+<rect x="689.2" y="631" width="18" height="14" rx="3" fill="#30689b" fill-opacity="1.00"/>
+<path d="M713.2,638.0 L735.2,638.0" stroke="#30689b" stroke-width="1.5" fill="none" marker-end="url(#d)"/>
 <text class="rv" x="743.2" y="643.0" text-anchor="start">store.Feed 总线：事件队列 → 一个分发协程，按提交顺序调每个订阅者；不落库，没人听就没了</text>
-<rect x="40" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="40" y="704" width="440" height="88" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="260.0" y="728.0" text-anchor="middle">schedule.Agents 更新会话队列</text>
 <text class="a" x="260.0" y="750.0" text-anchor="middle">按提交顺序接收会话状态变更</text>
 <text class="a" x="260.0" y="769.0" text-anchor="middle">事件通道满时从 SQLite 恢复</text>
-<rect x="510" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="510" y="704" width="440" height="88" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="730.0" y="728.0" text-anchor="middle">schedule.Tools 更新后台队列</text>
 <text class="a" x="730.0" y="750.0" text-anchor="middle">提交任务入队，提交报告时移出</text>
 <text class="a" x="730.0" y="769.0" text-anchor="middle">（和 ① 是两个调度器、两组槽位）</text>
-<rect x="980" y="704" width="440" height="88" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="980" y="704" width="440" height="88" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="1200.0" y="728.0" text-anchor="middle">gateway：每条连接各订阅一次（按用户）</text>
 <text class="a" x="1200.0" y="750.0" text-anchor="middle">把事件翻成通知，要审批、要提问时</text>
 <text class="a" x="1200.0" y="769.0" text-anchor="middle">翻成发给客户端的请求</text>
-<path d="M320.0,671.0 L320.0,701.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M790.0,671.0 L790.0,701.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1140.0,671.0 L1140.0,701.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<rect x="40" y="832" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<path d="M320.0,671.0 L320.0,701.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M790.0,671.0 L790.0,701.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1140.0,671.0 L1140.0,701.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="832" width="440" height="108" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="260.0" y="856.0" text-anchor="middle">按空闲 Agent 槽位推进就绪会话</text>
 <text class="a" x="260.0" y="878.0" text-anchor="middle">槽位有总数和每个用户两道上限；</text>
 <text class="a" x="260.0" y="897.0" text-anchor="middle">在跑的会话跳过，占满了就等有人让出</text>
-<rect x="510" y="832" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="510" y="832" width="440" height="108" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="730.0" y="856.0" text-anchor="middle">前后台调用交替申请工具槽位</text>
 <text class="a" x="730.0" y="878.0" text-anchor="middle">槽位同样分总数和每个用户；</text>
 <text class="a" x="730.0" y="897.0" text-anchor="middle">已经在跑的任务跳过</text>
-<rect x="1010" y="832" width="380" height="108" rx="10" fill="#f1ecff" stroke="#7a5cc7" stroke-width="1.8"/>
+<rect x="1010" y="832" width="380" height="108" rx="10" fill="#e7dfff" stroke="#202b39" stroke-width="2.2"/>
 <text class="q" x="1200.0" y="856.0" text-anchor="middle">outbox：每条连接一个，在内存里</text>
-<rect x="1109.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.46"/>
-<rect x="1140.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.57"/>
-<rect x="1171.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.68"/>
-<rect x="1202.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.78"/>
-<rect x="1233.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="0.89"/>
-<rect x="1264.5" y="868" width="26" height="18" rx="4" fill="#7a5cc7" fill-opacity="1.00"/>
-<path d="M1296.5,877.0 L1324.5,877.0" stroke="#7a5cc7" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
+<rect x="1109.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.46"/>
+<rect x="1140.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.57"/>
+<rect x="1171.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.68"/>
+<rect x="1202.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.78"/>
+<rect x="1233.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="0.89"/>
+<rect x="1264.5" y="868" width="26" height="18" rx="4" fill="#69569e" fill-opacity="1.00"/>
+<path d="M1296.5,877.0 L1324.5,877.0" stroke="#69569e" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
 <text class="tiny" x="1101.5" y="882.0" text-anchor="end">进</text>
 <text class="tiny" x="1328.5" y="882.0" text-anchor="start">出</text>
 <text class="a" x="1200.0" y="908.0" text-anchor="middle">最多积 16 MiB，超了就断开这条连接</text>
-<path d="M260.0,794.0 L260.0,829.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M730.0,794.0 L730.0,829.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1200.0,794.0 L1200.0,829.0" stroke="#7a5cc7" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
-<path d="M68,450.0 L25,450.0 L25,886.0 L37,886.0" stroke="#7a5cc7" stroke-width="1.6" fill="none" stroke-dasharray="6 5" marker-end="url(#q)"/>
-<rect x="15" y="680" width="20" height="132" rx="4" fill="#ffffff"/>
+<path d="M260.0,794.0 L260.0,829.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M730.0,794.0 L730.0,829.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1200.0,794.0 L1200.0,829.0" stroke="#69569e" stroke-width="1.5" fill="none" marker-end="url(#q)"/>
+<path d="M68,450.0 L25,450.0 L25,886.0 L37,886.0" stroke="#69569e" stroke-width="1.6" fill="none" stroke-dasharray="6 5" marker-end="url(#q)"/>
+<rect x="15" y="680" width="20" height="132" rx="4" fill="#fffef8"/>
 <text class="qt" x="25" y="746" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 25 746)">走只读连接回 store 读</text>
-<path d="M538,450.0 L495,450.0 L495,886.0 L507,886.0" stroke="#7a5cc7" stroke-width="1.6" fill="none" stroke-dasharray="6 5" marker-end="url(#q)"/>
-<rect x="485" y="680" width="20" height="132" rx="4" fill="#ffffff"/>
+<path d="M538,450.0 L495,450.0 L495,886.0 L507,886.0" stroke="#69569e" stroke-width="1.6" fill="none" stroke-dasharray="6 5" marker-end="url(#q)"/>
+<rect x="485" y="680" width="20" height="132" rx="4" fill="#fffef8"/>
 <text class="qt" x="495" y="746" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 495 746)">走只读连接回 store 读</text>
-<rect x="40" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="40" y="980" width="440" height="108" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="260.0" y="1004.0" text-anchor="middle">Runner 在槽位里跑一段</text>
 <text class="a" x="260.0" y="1026.0" text-anchor="middle">交接模型或前台工具后释放 Agent 槽位</text>
 <text class="a" x="260.0" y="1045.0" text-anchor="middle">需要继续决策时重新申请槽位</text>
 <text class="a" x="260.0" y="1064.0" text-anchor="middle">不再可运行时清掉 runnable_since</text>
-<rect x="510" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="510" y="980" width="440" height="108" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="730.0" y="1004.0" text-anchor="middle">登记实际开始时间，执行工具</text>
 <text class="a" x="730.0" y="1026.0" text-anchor="middle">清除 Item 上的排队信息，</text>
 <text class="a" x="730.0" y="1045.0" text-anchor="middle">同时写 TaskReported（又回到 ①）</text>
-<rect x="980" y="980" width="440" height="108" rx="10" fill="#eaf7ed" stroke="#3c8b53" stroke-width="1.4"/>
+<rect x="980" y="980" width="440" height="108" rx="10" fill="#d9f9ed" stroke="#202b39" stroke-width="2"/>
 <text class="n" x="1200.0" y="1004.0" text-anchor="middle">连接的发送协程 → WebSocket → 客户端</text>
 <text class="a" x="1200.0" y="1026.0" text-anchor="middle">断开后客户端重连，</text>
 <text class="a" x="1200.0" y="1045.0" text-anchor="middle">按 seq 重新读页面补上</text>
-<path d="M260.0,942.0 L260.0,977.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M730.0,942.0 L730.0,977.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-<path d="M1200.0,942.0 L1200.0,977.0" stroke="#7a7f8c" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M260.0,942.0 L260.0,977.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M730.0,942.0 L730.0,977.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<path d="M1200.0,942.0 L1200.0,977.0" stroke="#556370" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
 <text class="note" x="40.0" y="1132.0" text-anchor="start">放工作的队列有三个（紫色）：① ② 在 SQLite 里，和会话日志同一个事务写入，重启不丢；③ 在内存里，每条连接一个，丢了就靠重读补。</text>
 <text class="note" x="40.0" y="1156.0" text-anchor="start">排先后的队列有三个（蓝色）：inbox 让一条连接上的写按到达顺序处理；写队列让事务逐个提交；事件队列让订阅者按提交顺序听到。写协程放完事件就去做下一个事务，不等订阅者。</text>
 <text class="note" x="40.0" y="1180.0" text-anchor="start">调度器根据总线通知更新内存队列。启动、通知溢出或需要补充积压工作时，从 SQLite 读取有限数量的候选。</text>

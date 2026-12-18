@@ -27,7 +27,7 @@
 
 ![默认窗口下，重负载用户从 960 增至 1,152 个会话，其他用户首次请求等待中位数从 7 增至 1,325 毫秒](images/bench-stress-users-zh.svg)
 
-在仓库根目录运行 `python3 docs/images/figures.py` 可重新生成中英文图表。脚本读取[混合负载汇总](../bench/results/stress-2026-12-18/steady.csv)和[原始日志](../bench/results/stress-2026-12-18/runs.log)，品牌图标来自同级 `ollupi-desktop` 仓库，也可用 `OLLUPI_DESKTOP` 指定路径。
+在仓库根目录运行 `python3 docs/images/figures.py` 可重新生成中英文图表。脚本只依赖 Python 标准库，从[连接数采样](../bench/results/conns-2026-12-18/ladder.log)、[混合负载汇总](../bench/results/stress-2026-12-18/steady.csv)和[调度日志](../bench/results/stress-2026-12-18/runs.log)读取本轮数据。队列图和心跳诊断图单独维护。
 
 ## 改动后的检查
 

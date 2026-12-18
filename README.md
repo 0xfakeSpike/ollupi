@@ -21,7 +21,9 @@
 
 ## WebSocket connection capacity
 
-The driver and gateway shared one Apple M6 (32 GiB). Each test user connected directly over loopback. The driver held each step for 180 seconds with default admission and heartbeat settings. The test excluded TLS and model inference.
+![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](docs/images/bench-connections.svg)
+
+The driver and gateway shared one Apple M6 (32 GiB). Each user connected over loopback and completed JSON-RPC `initialize`. Each 180-second hold included Ping/Pong heartbeats every 30 seconds. The test excluded TLS, agent turns and streaming output.
 
 | Target connections | Final count (client / gateway) | Disconnect events | Shard RSS |
 | ---: | ---: | ---: | ---: |
@@ -29,7 +31,7 @@ The driver and gateway shared one Apple M6 (32 GiB). Each test user connected di
 | 85,000 | 85,000 / 85,000 | 0 | 4.82 GiB |
 | 90,000 | 89,998 / 89,999 | 143 | 5.04 GiB |
 
-At 90,000 connections, the gateway attributed all 143 closures to heartbeat timeouts. Most connections recovered before the final counts were taken.
+At 90,000 connections the gateway recorded 143 heartbeat timeout closures. Most sockets reconnected. A [separate application traffic test](bench/results/v0.35.19/README.md#shards) ran 4,096 sessions over 64 WebSockets. Neither run measured throughput with 85,000 active senders.
 
 [Results and heartbeat analysis](bench/README.md#websocket-connection-capacity) · [Raw log](bench/results/conns-2026-12-18/ladder.log)
 
@@ -58,7 +60,9 @@ These runs used snapshot `d1f258b` on an Apple M6 and called the Host directly. 
 3. **Wait.** Approvals, questions, device calls and background reports can release conversation slots. A connected device supplies the browser. The selected environment’s sandbox handles files and commands.
 4. **Recover.** After restart the runtime scans for runnable work. A started tool with no recorded result may already have changed external state. Ollupi reports the interruption and skips automatic replay. Inspect effects before retrying.
 
-![Ollupi persistence and scheduling](docs/images/architecture.svg)
+![Single-shard architecture. The gateway submits commands through app. The feed wakes the agent and tool schedulers. Model and tool results return to SQLite.](docs/images/message-path.svg)
+
+[View components and feed subscribers](docs/images/architecture.svg) · [Trace a turn in detail (Chinese)](docs/event-flow.md#一轮对话)
 
 ## Verify from source
 
