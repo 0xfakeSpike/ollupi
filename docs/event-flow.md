@@ -1,6 +1,6 @@
 # 事件流
 
-写路径、读路径和通知的总述见 [architecture.md](architecture.md)。本页讲事件本身：三个让引擎转起来的环、一轮在总线上怎么走、谁听什么，以及写入方和订阅方都要守的约定。feed 上的事件不是会话日志的副本，只是"某次提交改了这些东西"的通知。
+写路径、读路径和通知的总述见 [architecture.md](architecture.md)。本页讲事件本身：三个让引擎转起来的环、一轮在总线上怎么走、谁听什么，以及写入方和订阅方都要守的约定。Feed 在提交后通知订阅方哪些状态已变化。断线或重启后，订阅方从 SQLite 读取当前状态。
 
 代码在 [store/feed.go](../store/feed.go)、[store/sqlite/sqlite.go](../store/sqlite/sqlite.go)、[schedule/](../schedule/)、[run/](../run/)。
 
@@ -8,7 +8,7 @@
 
 这三个环让引擎自己转起来：
 
-- **会话环**从日志提交开始。线程调度器根据会话头更新就绪队列，取得槽位后调用 `Execution.Advance`。审批、回答、子 agent 汇报和后台任务汇报都可以让会话恢复运行。
+- **会话环**从会话状态提交开始。线程调度器根据会话头更新就绪队列，取得槽位后调用 `Execution.Advance`。审批、回答、子 agent 汇报和后台任务汇报都可以让会话恢复运行。
 - **工具调度器**同时接收前台调用和后台任务。前台调用通过内存交接，执行后按顺序提交 `ToolResult` 等记录。后台任务由 `TaskLaunched` 入队，执行后通过 `TaskReported` 报告给原轮次。
 - **记忆环**：轮次结束 → 按用户排队 → 空闲时分段提取候选、对照原文复核 → 同一事务保存记忆和队列进度 → `memory/changed` 发给客户端。
 
@@ -130,7 +130,7 @@ flowchart TB
 | `Change` 含 `TaskLaunched` | 任务调度器 | 加入后台队列，按限额启动 |
 | `Change` 含 `TaskReported`，或会话被删 | 任务调度器 | 取消对应的任务 |
 | `Change` 含 `TurnEnded` | 记忆抽取 | 这个用户标脏，稍后读它结束的轮次 |
-| `Change` 含 `ModelResponded` | 用量记录 | 这个会话标脏，稍后补上用量行 |
+| `Change` 含 `ModelResponded` | 用量记录 | 按会话扫描 `responses`，用会话和序号补齐缺失的用量行 |
 | `Owned.MCPServer` / `MCPServerDeleted` | MCP 连接 | 关掉这个用户的连接，下次取工具时重连 |
 | `Owned.CronJob` / `CronJobDeleted` | 定时任务 | 醒来提交到期的任务，再按最早的下次运行时间重定闹钟 |
 | `Owned.Catalog`（不带用户） | host 的模型集合 | 换掉变了的模型客户端，没变的保留 |
@@ -139,7 +139,7 @@ flowchart TB
 | 其他 `Owned` | gateway | `settings/changed`、`workspace/changed`、`environment/changed`、`mcpServer/changed`、`cron/changed`、`memory/changed`、`todo/changed`、`skill/changed` |
 | `Delta` | gateway | `item/delta` |
 
-`Change` 来自会话的写入：`Append`、`CreateThread`、`UpdateThread`、`DeleteThread`。`Owned` 来自用户资源的写入：设置、工作区、执行环境、MCP 服务器、定时任务、记忆、待办、技能；模型目录（`SetCatalog`）和用户（`CreateUser`、`SetUserName`）的事件不带用户，每个订阅方都收到。`EnsureUser`、`SetMemoryState`、`PutUsage`、`PutPrompt`、`PutPresence`、`StartTask` 不发事件。后台调用通过 `TaskLaunched` 和 `TaskReported` 通知调度器。调用者上下文只保留在待处理的 Item 上，不进入事件通知或永久日志。
+`Change` 来自会话的写入：`Append`、`Advance`、`CreateThread`、`UpdateThread`、`DeleteThread`。`Owned` 来自用户资源的写入：设置、工作区、执行环境、MCP 服务器、定时任务、记忆、待办、技能；模型目录（`SetCatalog`）和用户（`CreateUser`、`SetUserName`）的事件不带用户，每个订阅方都收到。`EnsureUser`、`SetMemoryState`、`PutUsage`、`PutPrompt`、`PutPresence`、`StartTask` 不发事件。后台调用通过 `TaskLaunched` 和 `TaskReported` 通知调度器。调用者上下文只保留在待处理的 Item 上，不会随事件通知发送。
 
 ## 约定
 

@@ -1,4 +1,4 @@
-// Package rsi is the outer loop that reads the runtime's conversation log
+// Package rsi is the outer loop that reads the runtime's conversation history
 // and workspace history and records what happened. It has its own database and
 // process: the runtime never imports it, and an RSI failure cannot fail a
 // turn.

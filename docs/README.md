@@ -10,7 +10,7 @@
 | 已写入却没有执行 | [事件流](event-flow.md) → [调度](../schedule/) | 当前轮次的等待条件、排队、用户上限和运行槽位 |
 | 模型没有看到刚才的内容 | [模型请求](../run/model.go) → [窗口](../prompt/window.go) | 本次选取的记忆、已加载工具、摘要覆盖边界和新附件 |
 | 工具卡住或审批意外 | [工具](../run/tools.go) → [策略](../policy/) → [环境](../environment/) | 策略判定、工具开始记录、设备连接与实际沙箱 |
-| 重启后状态不符 | [存储架构](architecture.md) → [日志](../conversation/) → [SQLite](../store/sqlite/) | 已提交事件与投影、未完成工具是否有外部副作用 |
+| 重启后状态不符 | [存储架构](architecture.md) → [会话状态](../conversation/) → [SQLite](../store/sqlite/) | 已提交的轮次、条目与模型响应、未完成工具是否有外部副作用 |
 | 部署无法启动 | [运行手册](serve.md) → [启动配置](../cmd/ollupi/sandboxes.go) | 服务目录、部署库、默认提供者和密钥来源 |
 
 ## 性能评测

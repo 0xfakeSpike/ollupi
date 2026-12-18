@@ -17,28 +17,29 @@ import (
 type reader struct {
 	g *gorm.DB
 	// base is the user's home: workspace roots are kept relative to it.
-	base string
+	base   string
+	schema int
 }
 
 type threadRow struct {
-	HubCurrent    *bool
-	ID            string
-	UserID        string
-	Title         string
-	Settings      string
-	WorkspaceID   string
-	EnvironmentID string
-	ParentID      *string
-	ParentItem    string
-	Role          string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ArchivedAt    *time.Time
-	RepliedAt     *time.Time
-	ReadAt        *time.Time
-	Head          int64
-	Status        string
-	RunnableSince *time.Time
+	WorkspaceCurrent *bool
+	ID               string
+	UserID           string
+	Title            string
+	Settings         string
+	WorkspaceID      string
+	EnvironmentID    string
+	ParentID         *string
+	ParentItem       string
+	Role             string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ArchivedAt       *time.Time
+	RepliedAt        *time.Time
+	ReadAt           *time.Time
+	Head             int64
+	Status           string
+	RunnableSince    *time.Time
 
 	NextConnection string
 }
@@ -51,7 +52,7 @@ func (r threadRow) thread() (store.Thread, error) {
 	t := store.Thread{
 		Thread: account.Thread{ID: r.ID, NextConnection: r.NextConnection, Title: r.Title, Settings: settings, Workspace: r.WorkspaceID, Environment: r.EnvironmentID,
 			Parent: deref(r.ParentID), ParentItem: r.ParentItem, Role: r.Role, Created: r.CreatedAt, Updated: r.UpdatedAt, Archived: r.ArchivedAt, Replied: r.RepliedAt, Read: r.ReadAt},
-		WorkspaceCurrent: r.HubCurrent, User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
+		WorkspaceCurrent: r.WorkspaceCurrent, User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
 	}
 	return t, nil
 }
@@ -70,9 +71,20 @@ func orNull(s string) *string {
 	return &s
 }
 
+// A child never participates in its workspace's choice of a root thread.
+func (r reader) threadHeaders() string {
+	if r.schema != 0 && r.schema < 48 {
+		return "SELECT threads.*, hub_current AS workspace_current FROM threads"
+	}
+	return `SELECT threads.*,
+ CASE WHEN parent_id IS NULL AND sel.workspace_id IS NOT NULL
+ THEN sel.thread_id IS threads.id END AS workspace_current
+ FROM threads LEFT JOIN workspace_thread_selection sel USING(workspace_id)`
+}
+
 func (r reader) Thread(id string) (store.Thread, error) {
 	var row threadRow
-	if err := notFound(r.g.Raw("SELECT * FROM threads WHERE id = ?", id).Take(&row).Error); err != nil {
+	if err := notFound(r.g.Raw(r.threadHeaders()+" WHERE id = ?", id).Take(&row).Error); err != nil {
 		return store.Thread{}, fmt.Errorf("store: thread %s: %w", id, err)
 	}
 	return row.thread()
@@ -97,6 +109,7 @@ func (r reader) View(thread string) (conversation.View, error) {
 	if v.Responses, err = decodeRows[conversation.Response](r.g, "SELECT body FROM responses WHERE thread_id = ? ORDER BY seq", thread); err != nil {
 		return conversation.View{}, err
 	}
+	attachResponses(v.Turns, v.Responses)
 	return v, nil
 }
 
@@ -169,7 +182,7 @@ func (r reader) Page(thread string, before int64, limit int) (store.Page, bool, 
 	if page.Turns, err = decodeRows[conversation.Turn](r.g, "SELECT body FROM turns WHERE thread_id = ? AND (id IN ? OR ended_seq IS NULL) ORDER BY ord", thread, turns); err != nil {
 		return store.Page{}, false, err
 	}
-	return page, more, nil
+	return page, more, r.loadResponseUsage(thread, page.Turns)
 }
 
 func (r reader) Runnable(limit int, except []string) ([]store.Runnable, error) {
@@ -282,20 +295,20 @@ func (t *tx) pendingFor(thread, owner string) *pending {
 
 func (t *tx) CreateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
-	err := t.g.Exec(`INSERT INTO threads(id, user_id, title, settings, workspace_id, environment_id, parent_id, parent_item, role, created_at, updated_at, next_connection, hub_current)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, th.ID, th.User, th.Title, string(settings), th.Workspace, orNull(th.Environment), orNull(th.Parent),
-		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection, th.WorkspaceCurrent).Error
+	err := t.g.Exec(`INSERT INTO threads(id, user_id, title, settings, workspace_id, environment_id, parent_id, parent_item, role, created_at, updated_at, next_connection)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, th.ID, th.User, th.Title, string(settings), th.Workspace, orNull(th.Environment), orNull(th.Parent),
+		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection).Error
 	if err != nil {
 		return fmt.Errorf("store: create thread %s: %w", th.ID, err)
 	}
 	t.pendingFor(th.ID, th.User)
-	return nil
+	return t.selectThread(th)
 }
 
 func (t *tx) UpdateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
-	res := t.g.Exec(`UPDATE threads SET title = ?, settings = ?, workspace_id = ?, updated_at = ?, archived_at = ?, read_at = ?, next_connection = ?, hub_current = ? WHERE id = ?`,
-		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.WorkspaceCurrent, th.ID)
+	res := t.g.Exec(`UPDATE threads SET title = ?, settings = ?, workspace_id = ?, updated_at = ?, archived_at = ?, read_at = ?, next_connection = ? WHERE id = ?`,
+		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.ID)
 	if res.Error != nil {
 		return fmt.Errorf("store: update thread %s: %w", th.ID, res.Error)
 	}
@@ -303,7 +316,7 @@ func (t *tx) UpdateThread(th store.Thread) error {
 		return fmt.Errorf("store: thread %s: %w", th.ID, store.ErrNotFound)
 	}
 	t.pendingFor(th.ID, th.User)
-	return nil
+	return t.selectThread(th)
 }
 
 func (t *tx) StartTask(id string, at time.Time) error {
@@ -376,7 +389,7 @@ func (t *tx) appendEntries(thread string, working bool, entries []conversation.E
 		offset = next - len(v.Turns)
 	}
 	now := time.Now().UTC()
-	wrote := written{turns: map[string]bool{}, items: map[string]bool{}, seqs: map[int64]bool{}}
+	wrote := written{turns: map[string]bool{}, items: map[string]bool{}}
 	for _, e := range entries {
 		e.Seq = v.Head + 1
 		if e.At.IsZero() {
@@ -402,16 +415,26 @@ func (t *tx) appendEntries(thread string, working bool, entries []conversation.E
 			return conversation.View{}, fmt.Errorf("store: thread %s: %w", thread, err)
 		}
 		v.Apply(e)
-		body, err := json.Marshal(e.Body)
-		if err != nil {
-			return conversation.View{}, fmt.Errorf("store: encode a %s entry: %w", conversation.KindOf(e.Body), err)
-		}
-		if err := t.g.Exec("INSERT INTO entries(thread_id, seq, turn_id, item_id, at, kind, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			thread, e.Seq, e.Turn, e.Item, e.At, string(conversation.KindOf(e.Body)), string(body)).Error; err != nil {
-			return conversation.View{}, fmt.Errorf("store: append to thread %s: %w", thread, err)
+		// Every event advances Head and reaches the feed. Only these events
+		// change the persisted turn header or its aggregate usage.
+		switch e.Body.(type) {
+		case conversation.TurnQueued, conversation.TurnEnded:
+			wrote.turns[e.Turn] = true
+		case conversation.ModelResponded:
+			response := v.Responses[len(v.Responses)-1]
+			if response.Usage != (conversation.Usage{}) {
+				wrote.turns[e.Turn] = true
+			}
+			body, err := json.Marshal(response)
+			if err != nil {
+				return conversation.View{}, err
+			}
+			if err := t.g.Exec(`INSERT INTO responses(thread_id, id, turn_id, seq, at, body) VALUES (?, ?, ?, ?, ?, ?)`,
+				thread, response.ID, e.Turn, e.Seq, e.At, string(body)).Error; err != nil {
+				return conversation.View{}, err
+			}
 		}
 		pend.change.Entries = append(pend.change.Entries, e)
-		wrote.turns[e.Turn], wrote.seqs[e.Seq] = true, true
 		for _, id := range touched(e) {
 			wrote.items[id] = true
 			if !slices.Contains(pend.items, id) {
@@ -458,8 +481,8 @@ func (t *tx) projectTasks(thread string, entries []conversation.Entry) error {
 			}
 			res = t.g.Exec(`UPDATE items SET task_id=?, task_queued_at=?, task_caller=?
 				WHERE thread_id=? AND id=? AND task_id IS NULL`, b.Task, e.At, string(b.Caller), thread, e.Item)
-			// Only the pending item retains the private caller. Feed subscribers
-			// receive the same public body as the permanent entry.
+			// Only the pending item retains the private caller. Never
+			// publish it to feed subscribers.
 			entries[i].Body = conversation.TaskLaunched{Task: b.Task}
 		case conversation.TaskReported:
 			res = t.g.Exec(`UPDATE items SET task_id=NULL, task_queued_at=NULL, task_started_at=NULL, task_caller=NULL
@@ -494,7 +517,6 @@ func touched(e conversation.Entry) []string {
 type written struct {
 	turns map[string]bool
 	items map[string]bool
-	seqs  map[int64]bool
 }
 
 func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pending, w written, now time.Time, offset int) error {
@@ -502,7 +524,10 @@ func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pen
 		if !w.turns[turn.ID] {
 			continue
 		}
-		body, _ := json.Marshal(turn)
+		body, err := json.Marshal(turn)
+		if err != nil {
+			return err
+		}
 		var ended *int64
 		if turn.Ended != nil {
 			seq, err := t.commitSeq()
@@ -521,7 +546,10 @@ func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pen
 		if !w.items[it.ID] {
 			continue
 		}
-		body, _ := json.Marshal(it)
+		body, err := json.Marshal(it)
+		if err != nil {
+			return err
+		}
 		text := ""
 		if it.Kind == conversation.ItemUserMessage || it.Kind == conversation.ItemAgentMessage {
 			text = it.Text
@@ -537,15 +565,6 @@ func (t *tx) persist(thread string, th store.Thread, v conversation.View, p *pen
  VALUES (?,?,?,?,?) ON CONFLICT(thread_id,id,seq) DO NOTHING`, thread, att.ID, it.Seq, it.ID, slot).Error; err != nil {
 				return err
 			}
-		}
-	}
-	for _, r := range v.Responses {
-		if !w.seqs[r.Seq] {
-			continue
-		}
-		body, _ := json.Marshal(r)
-		if err := t.g.Exec("INSERT INTO responses(thread_id, id, seq, body) VALUES (?, ?, ?, ?)", thread, r.ID, r.Seq, string(body)).Error; err != nil {
-			return err
 		}
 	}
 	runnable := v.Runnable()
@@ -621,14 +640,25 @@ func (t *tx) events() ([]store.Event, error) {
 	return append(out, t.owned...), nil
 }
 
-func (t *tx) BindHubStart(user, request, current string) (string, error) {
-	if current != "" {
-		if err := t.g.Exec(`INSERT INTO hub_starts(user_id, request_id, thread_id) VALUES (?, ?, ?)
-			ON CONFLICT(user_id, request_id) DO NOTHING`, user, request, current).Error; err != nil {
-			return "", err
-		}
+// Only a workspace that opts in can have a current thread. Archiving a
+// historical thread cannot clear a newer choice, nor may restoring it take
+// that choice away.
+func (t *tx) selectThread(th store.Thread) error {
+	if th.WorkspaceCurrent == nil {
+		return nil
 	}
-	var id string
-	err := t.g.Raw("SELECT thread_id FROM hub_starts WHERE user_id = ? AND request_id = ?", user, request).Scan(&id).Error
-	return id, err
+	if !*th.WorkspaceCurrent {
+		return t.g.Exec(`UPDATE workspace_thread_selection SET thread_id=NULL
+			WHERE workspace_id=? AND thread_id=?`, th.Workspace, th.ID).Error
+	}
+	result := t.g.Exec(`INSERT INTO workspace_thread_selection(workspace_id,thread_id) VALUES (?,?)
+		ON CONFLICT(workspace_id) DO UPDATE SET thread_id=excluded.thread_id
+		WHERE thread_id IS NULL OR thread_id=excluded.thread_id`, th.Workspace, th.ID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("store: workspace %s already has a current thread", th.Workspace)
+	}
+	return nil
 }

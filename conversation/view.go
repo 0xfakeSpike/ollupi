@@ -38,7 +38,7 @@ type Turn struct {
 	QueuedAt  time.Time
 	Ended     *Ending
 	Usage     Usage
-	Responses []ResponseUsage
+	Responses []ResponseUsage `json:"-"` // Derived from responses, never persisted in the turn.
 }
 
 type ResponseUsage struct {
@@ -117,7 +117,7 @@ type Item struct {
 	Reported    bool
 	Launch      string
 	Through     int64
-	// ThroughSeq is the seq the summary reaches: what follows it in the log is
+	// ThroughSeq is the seq the summary reaches: what follows it in the history is
 	// kept verbatim, so the newest turns survive a compaction.
 	ThroughSeq int64
 	Stats      *ContextStats

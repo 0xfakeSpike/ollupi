@@ -323,7 +323,7 @@ def message_path():
 <path d="M-30 -2A30 10 0 0 0 30 -2" fill="none"/>
 <path d="M-23 -8V14" stroke="white" stroke-width="3"/>''', .92, 2)
         text(932, 143, "SQLite", 25)
-        note(932, 168, "会话日志与任务", "Log & tasks")
+        note(932, 168, "会话状态与任务", "State & tasks")
         text(899, 204, "store.Update", 19)
         note(899, 233, "单写入 · 4 路快照读", "1 writer · 4 snapshot readers")
 
@@ -401,7 +401,7 @@ def message_path():
         arrow("M556 861V902")
         arrow("M895 861V902")
         panel(36, 908, 1000, 66, "#ffdfce")
-        text(158, 949, t("结果写回日志", "Commit results"), 21)
+        text(158, 949, t("结果写回会话", "Commit results"), 21)
         text(655, 949, "ModelResponded   ·   ToolResult   ·   TaskReported   ·   TurnEnded", 18)
         arrow("M1040 941H1065Q1082 941 1082 924V192Q1082 174 1065 174H1042")
         f.highlight(45, 1022, 166 if zh else 182, MINT, 15)
@@ -410,7 +410,7 @@ def message_path():
                           "Handoff frees the agent slot. The scheduler keeps ownership while waiting."), 18, anchor="start")
         f.highlight(45, 1064, 166, GOLD, 15)
         text(44, 1064, t("等待审批或回答", "User input"), 20, anchor="start")
-        text(245, 1064, t("同时释放槽位和会话执行权，用户回复写入日志后重新排队。",
+        text(245, 1064, t("同时释放槽位和会话执行权，用户回复提交后重新排队。",
                           "The scheduler releases the slot and thread ownership. A reply requeues the thread."), 18, anchor="start")
         f.save(f"message-path{suffix}.svg")
 
@@ -461,7 +461,7 @@ def architecture():
     f.text(930, y + 72, "Four read-only connections, each on a snapshot", "b")
     f.text(930, y + 98, "of the last commit; a read never waits for a write", "b")
     f.text(930, y + 124, "and the gateway answers reads side by side", "s")
-    f.text(100, y + 172, "append-only log → threads · turns · items  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos", "s")
+    f.text(100, y + 172, "threads · turns · items · responses  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos", "s")
     f.arrow(f"M800,{y + 192} V{y + 226}")
     f.text(816, y + 214, "after each commit", "s")
     y = 822

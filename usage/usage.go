@@ -1,7 +1,5 @@
-// Package usage derives the usage table from the conversation entries: one row
-// per model response, written by a background consumer rather than on the path
-// that appends the entry. The feed only wakes the consumer; the entries are the
-// truth, so a missed wake-up or a restart is repaired by a scan.
+// Package usage records token usage from committed responses. The feed only
+// wakes the consumer. A scan repairs missed notifications after a restart.
 package usage
 
 import (
@@ -150,9 +148,9 @@ func (r *Recorder) retryAtTime() time.Time {
 	return r.retryAt
 }
 
-// fill writes the usage rows of the threads whose entries have none, a page at
+// fill writes the usage rows of the threads whose responses have none, a page at
 // a time. The position is a (thread, seq) key, never rowid: deleting the last
-// row makes SQLite reuse a rowid, which would skip entries.
+// row makes SQLite reuse a rowid, which would skip responses.
 func (r *Recorder) fill(ctx context.Context, thread string) error {
 	after := store.UsageKey{Thread: thread}
 	for {
@@ -167,7 +165,7 @@ func (r *Recorder) fill(ctx context.Context, thread string) error {
 		}
 		rows := make([]store.Usage, 0, len(entries))
 		for _, e := range entries {
-			var body conversation.ModelResponded
+			var body conversation.Response
 			if err := json.Unmarshal(e.Body, &body); err != nil {
 				slog.Warn("usage: a model response cannot be read; skipping it", "thread", e.Thread, "seq", e.Seq, "error", err)
 				continue

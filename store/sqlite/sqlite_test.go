@@ -221,6 +221,7 @@ func TestDeletingAUserRemovesTheirConversationData(t *testing.T) {
 		_, err = tx.Append("th",
 			conversation.Entry{Turn: "t1", Body: conversation.TurnQueued{}},
 			conversation.Entry{Turn: "t1", Item: "m1", Body: conversation.UserMessage{Text: "hi"}},
+			conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "r"}},
 			conversation.Entry{Turn: "t1", Body: conversation.TurnEnded{Status: conversation.Completed}})
 		if err != nil {
 			return err
@@ -248,7 +249,7 @@ func TestDeletingAUserRemovesTheirConversationData(t *testing.T) {
 		t.Fatalf("users = %v", users)
 	}
 	var left int64
-	if err := s.g.Raw("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM todos) + (SELECT count(*) FROM entries)").Scan(&left).Error; err != nil {
+	if err := s.g.Raw("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM todos) + (SELECT count(*) FROM items) + (SELECT count(*) FROM turns) + (SELECT count(*) FROM responses)").Scan(&left).Error; err != nil {
 		t.Fatal(err)
 	}
 	if left != 0 {

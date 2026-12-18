@@ -55,3 +55,29 @@ python3 eval/efficiency.py eval/results/2026-12-13-terminal-bench/progress.json
 [Skill 目录](../prompt/system.go)按名称和描述列出，预算为 `max(256, 4% × 可用输入)`。正文按需激活。任务内即使没有安装新 Skill，调用 `load_tools` 也可能改变后续请求的 Tools 和 System。
 
 比较披露策略时固定模型、上下文和任务，只改变工具策略。分别记录首轮定义大小、前缀变化、缓存命中输入、额外加载轮次和最终通过率。前缀相同只说明具备复用条件，实际命中看供应商返回的用量。
+
+## 单轮多次工具调用的写入量
+
+同一轮内模拟 100 次模型响应。每次用三个事务分别提交模型响应和工具调用、工具启动、4 KiB 工具结果。模型每次使用 1,000 个输入 token 和 100 个输出 token。轮次入队后开始计数，测量结束时轮次仍在运行。用 SQLite 临时触发器统计每次更新的 `length(CAST(new.body AS BLOB))`，并比较新旧正文。
+
+| 指标 | 迁移前（v46） | 四表实现（v48） |
+|---|---:|---:|
+| 更新 `turns` 的次数 | 300 | 100 |
+| 其中正文没有变化的次数 | 200 | 0 |
+| 累计写入的轮次 JSON 字节数 | 4,351,152 | 24,784 |
+| 最后一次写入的轮次 JSON 字节数 | 28,465 | 250 |
+
+这里仅统计 `turns.body` 的逻辑字节数。时间戳长度可能带来少量波动。表中没有计入条目、响应、索引和 WAL，不能直接据此推断磁盘写入量或吞吐提升。回归测试 [TestTurnHeaderWritesAndResponseHistory](../store/sqlite/responses_test.go) 同时检查工具事件和零用量响应不会重写轮次，重启、分页和重试仍能取得响应明细。
+
+### 条目索引
+
+在 v48 测试库上用 `EXPLAIN QUERY PLAN` 核对各类查询，保留以下 13 个显式索引。前两个覆盖所有条目，其余 11 个只索引满足条件的条目。
+
+| 查询 | 索引 |
+|---|---|
+| 会话分页、按轮次读取 | `items_thread_seq`、`items_turn_seq` |
+| 按工具名查调用、检查用户附件、定位压缩边界 | `items_calls`、`messages_with_files`、`items_checkpoints` |
+| 定位后台调用、按排队时间取任务 | `items_task_id`、`items_task_queue` |
+| 压缩后找回用户请求、记忆、设备、会话授权、产物和已加载工具 | `prompt_users`、`prompt_memories`、`prompt_devices`、`prompt_grants`、`prompt_artifacts`、`prompt_loads` |
+
+这些查询计划说明索引有对应的读取路径。评估是否删减索引，还需要对比实际负载下的查询频率、写入开销和数据库体积。

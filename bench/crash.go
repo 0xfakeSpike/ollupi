@@ -213,7 +213,7 @@ func crash(args []string) {
 		count("SELECT count(*) FROM items WHERE kind = ? AND json_extract(body, '$.Task') != ''", string(conversation.ItemReport)),
 		count("SELECT count(*) FROM items WHERE kind = ? AND json_extract(body, '$.Task') != '' AND json_extract(body, '$.Error') LIKE 'the task was cut off%'", string(conversation.ItemReport)),
 		count("SELECT count(*) FROM items WHERE task_id IS NOT NULL"),
-		p.requests.Load()-p.refused.Load()-count("SELECT count(*) FROM entries WHERE kind = ?", string(conversation.KindModelResponded)),
+		p.requests.Load()-p.refused.Load()-count("SELECT count(*) FROM responses"),
 		len(ran), twice, unrun, pct(restarts, .5).Milliseconds(), pct(restarts, 1).Milliseconds(), p.requests.Load())
 	fmt.Printf("recoveries: %s\n", strings.Join(recoveries, " | "))
 }

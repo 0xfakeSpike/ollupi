@@ -14,16 +14,15 @@ type usageEntryRow struct {
 	UserID      string
 	WorkspaceID string
 	TurnID      string
-	ItemID      string
 	At          time.Time
 	Body        string
 }
 
 func (r reader) MissingUsage(thread string, after store.UsageKey, limit int) ([]store.UsageEntry, bool, error) {
-	query := `SELECT e.thread_id, e.seq, t.user_id, COALESCE(t.workspace_id, '') AS workspace_id, e.turn_id, e.item_id, e.at, e.body
-		FROM entries e JOIN threads t ON t.id = e.thread_id
+	query := `SELECT e.thread_id, e.seq, t.user_id, COALESCE(t.workspace_id, '') AS workspace_id, e.turn_id, e.at, e.body
+		FROM ` + r.responseRows() + ` e JOIN threads t ON t.id = e.thread_id
 		LEFT JOIN usage u ON u.id = e.thread_id || ':' || e.seq
-		WHERE e.kind = 'modelResponded' AND u.id IS NULL AND (e.thread_id, e.seq) > (?, ?)`
+		WHERE u.id IS NULL AND (e.thread_id, e.seq) > (?, ?)`
 	args := []any{after.Thread, after.Seq}
 	if thread != "" {
 		query += " AND e.thread_id = ?"
@@ -42,7 +41,7 @@ func (r reader) MissingUsage(thread string, after store.UsageKey, limit int) ([]
 	out := make([]store.UsageEntry, len(rows))
 	for i, row := range rows {
 		out[i] = store.UsageEntry{Thread: row.ThreadID, Seq: row.Seq, User: row.UserID, Workspace: row.WorkspaceID,
-			Turn: row.TurnID, Item: row.ItemID, At: row.At, Body: []byte(row.Body)}
+			Turn: row.TurnID, At: row.At, Body: []byte(row.Body)}
 	}
 	return out, more, nil
 }

@@ -33,10 +33,13 @@ func TestHubUpgradePinsOneConversationAndKeepsHistory(t *testing.T) {
 	if err := s.g.Exec("UPDATE threads SET updated_at='2026-01-01' WHERE id='old'").Error; err != nil {
 		t.Fatal(err)
 	}
-	rows := read(t, s, func(r store.Reader) ([]store.Thread, error) {
-		rows, _, err := r.Threads("a", store.ThreadFilter{Limit: 10})
-		return rows, err
-	})
+	listed := func() []store.Thread {
+		return read(t, s, func(r store.Reader) ([]store.Thread, error) {
+			rows, _, err := r.Threads("a", store.ThreadFilter{Limit: 10})
+			return rows, err
+		})
+	}
+	rows := listed()
 	if len(rows) != 1 || rows[0].ID != "main" {
 		t.Fatalf("after migration: %+v", rows)
 	}
@@ -44,7 +47,19 @@ func TestHubUpgradePinsOneConversationAndKeepsHistory(t *testing.T) {
 	if old.Archived != nil || old.WorkspaceCurrent == nil || *old.WorkspaceCurrent {
 		t.Fatalf("old: %+v", old)
 	}
-	if err := s.g.Exec("UPDATE threads SET hub_current=1 WHERE id='old'").Error; err == nil {
+	if err := s.Update(t.Context(), func(tx store.Tx) error {
+		old.WorkspaceCurrent = new(true)
+		return tx.UpdateThread(old)
+	}); err == nil {
 		t.Fatal("accepted second current conversation")
+	}
+
+	update(t, s, func(tx store.Tx) error { return tx.DeleteThread("main") })
+	if got := listed(); len(got) != 0 {
+		t.Fatalf("history became current after deletion: %+v", got)
+	}
+	update(t, s, func(tx store.Tx) error { return tx.UpdateThread(old) })
+	if got := listed(); len(got) != 1 || got[0].ID != "old" {
+		t.Fatalf("failed to select after deletion: %+v", got)
 	}
 }

@@ -96,10 +96,8 @@ SELECT body FROM items WHERE rowid IN (
  AND coalesce(json_extract(body,'$.Stats.connection'),'')=? AND coalesce(json_extract(body,'$.Stats.model'),'')=?
  AND json_extract(body,'$.Compaction')=? AND json_extract(body,'$.Usage.inputTokens') > 0 AND json_extract(body,'$.Stats.estimatedTokens') > 0
  ORDER BY seq DESC LIMIT 1`
-	// Unary + removes the TEXT affinity of t.id so SQLite can seek both
-	// keys of the existing responses_turn_seq expression index.
 	v.Responses, err = decodeRows[conversation.Response](r.g, `SELECT body FROM responses WHERE rowid IN (
- SELECT r.rowid FROM turns t CROSS JOIN responses r ON r.thread_id=t.thread_id AND json_extract(r.body,'$.Turn')=+t.id
+ SELECT r.rowid FROM turns t CROSS JOIN `+r.responseRows()+` r ON r.thread_id=t.thread_id AND r.turn_id=t.id
  WHERE t.thread_id=? AND t.ord>=?
  UNION ALL SELECT * FROM (`+measurement+`)
  UNION ALL SELECT * FROM (`+measurement+`)

@@ -51,7 +51,7 @@
 <path d="M-30 -2A30 10 0 0 0 30 -2" fill="none"/>
 <path d="M-23 -8V14" stroke="white" stroke-width="3"/></g>
 <text class="label" x="932.0" y="143.0" text-anchor="middle" style="font-size:25px;fill:#202b39;font-weight:700">SQLite</text>
-<text class="label" x="932.0" y="168.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">Log &amp; tasks</text>
+<text class="label" x="932.0" y="168.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">State &amp; tasks</text>
 <text class="label" x="899.0" y="204.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">store.Update</text>
 <text class="label" x="899.0" y="233.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">1 writer · 4 snapshot readers</text>
 <path d="M898 258V309" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>

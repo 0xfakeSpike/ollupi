@@ -262,7 +262,7 @@ func (r reader) NextRun() (time.Time, bool, error) {
 }
 
 func (r reader) Threads(owner string, f store.ThreadFilter) ([]store.Thread, bool, error) {
-	query := "SELECT * FROM threads WHERE user_id = ? AND " + listed
+	query := r.threadHeaders() + " WHERE user_id = ? AND " + listed
 	args := []any{owner}
 	if c := f.After; c != nil {
 		query += " AND (updated_at < ? OR (updated_at = ? AND (created_at < ? OR (created_at = ? AND id < ?))))"
@@ -275,7 +275,7 @@ func (r reader) Threads(owner string, f store.ThreadFilter) ([]store.Thread, boo
 	if f.Archived {
 		query += " AND archived_at IS NOT NULL"
 	} else {
-		query += " AND archived_at IS NULL AND hub_current IS NOT 0"
+		query += " AND archived_at IS NULL AND workspace_current IS NOT 0"
 	}
 	out, err := threads(r.g, query+" ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT ?", append(args, f.Limit+1)...)
 	if err != nil || len(out) <= f.Limit {
@@ -419,7 +419,7 @@ func (r reader) Search(owner string, terms []string, workspace string, limit int
 		return query + " AND " + column + " = ?", append(args, workspace)
 	}
 	like, likeArgs := likeAll("title", terms)
-	query, args := inWorkspace("SELECT * FROM threads WHERE user_id = ? AND "+listed+like, append([]any{owner}, likeArgs...), "workspace_id")
+	query, args := inWorkspace(r.threadHeaders()+" WHERE user_id = ? AND "+listed+like, append([]any{owner}, likeArgs...), "workspace_id")
 	var err error
 	if found.Threads, err = threads(r.g, query+" ORDER BY updated_at DESC, id LIMIT ?", append(args, limit)...); err != nil {
 		return store.Found{}, err

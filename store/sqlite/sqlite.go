@@ -30,7 +30,8 @@ type Store struct {
 	epoch   atomic.Int64
 	// base is the user's home: workspace roots are kept relative to it, so
 	// the file means the same folders on another machine (paths.go).
-	base string
+	base       string
+	readSchema int // zero for the migrated writer and its readers
 }
 
 var _ store.Store = (*Store)(nil)
@@ -56,7 +57,12 @@ func OpenReadOnly(home string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{r: r, base: base}, nil
+	version, err := sqlitedb.Version(r)
+	if err != nil {
+		sqlitedb.Close(r)
+		return nil, err
+	}
+	return &Store{r: r, base: base, readSchema: version}, nil
 }
 
 // openAt opens the store in home relative to base, the home its workspace
@@ -99,6 +105,10 @@ func openAt(home, base string) (*Store, error) {
 }
 
 func migrateStore(g *gorm.DB) error {
+	version, err := sqlitedb.Version(g)
+	if err != nil {
+		return err
+	}
 	var secureDelete int
 	if err := g.Raw("PRAGMA main.secure_delete").Scan(&secureDelete).Error; err != nil {
 		return err
@@ -106,7 +116,24 @@ func migrateStore(g *gorm.DB) error {
 	if err := sqlitedb.Migrate(g, migrations, "migrations"); err != nil {
 		return err
 	}
-	return g.Exec(fmt.Sprintf("PRAGMA main.secure_delete = %d", secureDelete)).Error
+	if err := g.Exec(fmt.Sprintf("PRAGMA main.secure_delete = %d", secureDelete)).Error; err != nil {
+		return err
+	}
+	// Migration 47 archives the old log. New databases have no history to
+	// preserve. Never drop a populated archive, even on a concurrent open.
+	if version < 47 {
+		return g.Transaction(func(tx *gorm.DB) error {
+			if !tx.Migrator().HasTable("legacy_entries") {
+				return nil
+			}
+			var used bool
+			if err := tx.Raw("SELECT EXISTS(SELECT 1 FROM legacy_entries)").Scan(&used).Error; err != nil || used {
+				return err
+			}
+			return tx.Exec("DROP TABLE legacy_entries").Error
+		})
+	}
+	return nil
 }
 
 const readers = 4
@@ -144,7 +171,7 @@ func (s *Store) Fence(epoch int64) error {
 }
 
 func (s *Store) Read(ctx context.Context, fn func(store.Reader) error) error {
-	return s.r.WithContext(ctx).Transaction(func(g *gorm.DB) error { return fn(reader{g: g, base: s.base}) })
+	return s.r.WithContext(ctx).Transaction(func(g *gorm.DB) error { return fn(reader{g: g, base: s.base, schema: s.readSchema}) })
 }
 
 type write struct {

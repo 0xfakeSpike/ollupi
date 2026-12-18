@@ -32,7 +32,8 @@ func (r reader) WorkingView(thread string) (v conversation.View, err error) {
 	if err != nil {
 		return v, err
 	}
-	v.Responses, err = decodeRows[conversation.Response](r.g, "SELECT body FROM responses WHERE thread_id=? AND json_extract(body,'$.Turn') IN ? ORDER BY seq", thread, ids)
+	v.Responses, err = decodeRows[conversation.Response](r.g, "SELECT body FROM "+r.responseRows()+" WHERE thread_id=? AND turn_id IN ? ORDER BY seq", thread, ids)
+	attachResponses(v.Turns, v.Responses)
 	return v, err
 }
 
@@ -41,6 +42,9 @@ func (r reader) WorkingView(thread string) (v conversation.View, err error) {
 func (r reader) LookupTurn(thread, id string) (conversation.Turn, bool, error) {
 	rows, err := decodeRows[conversation.Turn](r.g, "SELECT body FROM turns WHERE thread_id=? AND id=?", thread, id)
 	if err != nil || len(rows) == 0 {
+		return conversation.Turn{}, false, err
+	}
+	if err := r.loadResponseUsage(thread, rows); err != nil {
 		return conversation.Turn{}, false, err
 	}
 	return rows[0], true, nil

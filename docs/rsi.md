@@ -21,7 +21,7 @@
 
 **运行时**（`run`、`host`、`store`、`agent`、`gateway`）只负责把工作做好并留下可回放的记录：
 
-- 对话日志（已有）；
+- 对话历史（已有）；
 - 工作区 history（`turn_snapshots` 里的 commit + clean）：这是产品能力，可用于 compare / audit；dirty 的内容不另存。
 - 通用的 turn 生命周期（start/end），不包含任何 RSI 概念。
 
@@ -31,7 +31,7 @@
 
 `workspace/history/` 保留层级：history 是 workspace 领域的一部分，单独叫 `history` 会丢掉“哪个工作区”的语义。
 
-- 只读运行时的日志和 history；
+- 只读运行时的会话状态和 history；
 - 自己存 `turn_outcomes`、`task_cards`、`lessons`；
 - replay 用真实的 engine binary 在临时工作区跑，不调 `run` 内部；
 - 产出 lesson 候选；唯一写运行时的操作是 `lesson -apply` 写 memory，且要人审。
@@ -317,7 +317,7 @@ M1 先用关键词启发式给下一句用户消息打标（`internal/rsi/classi
 
 ### 5.4 落点
 
-- `app` 不知道标注：它只写对话日志。`ollupi-rsi` 用只读连接扫主库，找到同一 thread 的上一轮和下一轮的 start 快照，写自己的 `bench.sqlite`。
+- `app` 不知道标注：它只写对话历史。`ollupi-rsi` 用只读连接扫主库，找到同一 thread 的上一轮和下一轮的 start 快照，写自己的 `bench.sqlite`。
 - labeler 是一个独立的 bench 子命令，可定时跑，也可在桌面端打开时跑；不阻塞对话。
 - 标注结果通过 `ollupi-rsi report` 或桌面端读 `bench.sqlite` 展示；用户可改。
 
@@ -641,7 +641,7 @@ M0–M3 已落地；M4 的 memory 写回已落地（`lesson -apply/-unapply`）�
 | `prompt/system.go`、`agent/rules.go` | 本阶段不改；prompt 提升走 M5 的开发评审 |
 | `gateway/protocol.go` | 不改；bench 不进引擎协议，避免 schema 变更和耦合 |
 
-`conversation/entry.go` 不加新记录种类；快照和标注都在旁路表里，避免改变日志语义和协议。
+`conversation/entry.go` 不加新记录种类；快照和标注都在旁路表里，避免改变事件语义和协议。
 
 ## 13. 风险与边界
 

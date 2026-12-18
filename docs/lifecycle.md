@@ -1,8 +1,8 @@
 # 工作区、会话、轮次、条目
 
-引擎里用户看得见的状态由四个概念组成：工作区（workspace）装着会话（thread），会话由一个个轮次（turn）组成，轮次里的每一步都是条目（item）。会话的轮次和条目不单独保存，它们是会话**日志**的投影：日志只追加、不修改，状态都从日志算出来。这一页讲每个概念是什么、怎样诞生、经过哪些状态、怎样结束，以及它们之间的约束。
+引擎里用户看得见的状态由四个概念组成：工作区（workspace）装着会话（thread），会话由一个个轮次（turn）组成，轮次里的每一步都是条目（item）。SQLite 分别保存会话、轮次、条目和模型响应。这一页讲每个概念是什么、怎样诞生、经过哪些状态、怎样结束，以及它们之间的约束。
 
-日志怎样写、视图怎样读、变化怎样通知见 [architecture.md](architecture.md)。本页按当前代码写，面向贡献者。
+状态怎样写、视图怎样读、变化怎样通知见 [architecture.md](architecture.md)。本页按当前代码写，面向贡献者。
 
 ```mermaid
 flowchart LR
@@ -10,18 +10,18 @@ flowchart LR
   user --> ws["工作区<br/>workspaces"]
   ws --> thread["会话<br/>threads"]
   env --> thread
-  thread --> log["日志<br/>entries"]
-  log -- "折叠" --> turn["轮次<br/>turns"]
-  log -- "折叠" --> item["条目<br/>items"]
+  thread --> turn["轮次<br/>turns"]
+  turn --> item["条目<br/>items"]
+  turn --> response["模型响应<br/>responses"]
   thread -- "子 agent" --> child["子会话<br/>parent_id"]
 ```
 
 | 概念 | 是什么 | 保存在 | 归属 | 怎样结束 |
 |---|---|---|---|---|
 | 工作区 | 一个项目、一个中枢或一个环境的临时文件夹，带一层权限设置；GitHub 项目可在多个环境分别检出 | `workspaces`；项目链接在 `workspace_repositories` | 用户；临时与中枢工作区还固定属于一个环境 | 只能归档，不能删除；临时工作区随环境一起删 |
-| 会话 | 一段对话，引用一个工作区，并单独记录实际运行的执行环境 | `threads`，日志在 `entries` | 用户；子会话还属于父会话的一个调用 | 归档或删除，二者都要求空闲 |
-| 轮次 | 用户（或定时任务、父 agent）交给 agent 的一件事 | 日志的投影，物化在 `turns` | 会话 | `completed` / `failed` / `interrupted` |
-| 条目 | 轮次里的一步：一条消息、一段思考、一次工具调用…… | 日志的投影，物化在 `items` | 会话和轮次 | `completed` / `failed` / `declined` |
+| 会话 | 一段对话，引用一个工作区，并单独记录实际运行的执行环境 | `threads` | 用户；子会话还属于父会话的一个调用 | 归档或删除，二者都要求空闲 |
+| 轮次 | 用户（或定时任务、父 agent）交给 agent 的一件事 | `turns` | 会话 | `completed` / `failed` / `interrupted` |
+| 条目 | 轮次里的一步：一条消息、一段思考、一次工具调用…… | `items` | 会话和轮次 | `completed` / `failed` / `declined` |
 
 ## 工作区
 
@@ -45,7 +45,7 @@ stateDiagram-v2
 - **指令**：`app.UpdateWorkspaceInstructions` 给工作区一段指令（最多两万字）。这个工作区里每个会话、每个角色的系统提示词都带上它，放在角色规则之后（`# WORKSPACE INSTRUCTIONS`）。
 - **工具来源**：`app.UpdateWorkspaceProviders` 给工作区开（`enabled`）或关（`disabled`）某些 provider 的工具，名字要是用户工具里有的 provider。部署可以把一些 provider 设成默认关闭（`host.Config.OptIn`）：它们只在 `enabled` 里写了它们的工作区出现，没挂工作区的会话里也没有。这一层排在工作区权限之后（`account.Layers`），对所有角色都生效；`disabled` 优先于 `enabled`。
 - **类型**：工作区是项目（`project`）、中枢（`hub`）或临时（`scratch`）。仓库项目由 GitHub 地址标识，可导入已有检出。本地文件夹项目保存 Desktop 本机环境 ID 和目录，可直接使用非 Git 目录，只能在所绑定的环境执行。中枢和临时工作区的文件夹由执行环境保管。中枢由 `app.StartHub` 建：在用户第一个环境替它保管的文件夹里（`Box.Folder("super-agent")`），已有就返回它，归档了就恢复；每个用户只有一个。`server.New` 启用中枢；直接嵌入 `host.New` 时需要打开 `host.Config.Hub` 才注册中枢工具，没有中枢工具时 `StartHub` 被拒绝（`app.ErrNoHub`）；会话不记这个类型，它在哪种工作区里，每一轮就按哪种选角色（见"轮次"）。
-- **中枢**：中枢工作区里的会话以 `hub-main-agent` 运行。它不做项目里的活，用中枢专有的工具（`tool/builtin/hub`）把工作交给项目：`list_workspaces` 列出工作区，随后并行调用 `read_workspace_readme` 读取候选项目根目录的当前 README.md（缺失时返回空内容），结合项目职责选择工作区；`start_conversation` 在一个项目工作区里新建会话并发出第一条消息，`send_message` 给一个项目工作区里的会话发消息，分别走 `app.HandOff` 和 `app.Send`，共用 `app.queue`。发送者记在消息上，不写进正文：`app.Input.From` 是发消息的中枢会话，app 核对它是这个用户的会话后，把它的 id 和当时的标题记进用户消息（`conversation.UserMessage.From`、`Item.From`），协议里是这条消息的 `sentByThreadId`，`read_conversation` 里是它的 `from`；给模型看的消息头写成 `[sent <时间> by the hub conversation "<标题>" on the user's behalf]`，摘要后保留的最近一条用户原话也注明发送者。会话按它所在工作区的权限运行，中枢角色自带的规则放行这两个调用和 `set_conversation_model`；`list_conversations` 默认列出中枢工作区里任何一个会话开过的会话（按 `items_calls` 索引从这些会话日志里的 `start_conversation` 调用找，`Reader.Calls`），也能按 id 或工作区查用户的任何会话，给出状态、排队的轮次、最后一轮怎样结束、是否已读和最后回答的开头；`read_conversation` 给出一个会话最近几轮的消息。中枢不能把工作交给中枢工作区，也不能启动子 agent 或用浏览器；其他角色都没有这些工具。
+- **中枢**：中枢工作区里的会话以 `hub-main-agent` 运行。它不做项目里的活，用中枢专有的工具（`tool/builtin/hub`）把工作交给项目：`list_workspaces` 列出工作区，随后并行调用 `read_workspace_readme` 读取候选项目根目录的当前 README.md（缺失时返回空内容），结合项目职责选择工作区；`start_conversation` 在一个项目工作区里新建会话并发出第一条消息，`send_message` 给一个项目工作区里的会话发消息，分别走 `app.HandOff` 和 `app.Send`，共用 `app.queue`。发送者记在消息上，不写进正文：`app.Input.From` 是发消息的中枢会话，app 核对它是这个用户的会话后，把它的 id 和当时的标题记进用户消息（`conversation.UserMessage.From`、`Item.From`），协议里是这条消息的 `sentByThreadId`，`read_conversation` 里是它的 `from`；给模型看的消息头写成 `[sent <时间> by the hub conversation "<标题>" on the user's behalf]`，摘要后保留的最近一条用户原话也注明发送者。会话按它所在工作区的权限运行，中枢角色自带的规则放行这两个调用和 `set_conversation_model`；`list_conversations` 默认列出中枢工作区里任何一个会话开过的会话（按 `items_calls` 索引从这些会话里的 `start_conversation` 调用找，`Reader.Calls`），也能按 id 或工作区查用户的任何会话，给出状态、排队的轮次、最后一轮怎样结束、是否已读和最后回答的开头；`read_conversation` 给出一个会话最近几轮的消息。中枢不能把工作交给中枢工作区，也不能启动子 agent 或用浏览器；其他角色都没有这些工具。
 - **中枢的待办**：中枢的待办和已完成事项存在引擎里，`todos` 表（迁移 0012）是唯一的真相：一条待办有 id、标题、状态（`open` 未开始 / `handed` 已交给会话 / `done` 完成 / `dropped` 放弃）、指向的项目工作区与会话、备注、完成时的一句话结果和结束时间（`ended_at`，归档按它分月）。中枢会话用 `add_todo` / `update_todo` / `list_todos` 维护它们；交给项目时用 `start_conversation` 的 `todo` 参数：`app.HandOff` 在一个事务里新建会话、发出第一条消息、链接待办并置 `handed`，任何一步被拒绝，三样都不留下。待办跟着用户走，不跟着文件夹：中枢换了工作区，待办还在。删掉一个会话时，挂在它上面的 `handed` 待办退回 `open` 并解除链接。桌面端用 `todo/list` 读、`todo/update` 改，每次 Add/Put 成功都收到 `todo/changed`。
 
 代码：[account/account.go](../account/account.go)、[app/owned.go](../app/owned.go)、[app/checkouts.go](../app/checkouts.go)、[app/places.go](../app/places.go)、[tool/builtin/hub/](../tool/builtin/hub/)、[store/sqlite/owned.go](../store/sqlite/owned.go)。
@@ -87,11 +87,11 @@ stateDiagram-v2
   archived --> [*]: DeleteThread
 ```
 
-- **当前轮次**：日志里第一个还没结束的轮次（`View.Active`）。其余没结束的排在它后面（`View.Behind`）。同一会话任何时刻只运行当前轮次。
+- **当前轮次**：按轮次顺序第一个还没结束的轮次（`View.Active`）。其余没结束的排在它后面（`View.Behind`）。同一会话任何时刻只运行当前轮次。
 - **会话状态**从视图算出（`View.Status`）：没有当前轮次是 `idle`；当前轮次在等审批或回答是 `waitingOnApproval` / `waitingOnUserInput`；否则是 `active`。
 - **可运行**：有当前轮次且它不在等任何东西（`View.Runnable`）。store 记下它变成可运行的时刻，调度器按这个时刻先后取会话。
 - **未读**：顶层会话的轮次结束时写 `replied_at`；标记已读时写 `read_at`。
-- **归档、删除**：要求会话空闲。已归档的会话不能发新消息（`app.ErrThreadArchived`）。删除连同日志、子会话、它们的定时任务和附件一起删掉。
+- **归档、删除**：要求会话空闲。已归档的会话不能发新消息（`app.ErrThreadArchived`）。删除会话时，轮次、条目、响应、子会话、它们的定时任务和附件一起删掉。
 
 代码：[app/threads.go](../app/threads.go)、[store/sqlite/conversations.go](../store/sqlite/conversations.go)。
 
@@ -188,7 +188,7 @@ stateDiagram-v2
 
 ## 条目
 
-条目是轮次里的一步，由一条或几条日志记录折叠而成：一次工具调用从 `ToolCall` 开始，依次可能有 `ApprovalAsked`、`Decided`、`ToolStarted`、`InputAsked`、`Answered`、`ChildLaunched` 或 `TaskLaunched`，到 `ToolResult` 结束。
+条目是轮次里的一步，由一个或多个事件更新：一次工具调用从 `ToolCall` 开始，依次可能有 `ApprovalAsked`、`Decided`、`ToolStarted`、`InputAsked`、`Answered`、`ChildLaunched` 或 `TaskLaunched`，到 `ToolResult` 结束。
 
 ### 类型
 
@@ -249,6 +249,6 @@ stateDiagram-v2
 |---|---|---|
 | 归档工作区 | 无 | 不能新建会话，名下会话不能发新消息 |
 | 归档会话 | 空闲 | 不能发新消息 |
-| 删除会话 | 空闲 | 日志、子会话、定时任务、附件一起删除 |
+| 删除会话 | 空闲 | 轮次、条目、响应、子会话、定时任务、附件一起删除 |
 | 结束轮次 | 有当前轮次 | 还没结束的调用先关掉；它在等的子 agent 被停掉并汇报，不等的照常运行；还没汇报的后台调用记为随轮次停止并被取消；子会话被启动的那一轮向在等它的父轮次汇报；排在后面的轮次成为当前轮次 |
 | 追加记录 | 通过 `conversation.Check` | 可能让会话变得可运行，调度器从 feed 得知 |

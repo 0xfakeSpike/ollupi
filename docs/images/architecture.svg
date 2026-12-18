@@ -115,7 +115,7 @@
 <text class="b" x="930.0" y="664.0" text-anchor="start">Four read-only connections, each on a snapshot</text>
 <text class="b" x="930.0" y="690.0" text-anchor="start">of the last commit; a read never waits for a write</text>
 <text class="s" x="930.0" y="716.0" text-anchor="start">and the gateway answers reads side by side</text>
-<text class="s" x="100.0" y="764.0" text-anchor="start">append-only log → threads · turns · items  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos</text>
+<text class="s" x="100.0" y="764.0" text-anchor="start">threads · turns · items · responses  ·  workspaces · environments  ·  model catalog · users · skills  ·  memories · cron jobs · todos</text>
 <path d="M800,784 V818" fill="none" stroke="#556370" stroke-width="2" marker-end="url(#arrow)"/>
 <text class="s" x="816.0" y="806.0" text-anchor="start">after each commit</text>
 <rect x="76" y="827" width="1456" height="76" rx="38" fill="#202b39" opacity=".12"/>

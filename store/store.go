@@ -275,11 +275,11 @@ type SnapshotWriter interface {
 	ReplaceSnapshot(s Snapshot) error
 }
 
-// UsageReader reads model usage: the entries not counted yet and the buckets
+// UsageReader reads model usage: the responses not counted yet and the buckets
 // of the ones that are. Reader and Tx are the whole view of the store; this is
 // one part of it.
 type UsageReader interface {
-	// MissingUsage returns the modelResponded entries that have no usage row
+	// MissingUsage returns the stored responses that have no usage row
 	// yet, in (thread, seq) order after the given key. A thread of "" reads
 	// every thread. The body is raw so the caller can skip an entry it cannot
 	// read instead of failing the whole batch.
@@ -411,7 +411,7 @@ type Task struct {
 }
 
 // Usage is one model response: a normal answer or a context compaction. It is
-// derived from the modelResponded entries by a background consumer, never
+// derived from committed responses by a background consumer, never
 // written on the path that appends them.
 type Usage struct {
 	ID        string
@@ -435,7 +435,7 @@ const (
 	UsageCompaction UsageSource = "compaction"
 )
 
-// UsageEntry is a modelResponded entry that has no usage row yet.
+// UsageEntry is a response without a usage row. Body encodes conversation.Response.
 type UsageEntry struct {
 	Thread    string
 	Seq       int64
@@ -447,7 +447,7 @@ type UsageEntry struct {
 	Body      []byte
 }
 
-// UsageKey is a position in the (thread, seq) order of entries.
+// UsageKey is a position in the (thread, seq) order of responses.
 type UsageKey struct {
 	Thread string
 	Seq    int64

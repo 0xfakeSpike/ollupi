@@ -14,6 +14,7 @@ import (
 // Restore the shape used by migration tests that rewind the schema version.
 func downgradeToV43(t *testing.T, s *Store) {
 	t.Helper()
+	downgradeToV46(t, s)
 	ddl, err := migrations.ReadFile("migrations/0004_tasks.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +116,7 @@ func TestTaskClaimAndReportAreAtomicWithItemState(t *testing.T) {
 	defer sub.Close()
 	launchItem(t, s, "one", "task")
 	var entry string
-	if err := s.g.Raw("SELECT body FROM entries WHERE kind='taskLaunched'").Scan(&entry).Error; err != nil || leaked || strings.Contains(entry, "private") {
+	if err := s.g.Raw("SELECT body FROM items WHERE thread_id='one' AND id='call'").Scan(&entry).Error; err != nil || entry == "" || leaked || strings.Contains(entry, "private") {
 		t.Fatalf("caller in public data: %v %t %s", err, leaked, entry)
 	}
 	claim := func(tx store.Tx) error { return tx.StartTask("task", time.Now().UTC()) }

@@ -51,7 +51,7 @@
 <path d="M-30 -2A30 10 0 0 0 30 -2" fill="none"/>
 <path d="M-23 -8V14" stroke="white" stroke-width="3"/></g>
 <text class="label" x="932.0" y="143.0" text-anchor="middle" style="font-size:25px;fill:#202b39;font-weight:700">SQLite</text>
-<text class="label" x="932.0" y="168.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">会话日志与任务</text>
+<text class="label" x="932.0" y="168.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">会话状态与任务</text>
 <text class="label" x="899.0" y="204.0" text-anchor="middle" style="font-size:19px;fill:#202b39;font-weight:700">store.Update</text>
 <text class="label" x="899.0" y="233.0" text-anchor="middle" style="font-size:17px;fill:#475664;font-weight:600">单写入 · 4 路快照读</text>
 <path d="M898 258V309" fill="none" stroke="#475664" stroke-dasharray="5 6" stroke-width="2.4" marker-end="url(#arrow)"/>
@@ -184,7 +184,7 @@
 <rect x="36" y="908" width="1000" height="66" rx="17" fill="#ffdfce" stroke="#202b39" stroke-width="2.5"/>
 <path d="M44 933q0 -17 15 -17h16" fill="none" stroke="white" stroke-width="4"/>
 <path d="M1002 965l5 -7m3 7l7 -10m1 10l6 -8" stroke="#475664" stroke-width="1.6"/>
-<text class="label" x="158.0" y="949.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">结果写回日志</text>
+<text class="label" x="158.0" y="949.0" text-anchor="middle" style="font-size:21px;fill:#202b39;font-weight:700">结果写回会话</text>
 <text class="label" x="655.0" y="949.0" text-anchor="middle" style="font-size:18px;fill:#202b39;font-weight:700">ModelResponded   ·   ToolResult   ·   TaskReported   ·   TurnEnded</text>
 <path d="M1040 941H1065Q1082 941 1082 924V192Q1082 174 1065 174H1042" fill="none" stroke="#202b39" stroke-width="2.4" marker-end="url(#arrow)"/>
 <path d="M45 1022q83.0 -4 166 -1" stroke="#91e4c3" stroke-width="15" fill="none"/>
@@ -192,5 +192,5 @@
 <text class="label" x="245.0" y="1022.0" text-anchor="start" style="font-size:18px;fill:#202b39;font-weight:700">完成交接后让出 Agent 槽位，保留会话执行权，结果返回后可继续决策。</text>
 <path d="M45 1064q83.0 -4 166 -1" stroke="#ffc451" stroke-width="15" fill="none"/>
 <text class="label" x="44.0" y="1064.0" text-anchor="start" style="font-size:20px;fill:#202b39;font-weight:700">等待审批或回答</text>
-<text class="label" x="245.0" y="1064.0" text-anchor="start" style="font-size:18px;fill:#202b39;font-weight:700">同时释放槽位和会话执行权，用户回复写入日志后重新排队。</text>
+<text class="label" x="245.0" y="1064.0" text-anchor="start" style="font-size:18px;fill:#202b39;font-weight:700">同时释放槽位和会话执行权，用户回复提交后重新排队。</text>
 </svg>
