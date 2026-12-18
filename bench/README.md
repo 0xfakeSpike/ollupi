@@ -1,8 +1,34 @@
 # Bench
 
-Measures Ollupi's scheduling and persistence, not model quality. The engine is real — the host, the SQLite database, the scheduler, the gateway — and only the model and the tools are simulated. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
+These experiments exercise the real Host, SQLite and scheduler with simulated models and tools. Gateway coverage depends on the workload. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
 ## Asynchronous scheduling
+
+On 18 December 2026, snapshot `d1f258b` ran 23 tests serially on an Apple M6 (12 logical cores, 32 GiB, macOS 27.2.1, Go 1.27.5 arm64). Each used a fresh database and called the Host directly. The 22 runs with failure counters reported **0 failed turns and 0 HTTP 429 responses across 20,889 turns**, including probes. The 60 s soak is counted separately. [Full report in Chinese](results/stress-2026-12-18/README.md) · [Parameters and output](results/stress-2026-12-18/runs.log)
+
+### Throughput and tail latency
+
+One user ran two turns per session with 32 agent slots and 100 shared tool slots. Each turn made three simulated model requests (250 ± 20 ms each) and two foreground tool calls (100 ms each). Turn time runs from `App.Send` to `TurnEnded`. Each point through 128 sessions is the median of three runs at the 32-call limit. The other settings ran once each.
+
+![Throughput and turn P99 with 32 model permits](../docs/images/bench-stress-capacity.svg)
+
+At 32 permits, nominal model capacity is 32 ÷ (3 × 0.25) ≈ 42.7 turns/s. Holding **128 sessions** fixed and raising both client and provider limits from 32 to 64 to 128 yielded **38.5, 72.1 and 101.7 turns/s**. P99 fell from 3.5 to 2.0 to 1.5 s. [All seven settings](results/stress-2026-12-18/steady.csv)
+
+### Shared session limit
+
+Eight users kept four sessions each with four model permits apiece. One heavy user had 16 separate permits. The driver submitted work for 8 s, then drained it. Each turn made one simulated call (150 ± 20 ms). Wait measures submission to the first request reaching the provider.
+
+![Median wait and completed turns for the eight other users as the heavy account grows](../docs/images/bench-stress-users.svg)
+
+Waiting for a model frees an agent slot but still counts toward the shared limit of 1,024 sessions. With 1,152 heavy sessions, the other users waited 1,325 ms at the median and 1,306 ms on repeat. A [single diagnostic build](results/stress-2026-12-18/window.log) raised both the ready queue and session limits to 1,280 and recorded 7 ms. This test cannot separate the effects of the two limits. Defaults stayed unchanged.
+
+### Burst, slow tools and sustained load
+
+- [Burst timeline](results/stress-2026-12-18/burst-4096.csv) — 4,096 sessions, one simulated call each (150 ± 20 ms), 32 permits and no tools. Submission took 2.07 s of the 20.4 s total. Main requests averaged 201.0 turns/s with an 18.1 s P99. The historical v0.35.19 capacity sweep below used a different workload and machine.
+- **Long tools** — 16 users issued 256 calls of 1.5 s each, sharing 100 tool slots and 64 model permits. A separate user’s probes reached the model after a median 17 ms with foreground tools and 16 ms with background tools. Median end-to-end times were 1.2 and 1.1 s respectively. Each mode ran once.
+- [60 s soak](results/stress-2026-12-18/soak.csv) — 128 mixed sessions, replaced after eight turns, with 32 model permits. Six samples recorded 2,432 ended turns (40.5/s) and 70–77 MiB RSS including the driver. This short run excludes the final drain and cannot establish long-term memory stability.
+
+### Earlier scheduler experiments
 
 [Queue reads and tool concurrency](results/async-2026-12-17/README.md) compares the initial asynchronous scheduler with the buffered handoff and incremental queue implementation. The report includes the [raw follow-up runs](results/async-2026-12-17/queue-update.log) and the previous default limits.
 

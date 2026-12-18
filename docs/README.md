@@ -13,6 +13,14 @@
 | 重启后状态不符 | [存储架构](architecture.md) → [日志](../conversation/) → [SQLite](../store/sqlite/) | 已提交事件与投影、未完成工具是否有外部副作用 |
 | 部署无法启动 | [运行手册](serve.md) → [启动配置](../cmd/ollupi/sandboxes.go) | 服务目录、部署库、默认提供者和密钥来源 |
 
+## 异步调度压测
+
+[2026-12-18 压测报告](../bench/results/stress-2026-12-18/README.md)包含混合负载、突发提交、长工具和持续运行数据。读图时区分整轮耗时和首次模型请求前的等待。下图只看其他 8 名用户的等待和完成轮数，重负载用户单独使用 16 路模型额度。
+
+![默认窗口下，重负载用户从 960 增至 1,152 个会话，其他用户首次请求等待中位数从 7 增至 1,325 毫秒](images/bench-stress-users-zh.svg)
+
+在仓库根目录运行 `python3 docs/images/figures.py` 可重新生成中英文图表。脚本读取[混合负载汇总](../bench/results/stress-2026-12-18/steady.csv)和[原始日志](../bench/results/stress-2026-12-18/runs.log)，品牌图标来自同级 `ollupi-desktop` 仓库，也可用 `OLLUPI_DESKTOP` 指定路径。
+
 ## 改动后的检查
 
 ```bash

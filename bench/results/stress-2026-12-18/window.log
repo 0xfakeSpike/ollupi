@@ -1,0 +1,5 @@
+## Temporary Go overlay for schedule/schedule.go, defaultWindow = 1280, inboxSize unchanged
+## bench1280 users -users 8 -c 4 -heavy 1152 -calls 4 -heavy-calls 16 -slots 32 -d 8s -latency 150ms -jitter 20ms -rounds 0
+users=8 c=4 heavy=1152 calls=4 heavy_calls=16 heavy_limit=16 slots=32 user_slots=0 run_s=19 alone_s=0.1 jain_others=1.000 heavy_peak_in_flight=16 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=1502 wait_p50_ms=7 wait_p99_ms=571 took_p50_s=0.2 took_p99_s=0.7 took_max_s=0.8
+class=heavy turns=1907 wait_p50_ms=9833 wait_p99_ms=11582 took_p50_s=10.0 took_p99_s=11.7 took_max_s=11.9

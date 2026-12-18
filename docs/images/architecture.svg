@@ -158,16 +158,16 @@
 <text class="s" x="90.0" y="1048.0" text-anchor="start">approval requests</text>
 <path d="M380,900 V934" fill="none" stroke="#9a93a6" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="282" y="938" width="196" height="128" rx="14" fill="#ffffff" stroke="#c9bfe2" stroke-width="2"/>
-<text class="hs code" x="300.0" y="972.0" text-anchor="start" style="font-size:16px">schedule.Threads</text>
-<text class="s" x="300.0" y="1000.0" text-anchor="start">Runnable thread:</text>
-<text class="s" x="300.0" y="1024.0" text-anchor="start">a Runner in a free</text>
-<text class="s" x="300.0" y="1048.0" text-anchor="start">slot, top level first</text>
+<text class="hs code" x="300.0" y="972.0" text-anchor="start" style="font-size:16px">schedule.Agents</text>
+<text class="s" x="300.0" y="1000.0" text-anchor="start">Each active step</text>
+<text class="s" x="300.0" y="1024.0" text-anchor="start">uses one slot and</text>
+<text class="s" x="300.0" y="1048.0" text-anchor="start">one goroutine</text>
 <path d="M590,900 V934" fill="none" stroke="#9a93a6" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="492" y="938" width="196" height="128" rx="14" fill="#ffffff" stroke="#c9bfe2" stroke-width="2"/>
-<text class="hs code" x="510.0" y="972.0" text-anchor="start" style="font-size:16px">schedule.Tasks</text>
-<text class="s" x="510.0" y="1000.0" text-anchor="start">Background call:</text>
-<text class="s" x="510.0" y="1024.0" text-anchor="start">runs in a task slot,</text>
-<text class="s" x="510.0" y="1048.0" text-anchor="start">4 per user</text>
+<text class="hs code" x="510.0" y="972.0" text-anchor="start" style="font-size:16px">schedule.Tools</text>
+<text class="s" x="510.0" y="1000.0" text-anchor="start">Shared tool pool</text>
+<text class="s" x="510.0" y="1024.0" text-anchor="start">100 slots by default,</text>
+<text class="s" x="510.0" y="1048.0" text-anchor="start">up to 100 per user</text>
 <path d="M800,900 V934" fill="none" stroke="#9a93a6" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="702" y="938" width="196" height="128" rx="14" fill="#ffffff" stroke="#c9bfe2" stroke-width="2"/>
 <text class="hs code" x="720.0" y="972.0" text-anchor="start" style="font-size:16px">extract</text>
@@ -196,9 +196,9 @@
 <text class="s" x="396.0" y="1092.0" text-anchor="start">starts</text>
 <rect x="72" y="1106" width="440" height="128" rx="16" fill="#ffffff" stroke="#3d3768" stroke-width="2"/>
 <text class="hs code" x="94.0" y="1144.0" text-anchor="start">run.Runner</text>
-<text class="s" x="94.0" y="1176.0" text-anchor="start">Each step reads the view, asks agent.Next,</text>
-<text class="s" x="94.0" y="1200.0" text-anchor="start">calls the model or tools, appends the result;</text>
-<text class="s" x="94.0" y="1224.0" text-anchor="start">waiting on a person frees the slot</text>
+<text class="s" x="94.0" y="1176.0" text-anchor="start">Each step reads state and asks agent.Next.</text>
+<text class="s" x="94.0" y="1200.0" text-anchor="start">Waiting for a model or local tool releases</text>
+<text class="s" x="94.0" y="1224.0" text-anchor="start">the agent slot. Results resume the turn.</text>
 <path d="M514,1170 H532" fill="none" stroke="#9a93a6" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="536" y="1106" width="440" height="128" rx="14" fill="#ffffff" stroke="#c9bfe2" stroke-width="2"/>
 <text class="hs" x="558.0" y="1144.0" text-anchor="start">Models</text>

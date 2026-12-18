@@ -14,10 +14,18 @@
 ## Three problems in a shared service
 
 - **Long-lived state.** SQLite logs retain conversations. Approval and report waits release slots. The loop shares a process while a sandbox handles files and commands.
-- **Contention.** Conversations, in-flight model requests and background tools have independent limits. Per-user caps leave room for other users while a heavy account queues for its own model permits.
+- **Contention.** Agent execution, model requests and tools have separate limits. Sessions waiting for a model release their agent slots but still count toward the scheduler’s shared session limit.
 - **Side effects during failure.** Calls record their start before execution. Recovery surfaces unknown outcomes. Leases and transactional epoch checks fence stale writers after shard takeover.
 
-In [single-machine simulations](bench/results/v0.35.19/README.md), 50,000 sessions waiting for users held 68.3 MiB of process RSS. A separate 4,096-session run reached 94 turns/s. Both used v0.35.19 on an eight-core Apple M1 with 16 GiB, one run per workload. Live providers, history length and execution environments affect results.
+## Asynchronous scheduling under load
+
+With 32 agent slots and 32 concurrent simulated model calls, increasing concurrency from 128 to 512 sessions raised throughput from **38.5 to 40.6 turns/s**. Turn P99 rose from **3.5 to 12.8 seconds**. Each turn made three simulated model requests and two foreground tool calls.
+
+![Throughput and turn P99 at 32 to 512 concurrent sessions](docs/images/bench-stress-capacity.svg)
+
+[18 December 2026 results](bench/README.md#asynchronous-scheduling) · [Raw runs](bench/results/stress-2026-12-18/runs.log) · [Historical suite](bench/results/v0.35.19/README.md)
+
+These runs used snapshot `d1f258b` on an Apple M6 and called the Host directly. A separate burst of 4,096 sessions finished in 20.4 seconds with one simulated request per session and no tools. The v0.35.19 run on an Apple M1 used a multi-step workload, so the rates are not directly comparable.
 
 ## Choose an integration
 
@@ -30,7 +38,7 @@ In [single-machine simulations](bench/results/v0.35.19/README.md), 50,000 sessio
 ## Follow a message
 
 1. **Submit.** The gateway passes the request to `app`. A new thread, approval policy and first turn can commit together. Reuse request keys when retrying subsequent messages and steering.
-2. **Run.** Schedulers read runnable work from the database. Conversation slots, per-model concurrency and background tool slots have separate limits. Schedules message existing threads. Subagents run in their own threads.
+2. **Run.** Schedulers read runnable work from the database. Agent slots, per-model concurrency and a tool pool shared by foreground and background calls have separate limits. Schedules message existing threads. Subagents run in their own threads.
 3. **Wait.** Approvals, questions, device calls and background reports can release conversation slots. A connected device supplies the browser. The selected environment’s sandbox handles files and commands.
 4. **Recover.** After restart the runtime scans for runnable work. A started tool with no recorded result may already have changed external state. Ollupi reports the interruption and skips automatic replay. Inspect effects before retrying.
 
@@ -49,6 +57,6 @@ Standalone startup also requires an external sandbox. A new catalog is empty. An
 
 ## Evaluation
 
-[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. [v0.35.19 results](bench/results/v0.35.19/README.md) document the hardware and workload. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
+[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user experiment](bench/README.md#shared-session-limit) shows how a shared session limit affects wait times. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
 
 [Documentation](https://0xfakespike.github.io/ollupi-docs/) · [MIT](LICENSE)

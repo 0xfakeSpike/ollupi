@@ -12,7 +12,7 @@ one or wherever OLLUPI_DESKTOP points; the figures written here carry their own 
 
 Run from anywhere: python3 docs/images/figures.py. The charts' numbers are the bench's output (bench/results and
 bench/compare/results), written in below; the soak is read from bench/results/soak.csv. After a new measurement,
-update both and run this again.
+update both and run this again. The December 18 stress charts read steady.csv and runs.log directly.
 """
 import csv
 import math
@@ -200,8 +200,8 @@ def architecture():
     f.arrow(f"M416,{y + 38} H446")
     f.text(458, y + 45, "One event queue, one dispatcher: told in seq order, deltas in between · it only wakes; the work waits in SQLite", "b")
     subs = [("gateway", ["Notifications to the", "user's connections,", "approval requests"]),
-            ("schedule.Threads", ["Runnable thread:", "a Runner in a free", "slot, top level first"]),
-            ("schedule.Tasks", ["Background call:", "runs in a task slot,", "4 per user"]),
+            ("schedule.Agents", ["Each active step", "uses one slot and", "one goroutine"]),
+            ("schedule.Tools", ["Shared tool pool", "100 slots by default,", "up to 100 per user"]),
             ("extract", ["Turn ended: learn", "memories with the", "user's learn model"]),
             ("cron", ["Job changed: send", "what is due, rearm", "the timer"]),
             ("mcp.Users", ["Server changed:", "close it, reconnect", "on next use"]),
@@ -218,7 +218,7 @@ def architecture():
     y = 1106
     f.card(72, y, 440, 128, "#ffffff", INDIGO, r=16)
     f.text(94, y + 38, "run.Runner", "hs code")
-    for j, line in enumerate(["Each step reads the view, asks agent.Next,", "calls the model or tools, appends the result;", "waiting on a person frees the slot"]):
+    for j, line in enumerate(["Each step reads state and asks agent.Next.", "Waiting for a model or local tool releases", "the agent slot. Results resume the turn."]):
         f.text(94, y + 70 + j * 24, line, "s")
     f.arrow(f"M514,{y + 64} H532")
     f.card(536, y, 440, 128)
@@ -538,6 +538,63 @@ def soak():
     f.save("bench-soak.svg")
 
 
+def stress():
+    folder = f"{ROOT}/bench/results/stress-2026-12-18"
+    with open(f"{folder}/steady.csv") as source:
+        mixed = [r for r in csv.DictReader(source) if r["model_limit"] == "32"]
+    users = []
+    with open(f"{folder}/runs.log") as source:
+        for line in source:
+            if line.startswith("users="):
+                heavy = int(dict(pair.split("=") for pair in line.split())["heavy"])
+            elif line.startswith("class=others "):
+                row = dict(pair.split("=") for pair in line.split())
+                users.append((heavy, int(row["wait_p50_ms"]), int(row["turns"])))
+    users.sort(key=lambda r: r[0])  # Keep repeat runs in log order.
+
+    def bars(name, title, sub, foot, headings, rows, limits, colors):
+        f = Figure(704, "OLLUPI   /   2026-12-18   ·   d1f258b   ·   Apple M6", title, sub,
+                   foot, "bench/results/stress-2026-12-18")
+        f.card(PAD, 190, W - 2 * PAD, 426)
+        for x, heading in zip((108, 358, 954), headings):
+            f.text(x, 244, heading, "h", style="font-size:26px")
+        for i, (label, a, b) in enumerate(rows):
+            y = 304 + 66 * i
+            f.text(108, y + 9, label, "hs", style="font-size:26px")
+            for x, value, limit, color in zip((358, 954), (a, b), limits, colors):
+                f.block(x, y - 13, 426, 26, GRID, r=3)
+                f.block(x, y - 13, 426 * value / limit, 26, color, r=3)
+                f.text(x + 526, y + 9, f"{value:,}", "h", "end", "font-size:28px")
+        f.save(f"bench-stress-{name}{suffix}.svg")
+
+    for zh, suffix in [(False, ""), (True, "-zh")]:
+        def t(cn, en):
+            return cn if zh else en
+
+        bars("capacity",
+             t("并发从 128 增到 512，吞吐提高 5.5%，P99 增至 12.8 秒",
+               "From 128 to 512 sessions, throughput grew 5.5% and P99 reached 12.8 s"),
+             t("32 个 Agent 槽位 · 32 路模拟模型 · 100 个工具槽位 · 每轮 3 次模型请求（250 ± 20 ms）和 2 次前台工具调用（100 ms）",
+               "32 agent slots · 32 model permits · 100 tool slots · 3 simulated model calls (250 ± 20 ms) and 2 foreground tools (100 ms) per turn"),
+             t("单用户 · 每个会话 2 轮 · 前三档各取 3 次中位数，后两档各 1 次",
+               "One user · 2 turns per session · median of 3 runs through 128 sessions, one run each at 256 and 512"),
+             (t("并发会话", "Sessions"), t("吞吐（轮/秒）", "Throughput (turns/s)"), t("整轮耗时 P99（秒）", "Turn P99 (s)")),
+             [(r["conversations"], float(r["turns_per_s"]), float(r["p99_s"])) for r in mixed],
+             (45, 14), (INDIGO, ROSE))
+        bars("users",
+             t("重负载用户的积压如何影响其他 8 名用户",
+               "How one busy account affected eight other users"),
+             t("每人 4 个会话，各有 4 路模型额度 · 重负载用户独享 16 路 · 32 个 Agent 槽位 · 默认窗口 1,024 · 每轮 1 次模拟请求（150 ± 20 ms）",
+               "4 sessions and 4 model permits per other user · 16 separate permits for the heavy user · 32 agent slots · 1,024 window · 1 simulated call (150 ± 20 ms)"),
+             t("只统计其他用户 · 自提交计至首次请求抵达模型 · 提交 8 秒后排空 · 最后一行为重复测量",
+               "Other users only · submission to first model request · 8 s of submissions plus drain · final row repeats the same load"),
+             (t("重负载用户会话", "Heavy sessions"), t("首次请求等待 P50（毫秒）", "Median wait (ms)"), t("完成轮数", "Completed turns")),
+             [(f"{h:,}" + (t("（复测）", " (repeat)") if i and h == users[i-1][0] else ""), ms, turns)
+              for i, (h, ms, turns) in enumerate(users)],
+             (1400, 1600), (ROSE, INDIGO))
+
+
+stress()
 architecture()
 comparison()
 capacity()
