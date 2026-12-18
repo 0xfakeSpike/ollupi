@@ -64,8 +64,18 @@ func noDevice(toolName string) string {
 // permitted one is handed to the device to run, from which its result comes.
 func (r *Runner) runOnDevice(ctx context.Context, s *step, it conversation.Item) error {
 	spec, ok := s.specs[it.Call.Tool]
+	// Steering can race with the device description or the policy check.
+	// Revalidate before publishing an approval as well as before dispatch.
+	commit := func(entries ...conversation.Entry) error {
+		return r.st.Update(ctx, func(tx store.Tx) error {
+			if ok, err := claimable(tx, s.th.ID, it); err != nil || !ok {
+				return err
+			}
+			return tx.Advance(s.th.ID, entries...)
+		})
+	}
 	result := func(reason string) error {
-		return r.append(ctx, s.th.ID, conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Error: reason}})
+		return commit(conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Error: reason}})
 	}
 	if !ok || !spec.Client {
 		return result(noDevice(it.Call.Tool))
@@ -81,7 +91,7 @@ func (r *Runner) runOnDevice(ctx context.Context, s *step, it conversation.Item)
 			case policy.Deny:
 				return result(v.Reason)
 			case policy.Ask:
-				return r.append(ctx, s.th.ID, conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: v.Asked(uuid.NewString(), pc)})
+				return commit(conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: v.Asked(uuid.NewString(), pc)})
 			}
 		}
 	}
@@ -94,14 +104,9 @@ func (r *Runner) runOnDevice(ctx context.Context, s *step, it conversation.Item)
 	if reason != "" {
 		return result(reason)
 	}
-	return r.st.Update(ctx, func(tx store.Tx) error {
-		if ok, err := claimable(tx, s.th.ID, it); err != nil || !ok {
-			return err
-		}
-		return tx.Advance(s.th.ID,
-			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
-			conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: asked})
-	})
+	return commit(
+		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolStarted{}},
+		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: asked})
 }
 
 // namedFiles are the paths the call's file arguments name, a string or a

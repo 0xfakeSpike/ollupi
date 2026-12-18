@@ -314,6 +314,14 @@ func (a *App) Steer(ctx context.Context, user, id, expected string, in Input) (c
 			}
 			entries = append(entries, conversation.Entry{Turn: turn.ID, Item: it.ID, Body: body})
 		}
+		// A description has no side effects. A dispatched call may already
+		// have acted, so keep waiting for its actual result.
+		for _, it := range v.ClientRequests() {
+			if it.Client.Stage == conversation.ClientDescribe {
+				entries = append(entries, conversation.Entry{Turn: turn.ID, Item: it.ID,
+					Body: conversation.ToolResult{Declined: true, Error: run.SupersededTool}})
+			}
+		}
 		entries = append(entries, conversation.Entry{Turn: turn.ID, Item: itemID, Body: conversation.UserMessage{Text: text, Attachments: atts, From: from}})
 		return tx.Advance(th.ID, entries...)
 	})

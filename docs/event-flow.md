@@ -40,17 +40,18 @@ sequenceDiagram
   loop 每一步由 agent.Next 决定
     R->>S: Read：WorkingView
     alt CallModel
+      R->>R: 在 Agent 槽位准备工作区、启动快照和工具集
       R-->>Q: 交还 Agent 槽位，保留会话执行权
       Q->>R: 取得连接名额后调用 Infer
-      R->>S: 重查当前轮次和动作，读取历史并记录提示词
+      R->>S: 重查当前轮次和动作，读取 PromptView 并记录提示词
       R->>M: 流式请求
       M-->>R: 增量
       R-->>G: Delta（进事件队列，排在之前的提交后面）
       G-->>C: item/delta
+      R-->>Q: Chat 返回后释放连接名额
       R->>S: Update：ModelResponded + AgentMessage + ToolCall / ApprovalAsked
       S-->>G: Change → item/changed；条目等审批时发 approval 请求
       R->>R: Settle 处理完成或等待状态
-      R-->>Q: 释放连接名额
       Q->>R: 需要继续决策时重新取得 Agent 槽位并调用 Advance
     else RunTools（前台）
       R-->>T: 提交本组调用，按调用分配工具槽位
@@ -82,6 +83,7 @@ sequenceDiagram
 
 - 模型和前台工具排队、执行期间，调度器保留当前会话的执行权。等待审批、用户回答和子 agent 汇报时，调度器同时释放执行权和槽位。
 - 排队时提交的插话会进入取到连接名额后构造的请求。推理中收到插话时，提交事务会丢弃旧回答及工具调用，保留已知用量。模型结果一旦提交，重启后会从下一步继续。提交前重启可能再次调用模型。
+- 插话事务会取消尚在等设备描述的调用。设备描述已返回时，运行时会在申请审批和发送执行请求的事务内复查插话。已经发送执行请求的调用保留实际回报。
 - `Interrupt` 在事务里写入 `TurnEnded`，调度器按会话和轮次 ID 取消对应的运行，包括模型和前台工具。后台任务通过对应的 `TaskReported` 取消。
 - 调度器处理超时时，会在写事务里复查当前轮次。有效的最终回答按正常完成处理，等待审批、输入、设备或报告的轮次继续等待。其余超时轮次写入 `TurnEnded(failed)`，后台任务超时写入 `TaskReported(error)`。
 

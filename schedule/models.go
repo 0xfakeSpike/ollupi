@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/run"
@@ -38,6 +40,7 @@ func (s *Scheduler) queueModel(ctx context.Context, w *worker) {
 		return
 	}
 	s.models[slots] = append(s.models[slots], w)
+	s.waitingModel.Add(1)
 }
 
 func (s *Scheduler) cancelModel(w *worker) {
@@ -45,6 +48,7 @@ func (s *Scheduler) cancelModel(w *worker) {
 	q := s.models[slots]
 	if i := slices.Index(q, w); i >= 0 {
 		q = slices.Delete(q, i, i+1)
+		s.waitingModel.Add(-1)
 		if len(q) == 0 {
 			delete(s.models, slots)
 		} else {
@@ -58,6 +62,7 @@ func (s *Scheduler) cancelModel(w *worker) {
 func (s *Scheduler) dispatchModels(ctx context.Context) {
 	for slots, q := range s.models {
 		for len(q) > 0 && s.tryModel(ctx, q[0]) {
+			s.waitingModel.Add(-1)
 			q[0] = nil
 			q = q[1:]
 		}
@@ -92,9 +97,13 @@ func (s *Scheduler) tryModel(ctx context.Context, w *worker) bool {
 	}
 	w.model = nil
 	s.done.Go(func() {
-		defer done()
-		defer release()
-		s.returnToAgent(ctx, w, w.execution.Infer(call, m.Client))
+		// The admission check can decide not to call Chat at all (e.g.
+		// a newer turn, a memory recall, or a preparation error).
+		client := reservedClient{Client: m.Client, running: &s.runningModel,
+			release: sync.OnceFunc(func() { release(); done() })}
+		err := w.execution.Infer(call, client)
+		client.release()
+		s.returnToAgent(ctx, w, err)
 	})
 	return true
 }
@@ -115,4 +124,23 @@ func (s *Scheduler) returnToAgent(ctx context.Context, w *worker, err error) {
 		return
 	}
 	s.post(ctx, event{owner: w, resume: true})
+}
+
+// reservedClient returns the permit as soon as the provider is done, before
+// answer processing, SQLite writes and end-of-turn lifecycle callbacks.
+type reservedClient struct {
+	llm.Client
+	running *atomic.Int64
+	release func()
+}
+
+func (c reservedClient) Chat(ctx context.Context, req llm.ChatRequest, delta func(llm.Delta)) (llm.ChatResponse, error) {
+	defer c.release()
+	c.running.Add(1)
+	defer c.running.Add(-1)
+	return c.Client.Chat(ctx, req, delta)
+}
+
+func (c reservedClient) ResolveLimits(ctx context.Context, model string, declared llm.Limits) llm.Limits {
+	return llm.ResolveLimits(ctx, c.Client, model, declared)
 }

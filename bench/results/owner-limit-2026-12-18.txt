@@ -1,0 +1,33 @@
+Base b587542 plus local changes, Darwin arm64, Go 1.27.5, sqlite_fts5
+The default build uses defaultReadyLimit=1024 and defaultOwnerLimit=1280.
+Control build uses a Go -overlay changing only defaultOwnerLimit to 1024.
+Round 1 predates PromptView. Round 2 includes PromptView and reverses run order.
+Simulated provider. Compare builds within each round.
+
+Round 1 ready=1024 owner=1024
+$ bench users -users 8 -c 4 -heavy 1152 -calls 4 -heavy-calls 16 -slots 32 -d 8s -latency 150ms -jitter 20ms -rounds 0
+users=8 c=4 heavy=1152 calls=4 heavy_calls=16 heavy_limit=16 slots=32 user_slots=0 run_s=19 alone_s=0.1 jain_others=0.999 heavy_peak_in_flight=16 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=197 wait_p50_ms=1287 wait_p99_ms=1811 took_p50_s=1.4 took_p99_s=2.0 took_max_s=2.0
+class=heavy turns=1912 wait_p50_ms=9746 wait_p99_ms=11436 took_p50_s=9.9 took_p99_s=11.6 took_max_s=11.8
+
+Round 1 ready=1024 owner=1280
+$ bench users -users 8 -c 4 -heavy 1152 -calls 4 -heavy-calls 16 -slots 32 -d 8s -latency 150ms -jitter 20ms -rounds 0
+users=8 c=4 heavy=1152 calls=4 heavy_calls=16 heavy_limit=16 slots=32 user_slots=0 run_s=19 alone_s=0.1 jain_others=1.000 heavy_peak_in_flight=16 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=1493 wait_p50_ms=7 wait_p99_ms=575 took_p50_s=0.2 took_p99_s=0.7 took_max_s=0.8
+class=heavy turns=1930 wait_p50_ms=9649 wait_p99_ms=11292 took_p50_s=9.8 took_p99_s=11.4 took_max_s=11.7
+
+Round 2 ready=1024 owner=1280
+$ bench users -users 8 -c 4 -heavy 1152 -calls 4 -heavy-calls 16 -slots 32 -d 8s -latency 150ms -jitter 20ms -rounds 0
+users=8 c=4 heavy=1152 calls=4 heavy_calls=16 heavy_limit=16 slots=32 user_slots=0 run_s=19 alone_s=0.1 jain_others=1.000 heavy_peak_in_flight=16 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=1492 wait_p50_ms=7 wait_p99_ms=598 took_p50_s=0.2 took_p99_s=0.8 took_max_s=0.8
+class=heavy turns=1907 wait_p50_ms=9744 wait_p99_ms=11501 took_p50_s=9.9 took_p99_s=11.7 took_max_s=11.9
+
+Round 2 ready=1024 owner=1024
+$ bench users -users 8 -c 4 -heavy 1152 -calls 4 -heavy-calls 16 -slots 32 -d 8s -latency 150ms -jitter 20ms -rounds 0
+users=8 c=4 heavy=1152 calls=4 heavy_calls=16 heavy_limit=16 slots=32 user_slots=0 run_s=19 alone_s=0.1 jain_others=1.000 heavy_peak_in_flight=16 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=198 wait_p50_ms=1334 wait_p99_ms=1450 took_p50_s=1.5 took_p99_s=1.6 took_max_s=1.6
+class=heavy turns=1918 wait_p50_ms=9760 wait_p99_ms=11440 took_p50_s=9.9 took_p99_s=11.6 took_max_s=11.8
+
+Round 2 ready=1024 owner=1280
+$ bench steady -c 128 -turns 2 -slots 32 -calls 32 -latency 250ms -jitter 20ms -tool 100ms -rounds 2
+command=fake c=128 slots=32 calls=32 turns=256 total_s=6.7 turns_per_s=38.2 model_calls_per_s=115 alone_s=0.9 p50_s=3.1 p95_s=3.6 p99_s=3.6 peak_in_flight=32 refused_429=0 failed_500=0 failed_turns=0 rss_peak_mb=73 heap_peak_mb=16 db_kb_per_turn=59.9 cpu_cores=1.30 cpu_ms_per_turn=34.2 command_cpu_ms_per_turn=0.0 db_reads_per_turn=100.9 db_writes_per_turn=58.4 db_rows_written_per_turn=58.4 db_read_ms_per_turn=1.21 db_write_ms_per_turn=1.47 conn_waits_per_turn=0.0 conn_wait_ms_per_turn=0.00 items_per_turn=4.0

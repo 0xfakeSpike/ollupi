@@ -62,8 +62,11 @@ func failTask(tx store.Tx, task, _, reason string) error {
 }
 
 const (
-	inboxSize     = 1024
-	defaultWindow = 1024
+	inboxSize = 1024
+	// A refill reads at most this many unowned jobs into the ready queue.
+	defaultReadyLimit = 1024
+	// Owners can be executing, waiting for I/O or ready to resume.
+	defaultOwnerLimit = 1280
 )
 
 // Committed changes and worker handoffs share the same FIFO. SQLite
@@ -79,11 +82,16 @@ type event struct {
 }
 
 type Scheduler struct {
-	st     store.Store
-	work   Work
-	policy admissionPolicy
-	limit  time.Duration
-	window int // bounds ready jobs and, separately, jobs owned across asynchronous calls
+	st                         store.Store
+	work                       Work
+	policy                     admissionPolicy
+	limit                      time.Duration
+	readyLimit, ownerLimit     int
+	readyCount, ownerCount     atomic.Int64
+	activeCount, waitingResume atomic.Int64
+	waitingModel, runningModel atomic.Int64
+	snapshotReads              atomic.Uint64
+	backlog                    atomic.Bool
 
 	inbox    chan event
 	wake     chan struct{}
@@ -118,7 +126,9 @@ type worker struct {
 
 func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *Scheduler {
 	s := &Scheduler{st: st, work: work, policy: admissionPolicy{slots: slots, userSlots: userSlots}, limit: limit,
-		window: max(defaultWindow, slots), inbox: make(chan event, inboxSize), wake: make(chan struct{}, 1), failed: make(chan error, 1),
+		readyLimit: max(defaultReadyLimit, slots),
+		ownerLimit: max(defaultOwnerLimit, slots),
+		inbox:      make(chan event, inboxSize), wake: make(chan struct{}, 1), failed: make(chan error, 1),
 		runs: make(map[string]*worker), active: make(map[string]store.Runnable), models: make(map[*llm.CallSlots][]*worker)}
 	if work.pool != nil {
 		s.calls = make(map[string]invocation)
@@ -126,6 +136,45 @@ func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *
 		work.pool.signal = s.signal
 	}
 	return s
+}
+
+// Stats samples queue counters independently. Owned includes jobs waiting on
+// model and tool calls. Backlog indicates more ready work in SQLite.
+type Stats struct {
+	Ready, ReadyLimit          int
+	Owned, OwnerLimit          int
+	Active, WaitingResume      int
+	WaitingModel, RunningModel int
+	WaitingTool, RunningTool   int
+	Backlog                    bool
+	SnapshotReads              uint64
+}
+
+// Stats is safe to sample concurrently without stopping the scheduler.
+func (s *Scheduler) Stats() Stats {
+	stats := Stats{
+		Ready: int(s.readyCount.Load()), ReadyLimit: s.readyLimit,
+		Owned: int(s.ownerCount.Load()), OwnerLimit: s.ownerLimit,
+		Active: int(s.activeCount.Load()), WaitingResume: int(s.waitingResume.Load()),
+		WaitingModel: int(s.waitingModel.Load()), RunningModel: int(s.runningModel.Load()),
+		Backlog: s.backlog.Load(), SnapshotReads: s.snapshotReads.Load(),
+	}
+	if s.work.tasks {
+		// Both kinds of calls compete for these execution slots.
+		stats.WaitingTool, stats.RunningTool = stats.Ready, stats.Active
+		if s.work.pool != nil {
+			stats.WaitingTool += int(s.work.pool.waiting.Load())
+		}
+	}
+	return stats
+}
+
+func (s *Scheduler) recordDepths() {
+	s.readyCount.Store(int64(len(s.ready.index)))
+	s.ownerCount.Store(int64(len(s.runs)))
+	s.activeCount.Store(int64(len(s.active)))
+	s.waitingResume.Store(int64(len(s.resumes.index)))
+	s.backlog.Store(s.more)
 }
 
 func (s *Scheduler) Run(parent context.Context) error {
@@ -138,6 +187,7 @@ func (s *Scheduler) Run(parent context.Context) error {
 		clear(s.runs)
 		clear(s.active)
 		clear(s.models)
+		s.waitingModel.Store(0)
 		clear(s.calls)
 		s.pending = readyQueue{}
 		if pool := s.work.pool; pool != nil {
@@ -147,6 +197,8 @@ func (s *Scheduler) Run(parent context.Context) error {
 			}
 		}
 		s.ready, s.resumes = readyQueue{}, readyQueue{}
+		s.more = false
+		s.recordDepths()
 		s.alarm = nil
 		for len(s.inbox) > 0 {
 			<-s.inbox
@@ -178,6 +230,7 @@ func (s *Scheduler) Run(parent context.Context) error {
 			continue
 		}
 		s.admit(ctx)
+		s.recordDepths()
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -303,12 +356,12 @@ func (s *Scheduler) admit(ctx context.Context) {
 		}
 	}
 	// Existing owners must be able to resume even when the window is full.
-	if len(s.ready.index) == 0 || len(s.active) >= s.policy.slots || len(s.runs) >= s.window {
+	if len(s.ready.index) == 0 || len(s.active) >= s.policy.slots || len(s.runs) >= s.ownerLimit {
 		return
 	}
 	running := s.running()
 	for _, job := range s.policy.selectJobs(s.policy.candidates(&s.ready, running), running) {
-		if len(s.runs) >= s.window {
+		if len(s.runs) >= s.ownerLimit {
 			break
 		}
 		s.start(ctx, job)

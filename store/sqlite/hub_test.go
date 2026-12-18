@@ -41,7 +41,7 @@ func TestHubUpgradePinsOneConversationAndKeepsHistory(t *testing.T) {
 		t.Fatalf("after migration: %+v", rows)
 	}
 	old := read(t, s, func(r store.Reader) (store.Thread, error) { return r.Thread("old") })
-	if old.Archived != nil || old.HubCurrent == nil || *old.HubCurrent {
+	if old.Archived != nil || old.WorkspaceCurrent == nil || *old.WorkspaceCurrent {
 		t.Fatalf("old: %+v", old)
 	}
 	if err := s.g.Exec("UPDATE threads SET hub_current=1 WHERE id='old'").Error; err == nil {

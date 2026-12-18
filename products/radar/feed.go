@@ -16,6 +16,22 @@ import (
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
+// Radar data must participate in the same transaction as the tool result.
+type feedStore interface {
+	RadarItem(owner, id string) (account.RadarItem, error)
+	PutRadarItem(owner string, item account.RadarItem) error
+}
+
+func Log(rd store.Reader, user string) ([]account.RadarItem, error) {
+	log, ok := rd.(interface {
+		RadarLog(string) ([]account.RadarItem, error)
+	})
+	if !ok {
+		return nil, errors.ErrUnsupported
+	}
+	return log.RadarLog(user)
+}
+
 // Never inherit a paid account default. Resolve from the live catalog on every scan.
 func Connection(providers []account.ModelProvider) (string, error) {
 	for _, p := range providers {
@@ -40,7 +56,11 @@ func Connection(providers []account.ModelProvider) (string, error) {
 // RecordFeed transforms a successful device response in its write transaction.
 // Bad input is a tool error. A storage failure must roll the transaction back.
 func RecordFeed(tx store.Tx, user, raw string, body *conversation.ToolResult) error {
-	pending, err := ingestFeed(tx, user, raw)
+	feed, ok := tx.(feedStore)
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	pending, err := ingestFeed(feed, user, raw)
 	if errors.Is(err, errFeed) {
 		*body = conversation.ToolResult{Error: err.Error()}
 		return nil
@@ -59,7 +79,7 @@ var errFeed = errors.New("unreadable X feed from browser")
 
 // Store the device's evidence in the same transaction as its tool result.
 // Never let a generated summary replace the original post.
-func ingestFeed(tx store.Tx, user, raw string) (string, error) {
+func ingestFeed(tx feedStore, user, raw string) (string, error) {
 	var posts []account.RadarPost
 	if err := json.Unmarshal([]byte(raw), &posts); err != nil || len(posts) > 30 || posts == nil {
 		return "", errFeed
@@ -138,12 +158,16 @@ func Decide(ctx context.Context, st store.Store, providers []account.ModelProvid
 		if w.Kind != account.RadarWorkspace || w.Archived != nil || th.Archived != nil {
 			return fmt.Errorf("only active Radar conversations may route posts")
 		}
+		feed, ok := tx.(feedStore)
+		if !ok {
+			return errors.ErrUnsupported
+		}
 		for _, d := range decisions {
 			reason := strings.TrimSpace(d.Reason)
 			if reason == "" || utf8.RuneCountInString(reason) > 500 {
 				return fmt.Errorf("a reason needs 1 to 500 characters")
 			}
-			item, e := tx.RadarItem(user, d.ID)
+			item, e := feed.RadarItem(user, d.ID)
 			if e != nil {
 				return e
 			}
@@ -192,7 +216,7 @@ func Decide(ctx context.Context, st store.Store, providers []account.ModelProvid
 				item.Targets = append(item.Targets, sent)
 				out = append(out, sent)
 			}
-			if e := tx.PutRadarItem(user, item); e != nil {
+			if e := feed.PutRadarItem(user, item); e != nil {
 				return e
 			}
 		}

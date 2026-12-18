@@ -14,7 +14,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
-func open(t *testing.T, home string) *Store {
+func open(t testing.TB, home string) *Store {
 	t.Helper()
 	s, err := Open(home)
 	if err != nil {
@@ -24,7 +24,7 @@ func open(t *testing.T, home string) *Store {
 	return s
 }
 
-func start(t *testing.T, s *Store, owner, thread string) {
+func start(t testing.TB, s *Store, owner, thread string) {
 	t.Helper()
 	now := time.Now().UTC()
 	err := s.Update(context.Background(), func(tx store.Tx) error {

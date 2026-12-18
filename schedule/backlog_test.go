@@ -43,7 +43,11 @@ func TestBlockedToolQueueScalesWithThreads(t *testing.T) {
 			defer b()
 			receive(t, p.calls)
 			waitPending(t, pool, n-1)
-			observed := int(pool.waiting.Load()) + 1
+			stats := tasks.Stats()
+			if stats.WaitingTool != n-1 || stats.RunningTool != 1 {
+				t.Fatalf("tool depths %+v", stats)
+			}
+			observed := stats.WaitingTool + stats.RunningTool
 			delta := runtime.NumGoroutine() - before
 			t.Logf("goroutine growth=%d", delta)
 			if observed != n || rows.Load() != int64(n) || count.Load() > 2 || delta > 16 {
@@ -148,7 +152,7 @@ func TestTwoAgentSlotsProgressIndependently(t *testing.T) {
 func TestQueuedModelExpiresWithoutPermitRelease(t *testing.T) {
 	st := open(t)
 	p := &poolProbe{}
-	r := run.New(st, p, nil, nil, run.Deployment{})
+	r := run.New(st, p, func(context.Context, string) (tool.Set, error) { return p, nil }, nil, run.Deployment{})
 	queued := make(chan struct{}, 1)
 	slots := llm.NewCallSlots(1)
 	_, free, err := slots.TryReserve(t.Context(), nil)
@@ -193,7 +197,7 @@ func TestModelWindowLimitsOwnersAndDrainsLiveBacklog(t *testing.T) {
 		return &ModelRequest{Slots: slots, Client: probeClient{p}}, nil
 	}, &ToolPool{})
 	s := New(st, work, 2, 2, time.Minute)
-	s.window = window
+	s.readyLimit, s.ownerLimit = 2, window
 	stop := start(t, s)
 	defer stop()
 	for i := range n {
@@ -209,6 +213,9 @@ func TestModelWindowLimitsOwnersAndDrainsLiveBacklog(t *testing.T) {
 	case id := <-resolved:
 		t.Fatalf("admitted %s past the owner window", id)
 	case <-time.After(50 * time.Millisecond):
+	}
+	if got := s.Stats(); got.Owned != window || got.Ready != 2 || got.WaitingModel != window || got.Active != 0 || !got.Backlog {
+		t.Fatalf("unexpected depths while all owners wait: %+v", got)
 	}
 	free()
 	seen := map[string]bool{}

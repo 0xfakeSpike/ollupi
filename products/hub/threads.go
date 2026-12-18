@@ -1,6 +1,14 @@
 package hub
 
-import "github.com/0xfakeSpike/ollupi/store"
+import (
+	"errors"
+
+	"github.com/0xfakeSpike/ollupi/store"
+)
+
+type startBinder interface {
+	BindHubStart(user, request, current string) (string, error)
+}
 
 func current(tx store.Tx, user, workspace string) (string, error) {
 	rows, _, err := tx.Threads(user, store.ThreadFilter{Workspace: &workspace, Limit: 1})
@@ -19,13 +27,17 @@ func Start(tx store.Tx, proposed *store.Thread, first bool) (string, error) {
 		return "", err
 	}
 	if first {
-		bound, err := tx.BindHubStart(proposed.User, proposed.ID, id)
+		binder, ok := tx.(startBinder)
+		if !ok {
+			return "", errors.ErrUnsupported
+		}
+		bound, err := binder.BindHubStart(proposed.User, proposed.ID, id)
 		if err != nil || bound != "" {
 			return bound, err
 		}
 	}
 	if id == "" {
-		proposed.HubCurrent = new(true)
+		proposed.WorkspaceCurrent = new(true)
 	}
 	return id, nil
 }
@@ -33,17 +45,17 @@ func Start(tx store.Tx, proposed *store.Thread, first bool) (string, error) {
 // Archive frees the current slot. Restoring a conversation never displaces
 // a newer current hub.
 func Archive(tx store.Tx, th *store.Thread, archived bool) error {
-	if th.HubCurrent == nil || (th.Archived != nil) == archived {
+	if th.WorkspaceCurrent == nil || (th.Archived != nil) == archived {
 		return nil
 	}
 	if archived {
-		th.HubCurrent = new(false)
+		th.WorkspaceCurrent = new(false)
 		return nil
 	}
 	id, err := current(tx, th.User, th.Workspace)
 	if err != nil {
 		return err
 	}
-	th.HubCurrent = new(id == "")
+	th.WorkspaceCurrent = new(id == "")
 	return nil
 }

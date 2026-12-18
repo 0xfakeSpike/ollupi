@@ -147,12 +147,12 @@ func (s *Scheduler) change(n notice) {
 // Don't let a stream of new arrivals bypass older work left in SQLite.
 // A new root may still displace the last child; the child stays runnable.
 func (s *Scheduler) offer(job store.Runnable) {
-	if s.ready.index[job.ID] == nil && (s.more || len(s.ready.index) >= s.window) {
+	if s.ready.index[job.ID] == nil && (s.more || len(s.ready.index) >= s.readyLimit) {
 		s.more = true
 		if job.Child || s.ready.children.Len() == 0 {
 			return
 		}
-		if len(s.ready.index) >= s.window {
+		if len(s.ready.index) >= s.readyLimit {
 			s.ready.remove(s.ready.children.Back().Value.(store.Runnable).ID)
 		}
 	}
@@ -162,7 +162,7 @@ func (s *Scheduler) offer(job store.Runnable) {
 // Amortize snapshot reads across at least half a window of admissions.
 // No feed event is required from a job waiting on disk.
 func (s *Scheduler) needsRefill() bool {
-	return s.more && len(s.ready.index) <= s.window/2 && len(s.runs) < s.window
+	return s.more && len(s.ready.index) <= s.readyLimit/2 && len(s.runs) < s.ownerLimit
 }
 
 // Subscribe first, then read the sequence and queue in one transaction.
@@ -180,9 +180,10 @@ func (s *Scheduler) restore(ctx context.Context) error {
 			return err
 		}
 		s.watermark = seq
+		s.snapshotReads.Add(1)
 		// Currently owned jobs can still be runnable in SQLite. Allow for
 		// all of them plus one lookahead row to detect a durable backlog.
-		jobs, err := s.work.Queue(rd, s.window+len(s.runs)+1, nil)
+		jobs, err := s.work.Queue(rd, s.readyLimit+len(s.runs)+1, nil)
 		if err != nil {
 			return err
 		}

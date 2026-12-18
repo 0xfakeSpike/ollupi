@@ -155,11 +155,19 @@ func (x *Execution) Advance(ctx context.Context) (*Request, error) {
 			err = r.skip(ctx, s, a)
 		case agent.CallModel:
 			x.modelHead = s.v.Head
-			m := s.turn.Model.Clone()
+			// Prepare on the agent slot. No model permit or rendered prompt
+			// is held while checkout, start snapshots or tool lookup block.
 			x.tools = nil
+			if err = x.prepareResources(ctx, s); err != nil {
+				return nil, x.failed(ctx, s, err)
+			}
+			m := s.turn.Model.Clone()
 			return &Request{Model: &m}, nil
 		case agent.RunTools:
-			if err = x.prepare(ctx, s); err != nil {
+			if err = x.prepareResources(ctx, s); err == nil {
+				err = s.prepare(ctx, r, x.tools)
+			}
+			if err != nil {
 				return nil, x.failed(ctx, s, err)
 			}
 			first := a.Calls[0]
@@ -190,7 +198,11 @@ func (x *Execution) Infer(ctx context.Context, client llm.Client) error {
 	}
 	x.modelHead = s.v.Head
 	s.client = client
-	if err = x.prepare(ctx, s); err == nil {
+	if x.checkout != nil && s.workspace.RepositoryProject() {
+		s.workspace.Root, s.workspace.Environment = x.checkout.Root, x.checkout.Environment
+	}
+	x.last = s.workspace
+	if err = s.prepare(ctx, x.runner, x.tools); err == nil {
 		err = x.runner.callModel(ctx, s, a)
 	}
 	if err != nil {
@@ -213,7 +225,7 @@ func (x *Execution) failed(ctx context.Context, s *step, err error) error {
 	return err
 }
 
-func (x *Execution) prepare(ctx context.Context, s *step) error {
+func (x *Execution) prepareResources(ctx context.Context, s *step) error {
 	r := x.runner
 	if r.prepareWorkspace != nil && s.workspace.RepositoryProject() {
 		if x.checkout == nil {
@@ -238,7 +250,7 @@ func (x *Execution) prepare(ctx context.Context, s *step) error {
 		}
 		x.tools = set
 	}
-	return s.prepare(ctx, r, x.tools)
+	return nil
 }
 
 const stranded = "the call was cut off when the run that made it stopped; it may have taken effect in part or in full, so check before trying it again"
@@ -325,17 +337,20 @@ func (x *Execution) load(ctx context.Context, forModel bool) (*step, error) {
 			return err
 		}
 		_, model := s.action.(agent.CallModel)
-		if model != forModel {
+		if model && !forModel {
+			s.workspace, err = rd.Workspace(s.th.User, s.th.Workspace)
+			return err
+		}
+		if !model && forModel {
 			return nil
 		}
 		switch s.action.(type) {
 		case agent.Wait, agent.Finish, agent.SkipTools:
 			return nil
 		}
-		// Full prompt construction, device affinity and session approvals
-		// can refer to earlier turns. Keep both reads in the same snapshot.
+		// Check the action and read its context from the same snapshot.
 		if model || needsToolHistory(s.action, x.tools) {
-			if s.v, err = rd.View(x.thread); err != nil {
+			if s.v, err = rd.PromptView(x.thread, s.turn); err != nil {
 				return err
 			}
 		}
@@ -353,8 +368,7 @@ func needsToolHistory(action agent.Action, set tool.Set) bool {
 	if !ok {
 		return false
 	}
-	// On a resumed run the tool set hasn't been resolved yet. Preserve the
-	// full history until we know whether a device or loader needs it.
+	// On resume we don't know yet if a device or loader needs context.
 	if set == nil {
 		return true
 	}

@@ -348,13 +348,8 @@ func (r *Runner) recall(ctx context.Context, s *step) (*conversation.Recalled, e
 
 func latestUserText(items []conversation.Item) string {
 	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].Kind == conversation.ItemUserMessage {
-			text := items[i].Text
-			switch strings.ToLower(strings.TrimSpace(text)) {
-			case "继续", "继续吧", "继续。", "continue", "go on", "keep going":
-				continue
-			}
-			return text
+		if items[i].Kind == conversation.ItemUserMessage && !conversation.IsContinuation(items[i].Text) {
+			return items[i].Text
 		}
 	}
 	return ""

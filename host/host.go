@@ -205,3 +205,8 @@ func version() string {
 	}
 	return "unknown"
 }
+
+// SchedulerStats exposes the agent and background task queues independently.
+func (h *Host) SchedulerStats() (agents, tasks schedule.Stats) {
+	return h.scheduler.Stats(), h.tasks.Stats()
+}

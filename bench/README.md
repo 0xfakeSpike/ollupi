@@ -20,7 +20,9 @@ Eight users kept four sessions each with four model permits apiece. One heavy us
 
 ![Median wait and completed turns for the eight other users as the heavy account grows](../docs/images/bench-stress-users.svg)
 
-Waiting for a model frees an agent slot but still counts toward the shared limit of 1,024 sessions. With 1,152 heavy sessions, the other users waited 1,325 ms at the median and 1,306 ms on repeat. A [single diagnostic build](results/stress-2026-12-18/window.log) raised both the ready queue and session limits to 1,280 and recorded 7 ms. This test cannot separate the effects of the two limits. Defaults stayed unchanged.
+Waiting for a model frees an agent slot while retaining ownership of the session. In the historical run with 1,152 heavy sessions and both limits at 1,024, the other users waited 1,325 ms at the median and 1,306 ms on repeat. The [first diagnostic build](results/stress-2026-12-18/window.log) raised both limits to 1,280.
+
+A [follow-up comparison](results/owner-limit-2026-12-18.txt) kept the ready queue at 1,024 and changed only the ownership limit within each pair. Other users' median waits fell from 1,287 to 7 ms and from 1,334 to 7 ms. The defaults now allow 1,024 ready and 1,280 owned sessions. A single user can still exhaust the larger limit.
 
 ### Burst, slow tools and sustained load
 

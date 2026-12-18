@@ -125,6 +125,9 @@ type ConversationReader interface {
 	// WorkingView contains open turns with their items and responses, plus
 	// only the most recent ended turn header. Never use it for full history.
 	WorkingView(thread string) (conversation.View, error)
+	// PromptView retains the active turn, replayable history and context
+	// that survives compaction. Pass the active turn from this snapshot.
+	PromptView(thread string, active conversation.Turn) (conversation.View, error)
 	// RecentMessages returns the latest turns with user messages, agent
 	// messages and reports, in chronological order.
 	RecentMessages(thread string, limit int) (Page, error)
@@ -322,7 +325,6 @@ type Reader interface {
 	UserReader
 	EnvironmentReader
 	WorkspaceReader
-	RadarReader
 	CronReader
 	ConversationReader
 	SchedulerReader
@@ -345,8 +347,6 @@ type Tx interface {
 	UserWriter
 	EnvironmentWriter
 	WorkspaceWriter
-	RadarWriter
-	HubWriter
 	CronWriter
 	ConversationWriter
 	SchedulerWriter
@@ -376,11 +376,11 @@ type Prompt struct {
 
 type Thread struct {
 	account.Thread
-	HubCurrent *bool // nil outside top-level hub conversations
-	User       string
-	Head       int64
-	Status     conversation.ThreadStatus
-	Runnable   bool
+	WorkspaceCurrent *bool // nil unless the workspace designates one current thread
+	User             string
+	Head             int64
+	Status           conversation.ThreadStatus
+	Runnable         bool
 }
 
 type Page struct {

@@ -13,7 +13,7 @@ type RadarDecision = radar.Decision
 
 func (a *App) RadarLog(ctx context.Context, user string) (items []account.RadarItem, connection string, err error) {
 	connection, _ = radar.Connection(a.catalog.Providers())
-	err = a.st.Read(ctx, func(r store.Reader) error { items, err = r.RadarLog(user); return err })
+	err = a.st.Read(ctx, func(r store.Reader) error { items, err = radar.Log(r, user); return err })
 	return
 }
 

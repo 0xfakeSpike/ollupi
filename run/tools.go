@@ -220,7 +220,7 @@ func (r *Runner) toolBatch(s *step, calls []conversation.Item) *ToolBatch {
 func (b *ToolBatch) Len() int          { return len(b.items) }
 func (b *ToolBatch) Item(i int) string { return b.items[i].ID }
 
-const supersededTool = "skipped because a newer user message arrived before the tool started"
+const SupersededTool = "skipped because a newer user message arrived before the tool started"
 
 // Check for steering in the same write transaction as ToolStarted. Once a
 // call has crossed this boundary it may already have produced side effects.
@@ -237,7 +237,7 @@ func claimable(tx store.Tx, thread string, it conversation.Item) (bool, error) {
 		return false, nil
 	}
 	if heardSince(v, it.Turn, it.Seq, false) {
-		return false, tx.Advance(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ToolResult{Declined: true, Error: supersededTool}})
+		return false, tx.Advance(thread, conversation.Entry{Turn: it.Turn, Item: it.ID, Body: conversation.ToolResult{Declined: true, Error: SupersededTool}})
 	}
 	return true, nil
 }
@@ -377,7 +377,7 @@ func (r *Runner) Task(ctx context.Context, id string) error {
 		}
 		for _, it := range v.Items {
 			if it.ID == t.Item && heardSince(v, t.Turn, it.Seq, false) {
-				return ReportTask(tx, id, tool.Result{Error: supersededTool})
+				return ReportTask(tx, id, tool.Result{Error: SupersededTool})
 			}
 		}
 		started = true

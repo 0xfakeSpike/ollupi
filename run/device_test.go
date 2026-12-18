@@ -165,3 +165,19 @@ func TestADevicesCallsStayOnTheDeviceUntilItLeaves(t *testing.T) {
 		t.Fatalf("the files %v, want %v", third.Client.Files, want)
 	}
 }
+
+func TestSteeringAfterDescriptionSuppressesStaleApproval(t *testing.T) {
+	f := setupBrowser(t, &devices{"d1"})
+	calls(f, llm.ToolCall{ID: "c1", Name: "browser_click", Arguments: `{"ref":"e3"}`})
+	f.ask("th", "press the button")
+	f.run("th")
+	call := f.view("th").Items[1]
+	f.append("th", conversation.Entry{Turn: "t1", Item: call.ID, Body: conversation.ClientDescribed{Text: "Click Buy", Match: "shop.example"}})
+	f.append("th", conversation.Entry{Turn: "t1", Item: "steer", Body: conversation.UserMessage{Text: "cancel the click, just summarize"}})
+	f.run("th")
+	v := f.view("th")
+	it, _ := v.ItemOf(call.ID)
+	if it.Approval != nil || it.Status != conversation.Declined || v.Turns[0].Ended == nil {
+		t.Fatalf("stale action blocked steering: %+v, %s", it, kinds(v))
+	}
+}

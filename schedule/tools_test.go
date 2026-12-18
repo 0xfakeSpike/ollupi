@@ -297,3 +297,116 @@ func TestFinalAnswerCompletesWhileOnlyAgentSlotIsBusy(t *testing.T) {
 		t.Fatalf("final answer stalled: %+v", end)
 	}
 }
+
+type blockingEnd struct{ entered, release chan struct{} }
+
+func (*blockingEnd) TurnStarted(context.Context, store.Thread, account.Workspace, string) error {
+	return nil
+}
+func (h *blockingEnd) TurnEnded(ctx context.Context, th store.Thread, _ account.Workspace, _ string, _ conversation.End) error {
+	if th.ID == "a" {
+		close(h.entered)
+		select {
+		case <-ctx.Done():
+		case <-h.release:
+		}
+	}
+	return nil
+}
+
+func TestModelPermitReleasedBeforeTurnEnd(t *testing.T) {
+	st := open(t)
+	p := &poolProbe{model: make(chan string, 2)}
+	h := &blockingEnd{make(chan struct{}), make(chan struct{})}
+	r := run.New(st, p, func(context.Context, string) (tool.Set, error) { return p, nil }, nil, run.Deployment{
+		Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, Lifecycle: h,
+	})
+	slots := llm.NewCallSlots(1)
+	work := Agents(r, func(string, llm.Model) (*ModelRequest, error) {
+		return &ModelRequest{Slots: slots, Client: probeClient{p}}, nil
+	}, &ToolPool{})
+	stop := start(t, New(st, work, 2, 2, time.Minute))
+	defer stop()
+	defer close(h.release)
+	queueCalls(t, st, "a")
+	receive(t, h.entered)
+	queueCalls(t, st, "b")
+	for _, want := range []string{"a", "b"} {
+		if got := receive(t, p.model); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+}
+
+type blockingStart struct{ entered, release chan struct{} }
+
+func (h *blockingStart) TurnStarted(ctx context.Context, th store.Thread, _ account.Workspace, _ string) error {
+	if th.ID == "a" {
+		close(h.entered)
+		select {
+		case <-ctx.Done():
+		case <-h.release:
+		}
+	}
+	return nil
+}
+func (*blockingStart) TurnEnded(context.Context, store.Thread, account.Workspace, string, conversation.End) error {
+	return nil
+}
+
+type gatedClient struct {
+	probeClient
+	release chan struct{}
+}
+
+func (c gatedClient) Chat(ctx context.Context, r llm.ChatRequest, delta func(llm.Delta)) (llm.ChatResponse, error) {
+	response, err := c.probeClient.Chat(ctx, r, delta)
+	select {
+	case <-ctx.Done():
+		return llm.ChatResponse{}, ctx.Err()
+	case <-c.release:
+		return response, err
+	}
+}
+
+func TestWorkspacePreparationLeavesPermitForAnotherThread(t *testing.T) {
+	st := open(t)
+	p := &poolProbe{model: make(chan string, 2)}
+	h := &blockingStart{make(chan struct{}), make(chan struct{})}
+	client := gatedClient{probeClient{p}, make(chan struct{})}
+	r := run.New(st, p, func(context.Context, string) (tool.Set, error) { return p, nil }, nil, run.Deployment{
+		Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}, Lifecycle: h,
+	})
+	slots := llm.NewCallSlots(1)
+	work := Agents(r, func(string, llm.Model) (*ModelRequest, error) {
+		return &ModelRequest{Slots: slots, Client: client}, nil
+	}, &ToolPool{})
+	s := New(st, work, 2, 2, time.Minute)
+	stop := start(t, s)
+	stop = sync.OnceValue(stop)
+	defer stop()
+	queueCalls(t, st, "a")
+	receive(t, h.entered)
+	queueCalls(t, st, "b")
+	if got := receive(t, p.model); got != "b" {
+		t.Fatal(got)
+	}
+	close(h.release)
+	for until := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		got := s.Stats()
+		if got.RunningModel == 1 && got.WaitingModel == 1 && got.Active == 0 {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatalf("model depths %+v", got)
+		}
+	}
+	close(client.release)
+	if got := receive(t, p.model); got != "a" {
+		t.Fatal(got)
+	}
+	stop()
+	if got := s.Stats(); got.Active+got.WaitingResume+got.WaitingModel+got.RunningModel+got.Owned != 0 {
+		t.Fatal(got)
+	}
+}

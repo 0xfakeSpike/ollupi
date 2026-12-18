@@ -36,7 +36,7 @@ type ThreadRow struct {
 
 func threadRow(t store.Thread) ThreadRow {
 	return ThreadRow{
-		HubHistory: t.HubCurrent != nil && !*t.HubCurrent,
+		HubHistory: t.WorkspaceCurrent != nil && !*t.WorkspaceCurrent,
 		ID:         t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings,
 		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.Name(t.Role), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
 		ArchivedAt: t.Archived, RepliedAt: t.Replied, ReadAt: t.Read,

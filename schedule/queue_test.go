@@ -15,6 +15,17 @@ import (
 	"github.com/0xfakeSpike/ollupi/tool"
 )
 
+func TestReadyAndOwnerLimits(t *testing.T) {
+	for _, tc := range []struct{ slots, ready, owners int }{
+		{32, 1024, 1280}, {1100, 1100, 1280}, {1500, 1500, 1500},
+	} {
+		s := New(nil, Threads(nil), tc.slots, 1, time.Minute)
+		if got := s.Stats(); got.ReadyLimit != tc.ready || got.OwnerLimit != tc.owners {
+			t.Errorf("slots=%d: %+v", tc.slots, got)
+		}
+	}
+}
+
 func TestLiveQueueReadsOnlyStartupSnapshot(t *testing.T) {
 	st := open(t)
 	const n = 64
@@ -140,7 +151,7 @@ func TestTinyHandoffBuffersDrainAllBatches(t *testing.T) {
 	threads := New(st, Agents(r, p.resolve, pool), 8, 8, time.Minute)
 	// Every owner must be able to resume after the batch, even when
 	// later conversations are waiting outside the window.
-	threads.window = 8
+	threads.ownerLimit = 8
 	tasks.inbox = make(chan event, 1)
 	threads.inbox = make(chan event, 1)
 	pool.requests = make(chan *submission, 1)
@@ -234,7 +245,7 @@ func TestBoundedRestoreDrainsWithoutNewSubmissions(t *testing.T) {
 				return query(rd, limit, full)
 			}
 			s := New(st, work, 1, 1, time.Minute)
-			s.window = window
+			s.readyLimit = window
 			stop := start(t, s)
 			defer stop()
 			for i := range n {
@@ -261,7 +272,7 @@ func TestTruncatedSnapshotKeepsOwnerUntilInterrupted(t *testing.T) {
 		launch(t, st, id, "task-"+id)
 	}
 	s := New(st, Tasks(nil), 1, 1, time.Minute)
-	s.window = 2
+	s.readyLimit = 2
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	w := &worker{ctx: ctx, cancel: cancel, job: store.Runnable{ID: "task-5", Thread: "5", User: "u"}}
@@ -269,7 +280,7 @@ func TestTruncatedSnapshotKeepsOwnerUntilInterrupted(t *testing.T) {
 	if err := s.restore(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if ctx.Err() != nil || !s.more || len(s.ready.index) != s.window {
+	if ctx.Err() != nil || !s.more || len(s.ready.index) != s.readyLimit {
 		t.Fatalf("live owner lost: %v, more=%t ready=%d", ctx.Err(), s.more, len(s.ready.index))
 	}
 	if err := end(st, "5", conversation.Interrupted, "stop"); err != nil {

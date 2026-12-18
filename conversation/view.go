@@ -3,10 +3,21 @@ package conversation
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 )
+
+// IsContinuation identifies requests that refer back to the last substantive
+// user input when choosing memories. The prompt projection uses the same rule.
+func IsContinuation(text string) bool {
+	switch strings.ToLower(strings.TrimSpace(text)) {
+	case "继续", "继续吧", "继续。", "continue", "go on", "keep going":
+		return true
+	}
+	return false
+}
 
 type View struct {
 	Head      int64

@@ -79,3 +79,38 @@ func TestADeviceThatCannotDescribeACallFailsItUnrun(t *testing.T) {
 		t.Errorf("the call %s: %q", it.Status, it.Error)
 	}
 }
+
+func TestSteerCancelsOnlyPendingDeviceDescriptions(t *testing.T) {
+	f := setup(t)
+	th := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", "chat"))
+	turn := sent(t)(f.a.Send(f.ctx, "u", th.ID, Input{Text: "open the shop", Device: "mac"}))
+	entry := func(item string, body conversation.Body) conversation.Entry {
+		return conversation.Entry{Turn: turn.ID, Item: item, Body: body}
+	}
+	call := conversation.ToolCall{Tool: "browser_click", Server: "browser", Response: "r"}
+	if err := f.st.Update(f.ctx, func(tx store.Tx) error {
+		return tx.Advance(th.ID,
+			entry("", conversation.ModelResponded{Response: "r"}),
+			entry("pending", call), entry("pending", conversation.ClientAsked{Stage: conversation.ClientDescribe, Device: "mac", Deadline: time.Now().Add(time.Minute)}),
+			entry("sent", call), entry("sent", conversation.ToolStarted{}),
+			entry("sent", conversation.ClientAsked{Stage: conversation.ClientCall, Device: "mac", Deadline: time.Now().Add(time.Minute)}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	must[conversation.Turn](t)(f.a.Steer(f.ctx, "u", th.ID, turn.ID, Input{Text: "stop clicking"}))
+	v := f.view(th.ID)
+	pending, _ := v.ItemOf("pending")
+	sentCall, _ := v.ItemOf("sent")
+	if pending.Status != conversation.Declined || !sentCall.WaitsForClient() {
+		t.Fatalf("pending %s, sent %s", pending.Status, sentCall.Status)
+	}
+	if err := f.a.Describe(f.ctx, "u", th.ID, "pending", "mac", "Click Buy", "shop.example"); err != ErrNoSuchRequest {
+		t.Fatalf("late description: %v", err)
+	}
+	if err := f.a.Report(f.ctx, "u", th.ID, "sent", "mac", DeviceResult{Output: "clicked"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.view(th.ID).Waiting(); got != conversation.WaitNone {
+		t.Fatalf("still waiting: %v", got)
+	}
+}

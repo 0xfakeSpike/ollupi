@@ -51,7 +51,7 @@ func (r threadRow) thread() (store.Thread, error) {
 	t := store.Thread{
 		Thread: account.Thread{ID: r.ID, NextConnection: r.NextConnection, Title: r.Title, Settings: settings, Workspace: r.WorkspaceID, Environment: r.EnvironmentID,
 			Parent: deref(r.ParentID), ParentItem: r.ParentItem, Role: r.Role, Created: r.CreatedAt, Updated: r.UpdatedAt, Archived: r.ArchivedAt, Replied: r.RepliedAt, Read: r.ReadAt},
-		HubCurrent: r.HubCurrent, User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
+		WorkspaceCurrent: r.HubCurrent, User: r.UserID, Head: r.Head, Status: conversation.ThreadStatus(r.Status), Runnable: r.RunnableSince != nil,
 	}
 	return t, nil
 }
@@ -284,7 +284,7 @@ func (t *tx) CreateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
 	err := t.g.Exec(`INSERT INTO threads(id, user_id, title, settings, workspace_id, environment_id, parent_id, parent_item, role, created_at, updated_at, next_connection, hub_current)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, th.ID, th.User, th.Title, string(settings), th.Workspace, orNull(th.Environment), orNull(th.Parent),
-		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection, th.HubCurrent).Error
+		th.ParentItem, th.Role, th.Created, th.Updated, th.NextConnection, th.WorkspaceCurrent).Error
 	if err != nil {
 		return fmt.Errorf("store: create thread %s: %w", th.ID, err)
 	}
@@ -295,7 +295,7 @@ func (t *tx) CreateThread(th store.Thread) error {
 func (t *tx) UpdateThread(th store.Thread) error {
 	settings, _ := json.Marshal(th.Settings)
 	res := t.g.Exec(`UPDATE threads SET title = ?, settings = ?, workspace_id = ?, updated_at = ?, archived_at = ?, read_at = ?, next_connection = ?, hub_current = ? WHERE id = ?`,
-		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.HubCurrent, th.ID)
+		th.Title, string(settings), orNull(th.Workspace), th.Updated, th.Archived, th.Read, th.NextConnection, th.WorkspaceCurrent, th.ID)
 	if res.Error != nil {
 		return fmt.Errorf("store: update thread %s: %w", th.ID, res.Error)
 	}
