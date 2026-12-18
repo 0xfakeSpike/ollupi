@@ -83,3 +83,22 @@ class ReportTest(unittest.TestCase):
         self.assertEqual([t["passed"] for t in data["trials"]], [False, None])
         self.assertEqual(data["trials"][0]["cost"],
                          dict(responses=1, calls=1, failed=1, input=200, output=15, cached=0, read_lines=0))
+
+    def test_sandbox_profiles_are_separate_and_setup_failures_are_unscored(self):
+        for job, profile, status in [("01", "strict", "ready"), ("02", "container", "ready"),
+                                     ("03", "strict", "incompatible")]:
+            self.trial(job, "same")
+            manifest = self.jobs / job / "task__1/agent/sandbox.json"
+            manifest.write_text(json.dumps(dict(agent_version="same+" + profile, profile=profile, status=status,
+                                                runner_sha256="a" * 64, engine_sha256="b" * 64)))
+        text = self.render()
+        self.assertIn("incompatible", text)
+        self.assertNotIn("same+container", text)
+        self.assertNotIn("1/1 passed", text)
+        self.assertNotIn("fixed", self.render("--all"))
+        out = self.jobs / "metrics.json"
+        self.render("--job", "03", "--export", str(out))
+        data = json.loads(out.read_text())
+        self.assertEqual(data["tested"], 0)
+        self.assertEqual(data["sandbox"]["runner_sha256"], "a" * 64)
+        self.assertIsNone(data["trials"][0]["passed"])

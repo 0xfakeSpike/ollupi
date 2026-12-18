@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +30,8 @@ class Trial:
     passed: bool
     cost: "Cost | None"
 
+    sandbox: dict = field(default_factory=dict)
+
     @property
     def timeout(self):
         return self.exception == "AgentTimeoutError"
@@ -42,17 +44,22 @@ class Trial:
         run = r.get("agent_execution") or {}
         start, end = when(run.get("started_at")), when(run.get("finished_at"))
         reward = path / "verifier" / "reward.txt"
+        manifest = path / "agent/sandbox.json"
+        sandbox = json.loads(manifest.read_text()) if manifest.is_file() else {}
+        status = sandbox.get("status", "ready")
+        tested = status == "ready" and (path / "verifier/ctrf.json").is_file() and reward.is_file()
         return cls(
             path=path,
+            sandbox=sandbox,
             task=r.get("task_name") or path.name.split("__")[0],
             job=path.parent.name,
             agent=info.get("name", "?"),
-            version=info.get("version") or "?",
+            version=sandbox.get("agent_version") or info.get("version") or "?",
             model=(info.get("model_info") or {}).get("name", "?"),
             minutes=(end - start).total_seconds() / 60 if start and end else None,
-            exception=(r.get("exception_info") or {}).get("exception_type"),
-            tested=(path / "verifier" / "ctrf.json").is_file() and reward.is_file(),
-            passed=reward.is_file() and float(reward.read_text().strip() or 0) >= 1,
+            exception=(r.get("exception_info") or {}).get("exception_type") if status == "ready" else status,
+            tested=tested,
+            passed=tested and float(reward.read_text().strip() or 0) >= 1,
             cost=Cost.read(path / "agent" / "ollupi-items.json"),
         )
 

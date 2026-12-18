@@ -18,6 +18,7 @@ const (
 
 	Cloudflare = "cloudflare"
 	Mac        = "mac"
+	Linux      = "linux"
 
 	MacJobs      = "mac-jobs"
 	MacWorkspace = "mac-workspace"

@@ -7,7 +7,7 @@ The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborfram
 ## Setup, once
 
 - Docker Desktop, with at least 4 GB for its VM.
-- Go 1.26+ and a checkout of [ollupi-sandbox-linux](https://github.com/ollupi/ollupi-sandbox-linux) beside the engine. Set `OLLUPI_SANDBOX_LINUX_SRC` to use a different checkout. The Linux kernel must support Landlock ABI 3 or newer and seccomp filters. Use a disposable task container with a private task directory and resource limits.
+- Go 1.26+ and a checkout of [ollupi-sandbox-linux](https://github.com/ollupi/ollupi-sandbox-linux) beside the engine. Set `OLLUPI_SANDBOX_LINUX_SRC` to use a different checkout. The default strict profile requires the Linux kernel to support Landlock ABI 3 or newer and seccomp filters. Use a disposable task container with a private task directory and resource limits.
 - Harbor: `uv tool install --python 3.12 harbor==0.25.0`. It installs into `~/.local/bin`, which the scripts put on their `PATH`.
 - The model, from the host's environment, which the Harbor agent passes into each task's container (never on a command line):
 
@@ -19,7 +19,24 @@ The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborfram
   | `OLLUPI_CONTEXT` | the model's context window in tokens (default 128000) |
   | `OLLUPI_OUTPUT` | optional output ceiling per response. Automatic mode uses up to a quarter of the context, capped at 8192 tokens for unknown services or 32768 when the service reports an output limit or is recognized as Splash. Smaller provider limits take precedence. |
 
-On a Linux arm64 Docker host running amd64 images, set `ARCHES="amd64 arm64"` and `OLLUPI_EVAL_ARCH=arm64` to run a native statically linked agent in the task container. By default the adapter selects the architecture reported by the container. The override affects only the installed agent. [Local Qwen4 run](results/2026-12-13-terminal-bench/README.md).
+On a Linux arm64 Docker host running amd64 images, set `ARCHES="amd64 arm64"` and `OLLUPI_EVAL_ARCH=arm64` to run a native statically linked agent in the task container. By default the adapter selects the architecture reported by the container. The override selects both installed binaries. [Local Qwen4 run](results/2026-12-13-terminal-bench/README.md).
+
+## Linux execution profiles
+
+The default `OLLUPI_EVAL_PROFILE=strict` restricts commands to an offline workspace and ends their descendants. The separate `container` profile delegates command permissions to a **trusted, disposable Docker task**. Its build uses the runner's `harbor` tag and the adapter requests this profile explicitly. No fallback grants additional access. The profile cannot be selected by the model or a task manifest.
+
+```bash
+N=1 eval/run.sh probe -i probe-fix-test
+OLLUPI_EVAL_PROFILE=container N=1 eval/run.sh probe -i probe-fix-test
+```
+
+Use container mode only with a trusted image and task, isolated networking, resource limits and automatic teardown. Never use privileged containers, host namespaces, host credentials, writable host data mounts or a Docker socket. Commands can change the container filesystem as the task user and use its network. File APIs stay rooted in the workspace. Background services can survive until container teardown so the verifier can use them. Redirect their standard streams. The command environment excludes model credentials, but the model agent shares the container. Use a disposable scoped credential or a local test endpoint without secrets.
+
+Set `OLLUPI_BUILD_PROXY` for downloads in the Docker builder and `OLLUPI_EVAL_PROXY` for the agent and container-mode commands. Use a proxy address reachable from inside Docker. The separate verifier has its own network configuration.
+
+Before the model is called, Harbor checks both binary digests and starts a separate runner for a workspace and command check. Declare required capabilities as an array in `[metadata].ollupi_requires` in a task's `task.toml`, or set `OLLUPI_EVAL_REQUIREMENTS` to an external JSON file mapping task directory names to lists, e.g. `{"example":["network","system-write","background-services"]}`. An explicit entry overrides task metadata. Missing declarations mean unknown. The preflight does not inspect instructions or tests, contact third-party sites, or guarantee a particular package, privilege or network destination.
+
+Each trial keeps `agent/sandbox.json` with the profile, architecture, both Git revisions, binary SHA-256 digests, declared requirements and preflight status. Incompatible or failed setup has no score, even if a verifier wrote a reward. `report.py` compares the latest model and profile by default. Use `--all` to inspect separate columns, or `--job` and `--export` to retain provenance.
 
 ## The loop
 
@@ -125,6 +142,6 @@ A score of ollupi's sits next to them only when it was made the way theirs were:
 
 [main.go](main.go) runs one user and conversation per task with a turn per message and no gateway. It prints the last message, rewrites `-out` as items complete and exits 1 if a turn fails. Questions receive an automated reply.
 
-[Linux Eval](sandbox_linux.go) starts a fresh runner beside the agent and binds the current task directory in place so the verifier can inspect edits. The agent contacts the model separately. Tool subprocesses run offline with workspace-only writes, a restricted system path and a clean environment. Scripts that install packages, start persistent servers, access paths outside the task tree or need network sockets may fail. Record this difference when comparing historical results. A missing runner or unavailable kernel policy fails startup. To run the real directory integration test on Linux, set `OLLUPI_LINUX_SANDBOX_BIN` to the absolute runner path before `go test -tags sqlite_fts5 ./eval`.
+[Linux Eval](sandbox_linux.go) starts a fresh runner beside the agent and binds the current task directory in place so the verifier can inspect edits. The agent contacts the model separately. By default, tool subprocesses run offline with workspace-only writes, a restricted system path and a clean environment. Scripts that install packages, start persistent servers, access paths outside the task tree or need network sockets may fail. Record this difference when comparing historical results. A missing runner or unavailable strict kernel policy fails startup. To run the real directory integration test on Linux, set `OLLUPI_LINUX_SANDBOX_BIN` to the absolute runner path before `go test -tags sqlite_fts5 ./eval`.
 
 Each Harbor trial keeps `agent/ollupi.txt` (the log), `agent/ollupi-items.json` (the turn), `agent/ollupi-prompts.jsonl` (what each model call was sent, one object a line), `verifier/test-stdout.txt` and `result.json` under `eval/jobs/<job>/<task>__<id>/`; [trials.py](trials.py) reads them for the two scripts.

@@ -1,6 +1,11 @@
 package main
 
 import (
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -158,5 +163,57 @@ func TestServeLoadsSavedCloudflareRootWithFlagOverride(t *testing.T) {
 		if p := o.sandboxes[endpoints.Cloudflare].(interface{ RootPath() string }); p.RootPath() != tc.want {
 			t.Errorf("flag %q gave root %q, want %q", tc.flag, p.RootPath(), tc.want)
 		}
+	}
+}
+
+func TestServeLinuxSingleWorkspace(t *testing.T) {
+	t.Setenv("OLLUPI_MAC_SANDBOX_URL", "")
+	t.Setenv("OLLUPI_LINUX_SANDBOX_USER", "owner")
+	t.Setenv("OLLUPI_LINUX_SANDBOX_TOKEN", strings.Repeat("a", 64))
+	home := t.TempDir()
+	var opts options
+	t.Setenv("OLLUPI_LINUX_SANDBOX_URL", "http://example.invalid")
+	if err := configureSandboxes(home, "", &opts); err == nil {
+		t.Fatal("accepted plain HTTP off loopback")
+	}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+strings.Repeat("a", 64) {
+			t.Error("missing token")
+		}
+		switch r.URL.Path {
+		case "/v1/workspaces/open":
+			io.WriteString(w, `{"Roots":["/app"],"Summary":"Linux task sandbox"}`)
+		case "/v1/workspaces/close":
+			io.WriteString(w, "null")
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}))
+	defer web.Close()
+	t.Setenv("OLLUPI_LINUX_SANDBOX_URL", web.URL)
+	if err := configureSandboxes(home, "", &opts); err != nil {
+		t.Fatal(err)
+	}
+	p := opts.sandboxes["linux"]
+	if p == nil || p.Name() != "Linux Sandbox" {
+		t.Fatal("missing Linux provider")
+	}
+	if _, err := p.Open(t.Context(), sandbox.Env{User: "other", ID: "e"}); !errors.Is(err, os.ErrPermission) {
+		t.Fatal("profile restriction", err)
+	}
+	b, err := p.Open(t.Context(), sandbox.Env{User: "owner", ID: "e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.CanEscalate() || b.Roots()[0] != "/app" {
+		t.Error("unexpected capabilities")
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OLLUPI_LINUX_SANDBOX_URL", "")
+	t.Setenv("OLLUPI_LINUX_SANDBOX_TOKEN", "")
+	if err := configureSandboxes(home, "", &opts); err != nil || opts.sandboxes["linux"] != nil {
+		t.Fatal("reused a one-task credential", err)
 	}
 }

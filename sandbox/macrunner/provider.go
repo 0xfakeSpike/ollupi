@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/0xfakeSpike/ollupi/sandbox/workspacerunner"
 )
 
 const root = "/workspace"
@@ -28,15 +29,11 @@ type Provider struct {
 }
 
 func New(address, token string) (*Provider, error) {
-	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
-		return nil, errors.New("Mac runner requires an HTTPS URL (HTTP only on loopback)")
+	base, err := workspacerunner.EndpointURL(address, token)
+	if err != nil {
+		return nil, err
 	}
-	if ok, _ := regexp.MatchString("^[a-f0-9]{64}$", token); !ok {
-		return nil, errors.New("Mac runner requires a 32-byte hex token")
-	}
-	return &Provider{strings.TrimRight(u.String(), "/"), token, &http.Client{
+	return &Provider{base, token, &http.Client{
 		Timeout:       35 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil

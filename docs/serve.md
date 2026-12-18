@@ -46,6 +46,19 @@ token 不打印：它就是启动时给的 `OLLUPI_GATEWAY_TOKEN` 或 `OLLUPI_OP
 
 同一密钥可以搭配不同的已有身份。不要把共享密钥当成个人账号凭据发给互不信任的人。需要独立用户认证时在宿主接入自己的认证逻辑。
 
+## 独立 Linux 工作区
+
+使用包含 Linux Provider 的引擎构建和 [ollupi-sandbox-linux](https://github.com/ollupi/ollupi-sandbox-linux) 的默认构建。为单个身份和环境分配独立容器或虚拟机、私有任务目录及资源上限。先按 runner 文档设置随机的 `OLLUPI_SANDBOX_TOKEN`，启动 `ollupi-sandbox-linux -root /app -port 59192`。在同一网络命名空间内启动引擎，沿用前面的网关和运营者密钥。
+
+```bash
+export OLLUPI_LINUX_SANDBOX_URL=http://127.0.0.1:59192
+export OLLUPI_LINUX_SANDBOX_TOKEN="${OLLUPI_SANDBOX_TOKEN:?Set the runner token}"
+export OLLUPI_LINUX_SANDBOX_USER=admin
+ollupi serve --default-sandbox linux --home "$HOME/.ollupi-linux" --listen 127.0.0.1:7777
+```
+
+连接仅在当前进程有效，不写入部署库。远程地址需 HTTPS。允许的身份默认为 `admin`，runner 启动后绑定第一个环境 ID。目录不会随会话关闭而删除。不要把同一目录交给多个身份或环境。此模式不提供桌面本地目录选择、交互终端或自动克隆。只使用严格模式，Harbor 一次性容器模式仅供隔离评测。
+
 ## NAS Docker
 
 [Ollupi Releases](https://github.com/0xfakeSpike/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/0xfakespike/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
@@ -63,7 +76,7 @@ docker run -d --name ollupi --restart unless-stopped \
 
 运行前先拉取或加载镜像，再把 `<版本>` 替换成对应的发布标签。数据卷 `/var/lib/ollupi` 包含 SQLite 数据库和附件。若改用 NAS 的共享目录挂载，目录需允许容器的 UID/GID `10001:10001` 读写，同时保留凭据文件的私有权限。
 
-用反向代理提供 HTTPS/WebSocket，或用 SSH 隧道访问上面的回环端口。镜像运行 Ollupi 后端，Agent 的命令和文件操作仍由配置好的 Cloudflare sandbox 或外部 Mac runner 执行。
+用反向代理提供 HTTPS/WebSocket，或用 SSH 隧道访问上面的回环端口。镜像运行 Ollupi 后端，Agent 的命令和文件操作仍由配置好的 Cloudflare sandbox、外部 Mac 或 Linux runner 执行。
 
 ## 参数
 
@@ -123,7 +136,7 @@ Desktop 和独立 Ollupi 共用 `--home` 下的 `data/deployment.sqlite`。数�
 - Cloudflare 的 URL、Token 和基目录可以在 Desktop 的「设置 → 环境 → Sandbox 服务」一起保存。独立 Ollupi 启动时从 SQLite 的 `cloudflare` 记录读取连接。
 - Mac runner 首次配置或更新时传入 `OLLUPI_MAC_SANDBOX_URL` 和 `OLLUPI_MAC_SANDBOX_TOKEN`。使用 GitHub 工作区时，在 runner 配置中设置 `"manageWorkspaces": true`，并在保存连接时提供 `OLLUPI_MAC_SANDBOX_MODE=workspace`。以后省略这些变量即可复用 SQLite 配置。
 - Desktop 启动的本机 runner 也使用 `mac-workspace`。可设 `OLLUPI_MAC_SANDBOX_EPHEMERAL=1` 让传入的 Mac runner 连接仅在本次运行生效，保留 SQLite 中已有的连接。交互式终端通过 workspace 服务连接，由 runner 的 `allowTerminal` 配置决定是否开放。
-- 同时配置多个 Provider 时，用 `--default-sandbox cloudflare` 或 `--default-sandbox mac` 指定新身份的默认环境。
+- 同时配置多个 Provider 时，用 `--default-sandbox cloudflare`、`--default-sandbox mac` 或 `--default-sandbox linux` 指定新身份的默认环境。
 
 ## Cloudflare 沙箱
 

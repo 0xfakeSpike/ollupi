@@ -12,15 +12,14 @@ import (
 	"time"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
+	"github.com/0xfakeSpike/ollupi/sandbox/workspacerunner"
 )
 
 // Both runners speak the managed workspace protocol. The Linux runner
 // serves exactly one task directory, which the Harbor verifier reads in place.
-type taskProvider struct{ *macrunner.Workspace }
+type taskProvider struct{ *workspacerunner.Workspace }
 
 func (taskProvider) LocalFolders() bool { return true }
-func (taskProvider) Name() string       { return "Linux task sandbox" }
 
 func taskSandbox(ctx context.Context, _, dir string) (sandbox.Provider, func(), error) {
 	exe, err := os.Executable()
@@ -37,8 +36,22 @@ func taskSandbox(ctx context.Context, _, dir string) (sandbox.Provider, func(), 
 	var secret [32]byte
 	rand.Read(secret[:])
 	token := hex.EncodeToString(secret[:])
-	cmd := exec.Command(path, "-root", dir, "-supervised")
-	cmd.Env = []string{"OLLUPI_SANDBOX_TOKEN=" + token}
+	args := []string{"-root", dir, "-supervised"}
+	env := []string{"OLLUPI_SANDBOX_TOKEN=" + token}
+	switch os.Getenv("OLLUPI_EVAL_PROFILE") {
+	case "", "strict":
+	case "container":
+		args = append(args, "-harbor-container")
+		for _, key := range []string{"HOME", "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "no_proxy"} {
+			if val := os.Getenv(key); val != "" {
+				env = append(env, key+"="+val)
+			}
+		}
+	default:
+		return nil, nil, fmt.Errorf("unknown OLLUPI_EVAL_PROFILE")
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Env = env
 	cmd.Stderr = os.Stderr
 	// EOF also shuts down the runner when the agent dies without running defers.
 	control, err := cmd.StdinPipe()
@@ -68,7 +81,7 @@ func taskSandbox(ctx context.Context, _, dir string) (sandbox.Provider, func(), 
 		closeRunner()
 		return nil, nil, fmt.Errorf("runner did not start: %w", err)
 	}
-	client, err := macrunner.NewWorkspace(addr[:len(addr)-1], token)
+	client, err := workspacerunner.New(addr[:len(addr)-1], token, "Linux task sandbox")
 	if err != nil {
 		closeRunner()
 		return nil, nil, err

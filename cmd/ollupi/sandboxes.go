@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
 	"github.com/0xfakeSpike/ollupi/sandbox/endpoints"
 	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
+	"github.com/0xfakeSpike/ollupi/sandbox/workspacerunner"
 )
 
 func configureSandboxes(home, cloudflareRoot string, opts *options) error {
@@ -36,6 +38,18 @@ func configureSandboxes(home, cloudflareRoot string, opts *options) error {
 		return err
 	}); err != nil {
 		return err
+	}
+
+	// A Linux endpoint owns one private task directory. Never persist its
+	// short-lived credentials or let a different profile claim it on restart.
+	address, token := strings.TrimSpace(os.Getenv("OLLUPI_LINUX_SANDBOX_URL")), os.Getenv("OLLUPI_LINUX_SANDBOX_TOKEN")
+	if address != "" || token != "" {
+		client, err := workspacerunner.New(address, token, "Linux Sandbox")
+		if err != nil {
+			return fmt.Errorf("sandbox endpoint linux: %w", err)
+		}
+		user := firstOf(strings.TrimSpace(os.Getenv("OLLUPI_LINUX_SANDBOX_USER")), "admin")
+		opts.sandboxes[endpoints.Linux] = linuxWorkspace{Workspace: client, user: user}
 	}
 
 	mac := endpoints.Endpoint{URL: strings.TrimSpace(os.Getenv("OLLUPI_MAC_SANDBOX_URL")), Token: os.Getenv("OLLUPI_MAC_SANDBOX_TOKEN")}
@@ -74,6 +88,18 @@ func configureSandboxes(home, cloudflareRoot string, opts *options) error {
 		return err
 	}
 	return nil
+}
+
+type linuxWorkspace struct {
+	*workspacerunner.Workspace
+	user string
+}
+
+func (p linuxWorkspace) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, error) {
+	if env.User != p.user || env.ID == "" {
+		return nil, os.ErrPermission
+	}
+	return p.Workspace.Open(ctx, env)
 }
 
 // The launcher can describe the root it configured on its runner. Independent

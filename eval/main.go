@@ -40,10 +40,17 @@ func main() {
 	log.SetOutput(os.Stderr)
 	log.SetFlags(0)
 	out := flag.String("out", "", "keep the turn and its items in this file as JSON, rewritten as each commit changes them")
+	check := flag.Bool("check-sandbox", false, "check runner startup and command execution without a model")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
+		return
+	}
+	if *check {
+		if err := checkSandbox(); err != nil {
+			log.Fatalf("eval: sandbox preflight: %v", err)
+		}
 		return
 	}
 	instruction := required("OLLUPI_INSTRUCTION")
@@ -384,4 +391,37 @@ func clip(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// A separate runner lets the real trial bind its own user and environment.
+func checkSandbox() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	home, err := os.MkdirTemp("", "ollupi-check-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(home)
+	p, shutdown, err := taskSandbox(ctx, home, dir)
+	if err != nil {
+		return err
+	}
+	defer shutdown()
+	b, err := p.Open(ctx, sandbox.Env{User: user, ID: "preflight"})
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	res, err := b.Run(ctx, sandbox.Command{Program: "/bin/sh", Args: []string{"-c", "test -w . && printf ready"}, Cwd: dir, Timeout: 5 * time.Second})
+	if err != nil {
+		return err
+	}
+	if res.ExitCode != 0 || res.Stdout != "ready" {
+		return fmt.Errorf("task directory or command unavailable (exit %d)", res.ExitCode)
+	}
+	return nil
 }

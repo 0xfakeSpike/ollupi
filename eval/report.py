@@ -56,7 +56,10 @@ def summarize(run):
 def short(version):
     """The commit of a version such as v0.12.1-7-gaeaf673-dirty+1a2b3c4d, with -dirty when it had changes."""
     m = re.search(r"-g([0-9a-f]+)(-dirty)?", version)
-    return m.group(1) + (m.group(2) or "") if m else version
+    if not m:
+        return version
+    suffix = re.search(r"\+(strict|container)\.(\w+)\.[a-f0-9]+\.([a-f0-9]+)$", version)
+    return m.group(1) + (m.group(2) or "") + ("+" + suffix.group(3)[:7] if suffix else "")
 
 
 def export_job(trials, path):
@@ -80,6 +83,9 @@ def export_job(trials, path):
     report = dict(job=first.job, model=first.model, version=first.version,
                   tested=sum(t.tested for t in trials), passed=sum(t.tested and t.passed for t in trials),
                   trials=records)
+    if first.sandbox:
+        report["sandbox"] = {k: first.sandbox[k] for k in ("engine_revision", "engine_sha256", "runner_revision",
+                                                            "runner_sha256", "arch", "profile") if k in first.sandbox}
     if meta:
         report["setup"] = {k: meta[k] for k in ("revision", "binary_sha256", "fixture", "runner", "timeout") if k in meta}
     with path.open("x") as f:
@@ -108,7 +114,8 @@ def main():
     versions = sorted(trials, key=lambda v: trials[v][-1].job)
     if not a.all:
         latest_model = versions[-1][1]
-        versions = [v for v in versions if v[1] == latest_model]
+        profile = trials[versions[-1]][-1].sandbox.get("profile")
+        versions = [v for v in versions if v[1] == latest_model and trials[v][-1].sandbox.get("profile") == profile]
     tasks = sorted({t.task for v in versions for t in trials[v]})
 
     results, untested = {}, {}
@@ -120,7 +127,7 @@ def main():
             latest_job = mine[-1].job
             mine = [t for t in mine if t.job == latest_job]
             tested = [t for t in mine if t.tested]
-            missing = [t.path for t in mine if not t.tested]
+            missing = [(t.path, t.exception) for t in mine if not t.tested]
             if missing:
                 untested[v, task] = missing
             if tested:
@@ -141,7 +148,7 @@ def main():
         columns = [("before", cells, before), column(latest)]
         untested = {k: path for k, path in untested.items() if k[0] == latest}
 
-    compare = len(columns) == 2 and len({v[1] for v in versions}) == 1
+    compare = len(columns) == 2 and len({(v[1], trials[v][-1].sandbox.get("profile")) for v in versions}) == 1
     width = max(map(len, tasks)) + 2
     widths = [max(len(label), 16) + 2 for label, _, _ in columns]
     print("task".ljust(width) + "".join(label.rjust(w) for (label, _, _), w in zip(columns, widths))
@@ -170,10 +177,10 @@ def main():
             was, now = (sum(r[task].rate for task in both) for _, _, r in columns)
             print(f"on the {len(both)} tasks both tested: {was:g} passed before, {now:g} now")
     if untested:
-        print("\nNot tested, because the verifier never ran the tests; read verifier/test-stdout.txt and run again:")
+        print("\nNot tested (no valid judgment):")
         for ((version, _), _), paths in untested.items():
-            for path in paths:
-                print(f"  {version}  {path}")
+            for path, reason in paths:
+                print(f"  {version}  {reason or 'unverified'}  {path}")
 
 
 if __name__ == "__main__":
