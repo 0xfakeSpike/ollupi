@@ -1,0 +1,6 @@
+# bench conns -n 1500 -listeners 4 -ramp 500 -admit 1 -max-dials 16 -wait 4s -idle 1s -progress 1s
+2026/12/18 20:10:32 live=400 drops=0 refused=124 failed=0 back=0
+2026/12/18 20:10:33 live=401 drops=0 refused=649 failed=0 back=0
+2026/12/18 20:10:34 live=402 drops=0 refused=1239 failed=0 back=0
+2026/12/18 20:10:35 live=403 drops=0 refused=1480 failed=0 back=0
+step n=1500 via=shard connected=404 connect_s=4.0 refused=1481 failed=0 listeners=4 ramp=500 admit=1 max_dials=16 stopped=not_all_connected

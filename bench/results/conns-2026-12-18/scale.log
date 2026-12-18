@@ -1,0 +1,71 @@
+# bench conns -n 20000,50000,100000 -listeners 12 -source-ports 22000-32999 -ramp 195 -idle 65s -last-idle 5m -wait 7m -progress 15s
+2026/12/18 19:01:04 live=2933 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:01:19 live=5858 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:01:34 live=8783 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:01:49 live=11708 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:02:04 live=14633 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:02:19 live=17558 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:02:34 live=20000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:02:49 live=20000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:03:04 live=20000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:03:19 live=20000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:03:34 live=20000 drops=0 refused=0 failed=0 back=0
+step n=20000 via=shard connected=20000 connect_s=102.6 refused=0 failed=0 listeners=12 ramp=195 admit=0 idle_s=65.000 shard_rss_mb=1184.2 shard_heap_mb=635.2 shard_kb_per_conn=58.6 shard_heap_kb_per_conn=32.3 shard_goroutines=80036 shard_goroutines_per_conn=4.00 shard_fds=20036 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=94.1 live=20000 server_live=20000 idle_drops=0 driver_rss_mb=541.5
+2026/12/18 19:03:49 live=22301 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:04:04 live=25225 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:04:19 live=28151 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:04:34 live=31075 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:04:49 live=34000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:05:04 live=36926 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:05:19 live=39851 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:05:34 live=42776 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:05:49 live=45701 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:06:04 live=48625 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:06:19 live=50000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:06:34 live=50000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:06:49 live=50000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:07:04 live=50000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:07:19 live=50000 drops=0 refused=0 failed=0 back=0
+step n=50000 via=shard connected=50000 connect_s=153.9 refused=0 failed=0 listeners=12 ramp=195 admit=0 idle_s=65.000 shard_rss_mb=2989.6 shard_heap_mb=1647.9 shard_kb_per_conn=60.4 shard_heap_kb_per_conn=33.7 shard_goroutines=200036 shard_goroutines_per_conn=4.00 shard_fds=50036 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=274.0 live=50000 server_live=50000 idle_drops=0 driver_rss_mb=1343.4
+2026/12/18 19:07:34 live=52754 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:07:49 live=55678 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:08:04 live=58602 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:08:19 live=61528 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:08:34 live=64454 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:08:49 live=67378 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:09:04 live=70304 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:09:19 live=73229 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:09:34 live=76153 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:09:49 live=79077 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:10:04 live=82005 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:10:19 live=84929 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:10:34 live=87855 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:10:49 live=90779 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:11:04 live=93703 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:11:19 live=96628 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:11:34 live=98911 drops=0 refused=0 failed=14 back=0
+2026/12/18 19:11:49 live=99992 drops=0 refused=0 failed=18 back=0
+2026/12/18 19:12:04 live=100000 drops=0 refused=0 failed=21 back=0
+2026/12/18 19:12:19 live=99999 drops=19 refused=0 failed=21 back=0
+2026/12/18 19:12:34 live=99998 drops=33 refused=0 failed=21 back=0
+2026/12/18 19:12:49 live=99993 drops=73 refused=0 failed=21 back=0
+2026/12/18 19:13:04 live=99998 drops=108 refused=0 failed=21 back=0
+2026/12/18 19:13:19 live=99981 drops=168 refused=0 failed=31 back=0
+2026/12/18 19:13:34 live=99985 drops=196 refused=0 failed=40 back=0
+2026/12/18 19:13:49 live=99951 drops=295 refused=0 failed=46 back=0
+2026/12/18 19:14:04 live=99956 drops=358 refused=0 failed=93 back=0
+2026/12/18 19:14:19 live=99946 drops=493 refused=0 failed=127 back=0
+2026/12/18 19:14:34 live=99968 drops=566 refused=0 failed=148 back=0
+2026/12/18 19:14:49 live=99935 drops=733 refused=0 failed=161 back=0
+2026/12/18 19:15:04 live=99937 drops=836 refused=0 failed=187 back=0
+2026/12/18 19:15:19 live=99881 drops=1037 refused=0 failed=219 back=0
+2026/12/18 19:15:34 live=99945 drops=1133 refused=0 failed=257 back=0
+2026/12/18 19:15:49 live=99914 drops=1305 refused=0 failed=289 back=0
+2026/12/18 19:16:04 live=99937 drops=1381 refused=0 failed=319 back=0
+2026/12/18 19:16:19 live=99869 drops=1591 refused=0 failed=361 back=0
+2026/12/18 19:16:34 live=99939 drops=1723 refused=0 failed=410 back=0
+2026/12/18 19:16:49 live=99827 drops=2016 refused=0 failed=444 back=0
+2026/12/18 19:17:04 live=99876 drops=2248 refused=0 failed=474 back=0
+step n=100000 via=shard connected=100000 connect_s=278.4 refused=0 failed=21 listeners=12 ramp=195 admit=0 idle_s=300.000 shard_rss_mb=6259.7 shard_heap_mb=3406.6 shard_kb_per_conn=63.7 shard_heap_kb_per_conn=34.8 shard_goroutines=398377 shard_goroutines_per_conn=3.98 shard_fds=99666 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=325.8 live=99648 server_live=99584 idle_drops=2609 driver_rss_mb=2807.4 stopped=not_all_live
+runtime/cgo: pthread_create failed: Resource temporarily unavailable
+SIGABRT: abort

@@ -1,0 +1,19 @@
+# bench conns -n 10000,20000 -listeners 4 -ramp 180 -idle 65s -wait 105s -progress 15s
+2026/12/18 18:53:52 live=2708 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:54:07 live=5408 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:54:22 live=8108 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:54:37 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:54:52 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:55:07 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:55:22 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:55:37 live=10000 drops=0 refused=0 failed=0 back=0
+step n=10000 via=shard connected=10000 connect_s=55.6 refused=0 failed=0 listeners=4 ramp=180 admit=0 shard_rss_mb=608.6 shard_heap_mb=321.5 shard_kb_per_conn=58.3 shard_heap_kb_per_conn=32.5 shard_goroutines=40020 shard_goroutines_per_conn=4.00 shard_fds=10028 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=70.7 live=10000 server_live=10000 idle_drops=0 driver_rss_mb=299.1
+2026/12/18 18:55:52 live=12558 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:56:07 live=15258 drops=0 refused=0 failed=0 back=0
+2026/12/18 18:56:22 live=16302 drops=0 refused=0 failed=3417 back=0
+2026/12/18 18:56:37 live=16220 drops=82 refused=0 failed=9609 back=0
+2026/12/18 18:56:52 live=15188 drops=1114 refused=0 failed=19733 back=0
+2026/12/18 18:57:07 live=11895 drops=4407 refused=0 failed=42901 back=0
+2026/12/18 18:57:22 live=9959 drops=6344 refused=0 failed=71976 back=0
+step n=20000 via=shard connected=9891 connect_s=105.0 refused=0 failed=73155 listeners=4 ramp=180 admit=0 stopped=not_all_connected
+2026/12/18 18:57:22 conns: the last connection that failed: failed to WebSocket dial: failed to send handshake request: Get "http://127.0.0.1:51044": dial tcp 127.0.0.1:51044: i/o timeout

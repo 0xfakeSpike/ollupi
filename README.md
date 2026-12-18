@@ -17,6 +17,14 @@
 - **Contention.** Agent execution, model requests and tools have separate limits. Sessions waiting for a model release their agent slots but still count toward the scheduler’s shared session limit.
 - **Side effects during failure.** Calls record their start before execution. Recovery surfaces unknown outcomes. Leases and transactional epoch checks fence stale writers after shard takeover.
 
+## WebSocket connection capacity
+
+On an Apple M6 with 32 GiB of memory, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The shard used 4.82 GiB of resident memory. At 90,000 connections, the gateway recorded 143 closures due to heartbeat timeouts.
+
+Each connection represented a separate test user. The client ran on the same machine and connected directly to the gateway over loopback with default admission and heartbeat settings. The test excluded TLS and model inference.
+
+[Results and heartbeat analysis](bench/README.md#websocket-connection-capacity) · [Raw log](bench/results/conns-2026-12-18/ladder.log)
+
 ## Asynchronous scheduling under load
 
 With 32 agent slots and 32 concurrent simulated model calls, increasing concurrency from 128 to 512 sessions raised throughput from **38.5 to 40.6 turns/s**. Turn P99 rose from **3.5 to 12.8 seconds**. Each turn made three simulated model requests and two foreground tool calls.

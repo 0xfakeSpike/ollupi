@@ -1,0 +1,15 @@
+# bench conns -n 10000 -router -listeners 12 -source-ports 22000-32999 -ramp 195 -max-dials 128 -idle 65s -wait 180s -storm -progress 15s
+2026/12/18 20:05:24 live=2932 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:05:39 live=5856 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:05:54 live=8782 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:06:09 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:06:24 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:06:39 live=10000 drops=0 refused=0 failed=0 back=0
+2026/12/18 20:06:54 live=10000 drops=0 refused=0 failed=0 back=0
+step n=10000 via=router connected=10000 connect_s=51.3 refused=0 failed=0 listeners=12 ramp=195 admit=0 max_dials=128 idle_s=65.000 shard_rss_mb=602.3 shard_heap_mb=323.9 shard_kb_per_conn=57.6 shard_heap_kb_per_conn=32.7 shard_goroutines=40036 shard_goroutines_per_conn=4.00 shard_fds=10036 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=57.0 router_rss_mb=920.9 router_heap_mb=807.1 router_kb_per_conn=91.1 router_heap_kb_per_conn=82.3 router_goroutines=40013 router_goroutines_per_conn=4.00 router_fds=20018 router_fds_per_conn=2.00 router_idle_cpu_ms_per_s=56.2 live=10000 server_live=10000 idle_drops=0 driver_rss_mb=281.7 idle_failed=0 idle_refused=0
+2026/12/18 20:07:09 live=489 drops=10000 refused=6074 failed=0 back=489
+2026/12/18 20:07:09 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 20:07:24 live=3490 drops=10000 refused=44346 failed=0 back=3490
+2026/12/18 20:07:39 live=6388 drops=10000 refused=67441 failed=0 back=6388
+2026/12/18 20:07:54 live=9387 drops=10000 refused=76191 failed=0 back=9387
+storm n=10000 via=router restart_ms=65 back=10000 all_back=true all_back_s=51.2 p50_s=23.6 p95_s=46.0 p99_s=48.9 refused=76230 failed=0 live=10000 server_live=10000

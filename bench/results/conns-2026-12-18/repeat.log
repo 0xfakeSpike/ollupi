@@ -1,0 +1,128 @@
+# bench conns -n 80000,100000 -listeners 12 -source-ports 22000-32999 -ramp 195 -idle 90s -last-idle 5m -wait 8m -progress 15s
+2026/12/18 19:20:49 live=2933 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:21:04 live=5858 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:21:19 live=8783 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:21:34 live=11708 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:21:49 live=14633 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:22:04 live=17557 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:22:19 live=20483 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:22:34 live=23408 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:22:49 live=26333 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:23:04 live=29258 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:23:19 live=32183 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:23:34 live=35108 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:23:49 live=38033 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:24:04 live=40957 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:24:19 live=43882 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:24:34 live=46807 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:24:49 live=49729 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:25:04 live=52657 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:25:19 live=55582 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:25:34 live=58507 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:25:49 live=61433 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:26:04 live=64357 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:26:19 live=67279 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:26:34 live=70208 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:26:49 live=73133 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:27:04 live=76058 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:27:19 live=78979 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:27:34 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:27:49 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:28:04 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:28:19 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:28:34 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:28:49 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:29:04 live=80000 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:29:19 live=80000 drops=0 refused=0 failed=0 back=0
+step n=80000 via=shard connected=80000 connect_s=411.3 refused=0 failed=0 listeners=12 ramp=195 admit=0 idle_s=90.000 shard_rss_mb=4598.9 shard_heap_mb=2661.5 shard_kb_per_conn=58.4 shard_heap_kb_per_conn=34.0 shard_goroutines=320036 shard_goroutines_per_conn=4.00 shard_fds=80036 shard_fds_per_conn=1.00 shard_idle_cpu_ms_per_s=334.8 live=80000 server_live=80000 idle_drops=0 driver_rss_mb=2242.2 idle_failed=0 idle_refused=0
+2026/12/18 19:29:34 live=82909 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:29:49 live=85831 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:30:04 live=88755 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:30:19 live=91682 drops=0 refused=0 failed=0 back=0
+2026/12/18 19:30:34 live=93971 drops=0 refused=0 failed=6 back=0
+2026/12/18 19:30:34 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63082\": EOF"
+2026/12/18 19:30:49 live=96273 drops=2 refused=0 failed=69 back=0
+2026/12/18 19:30:49 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:30:49 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63078\": EOF"
+2026/12/18 19:31:04 live=98130 drops=10 refused=0 failed=450 back=0
+2026/12/18 19:31:04 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:31:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63080\": dial tcp 127.0.0.1:30219->127.0.0.1:63080: i/o timeout"
+2026/12/18 19:31:19 live=99490 drops=129 refused=0 failed=893 back=0
+2026/12/18 19:31:19 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:31:19 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63084\": read tcp 127.0.0.1:30396->127.0.0.1:63084: read: connection reset by peer"
+2026/12/18 19:31:34 live=99786 drops=377 refused=0 failed=1124 back=0
+2026/12/18 19:31:34 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:31:34 sample_failure="failed to get reader: context deadline exceeded"
+2026/12/18 19:31:49 live=99631 drops=785 refused=0 failed=1194 back=0
+2026/12/18 19:31:49 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:31:49 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63081\": dial tcp 127.0.0.1:30471->127.0.0.1:63081: i/o timeout"
+2026/12/18 19:32:04 live=99497 drops=1477 refused=0 failed=1302 back=0
+2026/12/18 19:32:04 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:32:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63080\": EOF"
+2026/12/18 19:32:19 live=99117 drops=2485 refused=0 failed=1455 back=0
+2026/12/18 19:32:19 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:32:19 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63080\": dial tcp 127.0.0.1:30617->127.0.0.1:63080: i/o timeout"
+2026/12/18 19:32:34 live=97654 drops=4480 refused=0 failed=1825 back=0
+2026/12/18 19:32:34 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:32:34 sample_failure="failed to get reader: context deadline exceeded"
+2026/12/18 19:32:49 live=96161 drops=7269 refused=57 failed=2452 back=0
+2026/12/18 19:32:49 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:32:49 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63089\": EOF"
+2026/12/18 19:33:04 live=89637 drops=14789 refused=57 failed=4896 back=0
+2026/12/18 19:33:04 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:33:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63087\": read tcp 127.0.0.1:31709->127.0.0.1:63087: read: connection reset by peer"
+2026/12/18 19:33:19 live=85112 drops=20102 refused=515 failed=13995 back=0
+2026/12/18 19:33:19 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:33:19 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63085\": dial tcp 127.0.0.1:32477->127.0.0.1:63085: i/o timeout"
+2026/12/18 19:33:36 live=82459 drops=22766 refused=724 failed=30551 back=0
+2026/12/18 19:33:36 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:22158->127.0.0.1:63089: read: connection reset by peer"
+2026/12/18 19:33:36 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63086\": dial tcp 127.0.0.1:29698->127.0.0.1:63086: connect: address already in use"
+2026/12/18 19:33:49 live=78005 drops=27224 refused=724 failed=46494 back=0
+2026/12/18 19:33:49 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:33:49 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63079\": dial tcp 127.0.0.1:27165->127.0.0.1:63079: i/o timeout"
+2026/12/18 19:34:04 live=65910 drops=39319 refused=724 failed=75101 back=0
+2026/12/18 19:34:04 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:34:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63087\": dial tcp 127.0.0.1:26745->127.0.0.1:63087: i/o timeout"
+2026/12/18 19:34:19 live=61452 drops=43779 refused=724 failed=97542 back=0
+2026/12/18 19:34:19 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:29956->127.0.0.1:63088: read: connection reset by peer"
+2026/12/18 19:34:19 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63086\": dial tcp 127.0.0.1:32343->127.0.0.1:63086: i/o timeout"
+2026/12/18 19:34:35 live=55658 drops=49590 refused=724 failed=124465 back=0
+2026/12/18 19:34:35 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:29967->127.0.0.1:63085: read: connection reset by peer"
+2026/12/18 19:34:35 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63083\": context deadline exceeded"
+2026/12/18 19:34:50 live=51895 drops=53353 refused=724 failed=152319 back=0
+2026/12/18 19:34:50 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:34:50 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63083\": dial tcp 127.0.0.1:26280->127.0.0.1:63083: i/o timeout"
+2026/12/18 19:35:04 live=48319 drops=56929 refused=724 failed=173341 back=0
+2026/12/18 19:35:04 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:35:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63084\": dial tcp 127.0.0.1:32512->127.0.0.1:63084: i/o timeout"
+2026/12/18 19:35:20 live=44374 drops=60874 refused=724 failed=200195 back=0
+2026/12/18 19:35:23 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:35:23 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63085\": dial tcp 127.0.0.1:24390->127.0.0.1:63085: connect: address already in use"
+2026/12/18 19:35:34 live=36794 drops=68493 refused=724 failed=227087 back=0
+2026/12/18 19:35:34 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:30636->127.0.0.1:63078: read: operation timed out"
+2026/12/18 19:35:34 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63084\": context deadline exceeded"
+2026/12/18 19:35:58 live=29247 drops=76048 refused=724 failed=277170 back=0
+2026/12/18 19:35:58 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:26543->127.0.0.1:63082: read: connection reset by peer"
+2026/12/18 19:35:58 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63082\": context deadline exceeded"
+2026/12/18 19:36:04 live=26378 drops=78917 refused=724 failed=287975 back=0
+2026/12/18 19:36:04 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:23824->127.0.0.1:63083: read: operation timed out"
+2026/12/18 19:36:04 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63086\": context deadline exceeded"
+2026/12/18 19:36:24 live=19732 drops=85563 refused=724 failed=314557 back=0
+2026/12/18 19:36:27 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:36:27 sample_failure="failed to get reader: context deadline exceeded"
+2026/12/18 19:36:34 live=17288 drops=88007 refused=724 failed=339024 back=0
+2026/12/18 19:36:34 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:36:34 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63088\": context deadline exceeded"
+2026/12/18 19:36:49 live=15096 drops=90219 refused=874 failed=377011 back=0
+2026/12/18 19:36:49 sample_disconnect="failed to get reader: failed to read frame header: EOF"
+2026/12/18 19:36:49 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63087\": context deadline exceeded"
+2026/12/18 19:37:05 live=13661 drops=91661 refused=874 failed=419042 back=0
+2026/12/18 19:37:05 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:27415->127.0.0.1:63081: read: operation timed out"
+2026/12/18 19:37:06 sample_failure="failed to WebSocket dial: failed to send handshake request: Get \"http://127.0.0.1:63078\": context deadline exceeded"
+step n=100000 via=shard connected=12730 connect_s=482.0 refused=874 failed=448644 listeners=12 ramp=195 admit=0 stopped=not_all_connected
+2026/12/18 19:37:22 conns: the last connection that failed: failed to get reader: failed to acquire lock: context deadline exceeded
+2026/12/18 19:37:29 live=11904 drops=93418 refused=874 failed=464926 back=0
+2026/12/18 19:37:29 sample_disconnect="failed to get reader: failed to read frame header: read tcp 127.0.0.1:22423->127.0.0.1:63080: read: operation timed out"
+2026/12/18 19:37:29 sample_failure="failed to get reader: context deadline exceeded"
+runtime/cgo: pthread_create failed: Resource temporarily unavailable
+SIGABRT: abort

@@ -4,6 +4,43 @@ For task success and work per verified pass with a real model, see [eval](../eva
 
 These experiments exercise the real Host, SQLite and scheduler with simulated models and tools. Gateway coverage depends on the workload. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
+## WebSocket connection capacity
+
+On 18 December 2026, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The driver and shard ran on the same Apple M6 (32 GiB). Each test user connected directly over loopback and completed `initialize`. The gateway used its default admission and heartbeat settings. No TLS or model inference was involved.
+
+| Target | Final client / gateway count | Disconnect events | Shard RSS | Peak window P99 for successful heartbeats |
+| ---: | ---: | ---: | ---: | ---: |
+| 80,000 | 80,000 / 80,000 | 0 | 4,825.3 MiB | 32.8 ms |
+| 85,000 | 85,000 / 85,000 | 0 | 4,937.1 MiB | 1.31 s |
+| 90,000 | 89,998 / 89,999 | 143 | 5,163.9 MiB | 6.29 s |
+
+Heartbeat times are histogram bucket upper bounds. At 85,000 connections, some successful heartbeats already approached the 15 s timeout. At 90,000, the gateway attributed all 143 closures to heartbeat timeouts. Reconnects restored most sockets before the final snapshots. The driver stopped before the 95,000 and 100,000 steps because the two endpoints had not returned to the target. The run measured short holds and did not establish a sustained capacity limit.
+
+[Report and command in Chinese](results/conns-2026-12-18/ladder.md) · [Raw output](results/conns-2026-12-18/ladder.log) · [Host samples](results/conns-2026-12-18/ladder-host.log) · [Earlier runs, including two attempts at 100,000](results/conns-2026-12-18/README.md)
+
+Start with a small run before increasing the target.
+
+```sh
+go build -tags sqlite_fts5 -o /tmp/ollupi-bench ./bench
+/tmp/ollupi-bench conns -n 1000,2000 -ramp 180 -idle 65s -progress 15s
+```
+
+- `-ramp` paces new users. Retries and restart storms follow the existing client backoff. For large tests, set `-max-dials 128` to limit simultaneous handshakes, including retries. The default of zero preserves the original unbounded driver. Report this setting when comparing recovery times. `-wait` includes the ramp at each step. `-last-idle` overrides the final hold. Set `-progress` to monitor the driver on stderr.
+- `-listeners` shares one gateway and one admission budget across multiple loopback ports. With `-router` the front end also listens on that many ports and balances users across the same shard’s ports. `-admit 0` keeps gateway defaults. A positive value changes only the benchmark gateway’s sustained admission rate.
+- On hosts where automatic source ports run out, `-source-ports 22000-32999` allows reuse of an explicit loopback range across distinct destinations. Choose a free range with spare capacity. Include both TCP endpoints in the machine-wide file budget and double that count for a colocated router.
+- Check `live`, `server_live` and `idle_drops` after each hold. A stopped step is incomplete. For `-storm`, `back` counts distinct users who reinitialized after losing their socket. Percentiles measure first recovery from the start of the shard restart. `all_back` also requires both endpoints to report the target count. Older logs counted reconnect events and timed from client-side loss detection.
+
+### Connection diagnostics
+
+Add `-diagnostics 10s` to `bench conns` to write `diag ` followed by one JSON object per sample to stderr. The driver, shard and optional router sample independently. Each process emits a baseline and periodic samples. Child processes also sample just before the regular step statistics, which force a GC. Diagnostic sampling itself does not force GC or enumerate descriptors. The driver's `teardown` marks the end of the workload. Exclude subsequent shutdown traffic when interpreting disconnects.
+
+- Group by `role` and `pid`. A shard restart resets its counters. Compare records using UTC `time` and `window_ms`.
+- `gateway.Server.ConnectionStats()` exposes cumulative WebSocket counts and histograms in process. The shard reports cumulative `opened`, `closed` by first observed reason, `refused` (including `rate_limited`), `ping_timeouts` and `ping_errors`. A failed ping increments a failure counter. Only a failed ping with a silent reader triggers the hub's forced disconnect, subject to a racing close. An EOF alone does not identify the initiator. A killed process cannot report its last closes.
+- `pong` measures successful Ping calls including send time. `tick_delay` measures how late the heartbeat goroutine started each completed check. These distributions and the Go scheduler and GC pause distributions cover the interval since the previous sample. Each reports `n` and bucket upper bounds in milliseconds for P50, P99, P99.9 and maximum. Empty intervals omit quantiles. `overflow` counts samples beyond the last finite bucket.
+- Runtime gauges include live threads, runnable goroutines and goroutines in syscalls or cgo where supported. Compare both endpoints before the first disconnect. A rise in retries after that point may obscure the original trigger.
+
+See the [heartbeat and fault checks](results/conns-2026-12-18/README.md#连接诊断验证).
+
 ## Asynchronous scheduling
 
 On 18 December 2026, snapshot `d1f258b` ran 23 tests serially on an Apple M6 (12 logical cores, 32 GiB, macOS 27.2.1, Go 1.27.5 arm64). Each used a fresh database and called the Host directly. The 22 runs with failure counters reported **0 failed turns and 0 HTTP 429 responses across 20,889 turns**, including probes. The 60 s soak is counted separately. [Full report in Chinese](results/stress-2026-12-18/README.md) · [Parameters and output](results/stress-2026-12-18/runs.log)
@@ -198,7 +235,7 @@ An earlier run of the same experiment (`shards-previous.txt`, without the CPU to
 
 ### Connections
 
-Idle client connections, one user each. Each adds about 50 KB of resident memory, 4 goroutines and one file descriptor to the shard, and 0.008 ms of CPU per second for pings; 8000 connections take 421 MB. Through a router, each adds 27–43 KB, 4 goroutines and 2 descriptors to the router. After the shard is killed and started again, 8000 clients reconnecting as the protocol says are all back in 83 s, and 4000 through a router in 44 s. The clients run on the same machine, so its limits on descriptors and ephemeral ports stop the test at 8000 (`kern.maxfilesperproc` and `net.inet.ip.portrange` on macOS; `ulimit -n` and `net.ipv4.ip_local_port_range` on Linux).
+Idle client connections, one user each. Each adds about 50 KB of resident memory, 4 goroutines and one file descriptor to the shard, and 0.008 ms of CPU per second for pings; 8000 connections take 421 MB. Through a router, each adds 27–43 KB, 4 goroutines and 2 descriptors to the router. The original storm counter reached 8000 direct reconnect events in 83 s and 4000 through a router in 44 s. A client could contribute multiple events. The clients run on the same machine, so its limits on descriptors and ephemeral ports stop the test at 8000 (`kern.maxfilesperproc` and `net.inet.ip.portrange` on macOS; `ulimit -n` and `net.ipv4.ip_local_port_range` on Linux).
 
 ## Running
 
