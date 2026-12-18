@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/creack/pty"
@@ -131,6 +132,75 @@ func command(ctx context.Context, c sandbox.Command) *exec.Cmd {
 	return cmd
 }
 
+// grouped is a command that is stopped with everything it started: killing
+// only a shell leaves its children running, holding their output and locks.
+func grouped(ctx context.Context, c sandbox.Command) *exec.Cmd {
+	cmd := command(ctx, c)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return killGroup(cmd) }
+	cmd.WaitDelay = outputGrace
+	return cmd
+}
+
+func killGroup(cmd *exec.Cmd) error {
+	err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return os.ErrProcessDone
+	}
+	return err
+}
+
+// outputGrace is how long a command's output may take to end after the command
+// itself did. Something it left running, such as a server, can hold it open.
+const outputGrace = 500 * time.Millisecond
+
+// output collects what a command prints until it is taken. What arrives later,
+// from something the command left running, is read and dropped, so that a
+// server that keeps printing is not stopped by a closed pipe.
+type output struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	taken bool
+	write *os.File
+	ended chan struct{}
+}
+
+func newOutput() (*output, error) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	o := &output{write: write, ended: make(chan struct{})}
+	go func() {
+		defer close(o.ended)
+		defer read.Close()
+		_, _ = io.Copy(o, read)
+	}()
+	return o, nil
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.taken {
+		o.buf.Write(p)
+	}
+	return len(p), nil
+}
+
+func (o *output) take(grace context.Context) string {
+	select {
+	case <-o.ended:
+	case <-grace.Done():
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.taken = true
+	text := o.buf.String()
+	o.buf = bytes.Buffer{}
+	return text
+}
+
 func (machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, error) {
 	limited := ctx
 	if c.Timeout > 0 {
@@ -138,15 +208,30 @@ func (machine) Run(ctx context.Context, c sandbox.Command) (sandbox.Result, erro
 		limited, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	cmd := command(limited, c)
-	var out, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &stderr
-	err := cmd.Run()
+	cmd := grouped(limited, c)
+	out, err := newOutput()
+	if err != nil {
+		return sandbox.Result{}, err
+	}
+	stderr, err := newOutput()
+	if err != nil {
+		out.write.Close()
+		return sandbox.Result{}, err
+	}
+	cmd.Stdout, cmd.Stderr = out.write, stderr.write
+	err = cmd.Start()
+	out.write.Close()
+	stderr.write.Close()
+	if err == nil {
+		err = cmd.Wait()
+	}
 	var exited *exec.ExitError
 	if err != nil && !errors.As(err, &exited) {
 		return sandbox.Result{}, err
 	}
-	res := sandbox.Result{Stdout: out.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}
+	grace, cancel := context.WithTimeout(context.Background(), outputGrace)
+	defer cancel()
+	res := sandbox.Result{Stdout: out.take(grace), Stderr: stderr.take(grace), ExitCode: cmd.ProcessState.ExitCode()}
 	if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 		res.Signal = status.Signal().String()
 		res.TimedOut = status.Signal() == syscall.SIGKILL && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded)
@@ -164,14 +249,14 @@ type process struct {
 func (p *process) Close() error {
 	p.once.Do(func() {
 		_ = p.WriteCloser.Close()
-		_ = p.cmd.Process.Kill()
+		_ = killGroup(p.cmd)
 		_ = p.cmd.Wait()
 	})
 	return nil
 }
 
 func (machine) Start(ctx context.Context, c sandbox.Command, stderr io.Writer) (sandbox.Process, error) {
-	cmd := command(ctx, c)
+	cmd := grouped(ctx, c)
 	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {

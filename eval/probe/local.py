@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the ten offline probe tasks on macOS against the local Qwen4 endpoint."""
+"""Run offline probe tasks on macOS against the local Qwen4 endpoint."""
 
 import argparse
 import hashlib
@@ -23,6 +23,25 @@ JOBS = HERE.parent / "jobs"
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def stop_trial(proc):
+    # Give the agent time to cancel active commands before forcing it to exit.
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+    # Commands have their own process groups. A server left by a completed
+    # command still belongs to the private session created for this trial.
+    for pid in map(int, subprocess.check_output(["/bin/ps", "-x", "-o", "pid="]).split()):
+        try:
+            if os.getsid(pid) == proc.pid:
+                os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def run_trial(binary, job, base, task, version, attempt):
@@ -58,11 +77,7 @@ def run_trial(binary, job, base, task, version, attempt):
             except subprocess.TimeoutExpired:
                 result["exception_info"] = dict(exception_type="AgentTimeoutError")
             finally:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait()
+                stop_trial(proc)
         result["agent_execution"]["finished_at"] = now()
         check = HERE / "check.py"
         cmd = [*sandbox(check, expect), sys.executable, "-I", check, "--local", expect]

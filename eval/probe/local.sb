@@ -1,6 +1,7 @@
 (version 1)
 (deny default)
 (allow process-fork process-exec sysctl-read)
+(allow signal (target same-sandbox))
 (allow file-read* (subpath "/usr") (subpath "/bin") (subpath "/sbin")
  (subpath "/System") (subpath "/Library/Apple")
  (subpath "/opt/homebrew/Cellar") (subpath "/opt/homebrew/opt")
