@@ -9,6 +9,8 @@
 
 **Ollupi is a Go runtime for large-scale cloud agent services.** Conversations can last days. Execution slots are assigned while work can advance. Users on a shard share a pool that schedules conversations, subagents and scheduled turns together.
 
+> **One shard held 85,000 idle WebSocket connections for 180 seconds with zero observed disconnects.** [See the benchmark](#websocket-connection-capacity)
+
 [Runtime design](https://0xfakespike.github.io/ollupi-docs/intro/why) · [Multi-user lab](https://0xfakespike.github.io/ollupi-docs/app/experiment) · [Engineering journal](https://0xfakespike.github.io/ollupi-docs/journal/) · [Desktop and iOS applications](https://0xfakespike.github.io/ollupi-docs/app/clients)
 
 ## Three problems in a shared service
@@ -19,9 +21,15 @@
 
 ## WebSocket connection capacity
 
-On an Apple M6 with 32 GiB of memory, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The shard used 4.82 GiB of resident memory. At 90,000 connections, the gateway recorded 143 closures due to heartbeat timeouts.
+The driver and gateway shared one Apple M6 (32 GiB). Each test user connected directly over loopback. The driver held each step for 180 seconds with default admission and heartbeat settings. The test excluded TLS and model inference.
 
-Each connection represented a separate test user. The client ran on the same machine and connected directly to the gateway over loopback with default admission and heartbeat settings. The test excluded TLS and model inference.
+| Target connections | Final count (client / gateway) | Disconnect events | Shard RSS |
+| ---: | ---: | ---: | ---: |
+| 80,000 | 80,000 / 80,000 | 0 | 4.71 GiB |
+| 85,000 | 85,000 / 85,000 | 0 | 4.82 GiB |
+| 90,000 | 89,998 / 89,999 | 143 | 5.04 GiB |
+
+At 90,000 connections, the gateway attributed all 143 closures to heartbeat timeouts. Most connections recovered before the final counts were taken.
 
 [Results and heartbeat analysis](bench/README.md#websocket-connection-capacity) · [Raw log](bench/results/conns-2026-12-18/ladder.log)
 

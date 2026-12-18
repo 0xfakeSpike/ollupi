@@ -9,6 +9,8 @@
 
 **Ollupi 是面向大规模云端 Agent 服务的 Go 运行时。** 会话可以持续数天，执行槽位只在推进工作时分配。一个分片上的用户共享执行池，各自的会话、子 Agent 和定时任务按同一套规则调度。
 
+> **单机单分片维持 85,000 个空闲 WebSocket 连接，连续 180 秒零掉线。** [查看压测结果](#websocket-长连接压测)
+
 [运行时设计](https://0xfakespike.github.io/ollupi-docs/zh/intro/why) · [多用户实验](https://0xfakespike.github.io/ollupi-docs/zh/app/experiment) · [工程手记](https://0xfakespike.github.io/ollupi-docs/zh/journal/) · [Desktop 与 iOS 应用案例](https://0xfakespike.github.io/ollupi-docs/zh/app/clients)
 
 ## 云服务要解决的三个问题
@@ -19,9 +21,15 @@
 
 ## WebSocket 长连接压测
 
-在一台 Apple M6（32 GiB）上，单个分片维持了 **85,000 个空闲 WebSocket 连接，连续 180 秒零掉线**。分片进程的常驻内存为 4.82 GiB。升至 90,000 个连接后，网关因心跳超时关闭连接 143 次。
+在一台 Apple M6（32 GiB）上，压测客户端通过本机回环直连网关，每个连接对应一个测试用户。每档达到目标后保持 180 秒。测试采用默认心跳和准入配置，未启用 TLS 或模型推理。
 
-压测客户端通过本机回环直连网关，每个连接对应一个测试用户。测试保留默认心跳和准入配置，未启用 TLS 或模型推理。
+| 目标连接数 | 结束在线数（客户端 / 网关） | 掉线次数 | 分片常驻内存 |
+| ---: | ---: | ---: | ---: |
+| 80,000 | 80,000 / 80,000 | 0 | 4.71 GiB |
+| 85,000 | 85,000 / 85,000 | 0 | 4.82 GiB |
+| 90,000 | 89,998 / 89,999 | 143 | 5.04 GiB |
+
+90,000 档的 143 次掉线均由网关心跳超时触发。大部分连接随后恢复，因此只看结束时的在线数会低估掉线次数。
 
 [阶梯压测与心跳分析](bench/results/conns-2026-12-18/ladder.md) · [原始日志](bench/results/conns-2026-12-18/ladder.log)
 
