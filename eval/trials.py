@@ -16,6 +16,26 @@ def when(s):
     return datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", s).replace("Z", "+00:00")) if s else None
 
 
+def timeout_policy(config):
+    """Describe departures from task limits without retaining credentials in the config."""
+    changes = []
+    for role in ("agent", "verifier"):
+        settings = config.get(role) or {}
+        seconds = settings.get("override_timeout_sec")
+        cap = settings.get("max_timeout_sec")
+        multiplier = config.get(role + "_timeout_multiplier")
+        if multiplier is None:
+            multiplier = config.get("timeout_multiplier", 1)
+        if seconds or cap or multiplier != 1:
+            limit = f"{seconds:g}s" if seconds else "task"
+            if cap:
+                limit = f"min({limit},{cap:g}s)"
+            if multiplier != 1:
+                limit += f"×{multiplier:g}"
+            changes.append(f"{role} {limit}")
+    return ", ".join(changes)
+
+
 @dataclass
 class Trial:
     path: Path
@@ -31,6 +51,7 @@ class Trial:
     cost: "Cost | None"
 
     sandbox: dict = field(default_factory=dict)
+    timeout_policy: str = ""
 
     @property
     def timeout(self):
@@ -51,6 +72,7 @@ class Trial:
         return cls(
             path=path,
             sandbox=sandbox,
+            timeout_policy=timeout_policy(r.get("config") or {}),
             task=r.get("task_name") or path.name.split("__")[0],
             job=path.parent.name,
             agent=info.get("name", "?"),

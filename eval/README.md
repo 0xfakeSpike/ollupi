@@ -38,6 +38,17 @@ Before the model is called, Harbor checks both binary digests and starts a separ
 
 Each trial keeps `agent/sandbox.json` with the profile, architecture, both Git revisions, binary SHA-256 digests, declared requirements and preflight status. Incompatible or failed setup has no score, even if a verifier wrote a reward. `report.py` compares the latest model and profile by default. Use `--all` to inspect separate columns, or `--job` and `--export` to retain provenance.
 
+## Local Terminal-Bench runs
+
+With `MODEL=local/...`, Terminal-Bench runs one trial at a time by default. For smoke and individual tasks selected with `-i` on the default subset, each agent gets 1800 seconds. The verifier keeps the task's own limit. Explicit Harbor agent or global timeout multipliers take precedence and scale the original task limit. A custom Harbor config, agent or model flag also skips the local timeout default.
+
+```bash
+MODEL=local/qwen4 eval/run.sh -i cancel-async-tasks --n-attempts 3
+MODEL=local/qwen4 eval/run.sh -i cancel-async-tasks --agent-timeout-multiplier 1
+```
+
+The first command uses the development budget. The second uses the task's standard limit. The `all`, `holdout` and `probe` subsets retain their own time limits. The report compares trials with the same agent and verifier timeout policy. Use `--all` on the report to see separate columns for different policies. Fixed limits and multipliers stay separate because task limits vary.
+
 ## The loop
 
 ```bash
@@ -52,7 +63,7 @@ python3 eval/report.py                        #    the change against the versio
 eval/run.sh holdout                           # 7. once it looks right, the tasks it was not shaped on
 ```
 
-1. **Run.** `run.sh [subset] [harbor run flags]` takes a subset from [subsets](subsets) (default `smoke`) or `all` for the 89 tasks. Before it starts it checks that Docker runs and that a container downloads over HTTP and HTTPS, downloads the tasks into `~/harbor-tasks/terminal-bench-2.0` (`TASKS_DIR`) the first time, and rebuilds `eval/build` with [build.sh](build.sh) when the code changed since the last build. The build is static, for amd64 as Terminal-Bench's images are (`ARCHES` for others), and runs in Docker as SQLite needs cgo; it takes about ten minutes under emulation on Apple silicon. Flags after the subset go to `harbor run`, and `-i` runs the tasks it names instead of the subset. `MODEL` picks the model (default `deepseek/deepseek-flash`), `N` how many trials run at once (default 2).
+1. **Run.** `run.sh [subset] [harbor run flags]` takes a subset from [subsets](subsets) (default `smoke`) or `all` for the 89 tasks. Before it starts it checks that Docker runs and that a container downloads over HTTP and HTTPS, downloads the tasks into `~/harbor-tasks/terminal-bench-2.0` (`TASKS_DIR`) the first time, and rebuilds `eval/build` with [build.sh](build.sh) when the code changed since the last build. The build is static, for amd64 as Terminal-Bench's images are (`ARCHES` for others), and runs in Docker as SQLite needs cgo; it takes about ten minutes under emulation on Apple silicon. Flags after the subset go to `harbor run`, and `-i` runs the tasks it names instead of the subset. `MODEL` picks the model (default `deepseek/deepseek-flash`), `N` how many trials run at once (default 1 for local Terminal-Bench models and 2 otherwise).
 2. **Compare.** [report.py](report.py) puts ollupi's latest version next to what came before: for each task, the latest tested result of an earlier version using the same model, tagged with the commit it came from, so running only the tasks a change is for still compares each of them. It says which tasks the change fixed or broke, and how the tasks both tested compare; `--all` gives every version a column. A version is the commit eval was built from, with a `-dirty+` hash when changes were not committed, so that two experiments on one commit stay apart. A trial counts only when its verifier ran the tests; the others are listed to run again. For each task the latest job that tested it gives the result, so running a task again replaces it.
 3. **Read.** [trace.py](trace.py) shows a trial: the failing tests and their assertions, then the turn as a timeline of model responses (with what the model thought and said) and tool calls (with arguments, time, exit codes), and where the time went. eval keeps `agent/ollupi-items.json` up to date as the turn goes, so a run the harness stopped at its time limit shows up to that point. `--prompt N` prints the request of the trial's Nth model call — the system prompt part by part, the messages, the tools — as the model was sent it, so two versions' requests can be read or diffed side by side. Sort each failure by cause before changing anything:
    - the **model** could not do it: a better model would, the harness would not;

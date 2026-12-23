@@ -86,6 +86,8 @@ def export_job(trials, path):
     report = dict(job=first.job, model=first.model, version=first.version,
                   tested=sum(t.tested for t in trials), passed=sum(t.tested and t.passed for t in trials),
                   trials=records)
+    if first.timeout_policy:
+        report["timeout_policy"] = first.timeout_policy
     if first.sandbox:
         report["sandbox"] = {k: first.sandbox[k] for k in ("engine_revision", "engine_sha256", "runner_revision",
                                                             "runner_sha256", "arch", "profile") if k in first.sandbox}
@@ -107,18 +109,21 @@ def main():
 
     trials = defaultdict(list)
     for t in read_all(job=a.job):
-        trials[t.version, t.model].append(t)
+        trials[t.version, t.model, t.timeout_policy].append(t)
     if not trials:
         raise SystemExit("no trials under eval/jobs")
     if a.export:
         if len(trials) != 1:
-            p.error("export one model and version at a time")
+            p.error("export one model, version and timeout policy at a time")
         export_job(next(iter(trials.values())), a.export)
     versions = sorted(trials, key=lambda v: trials[v][-1].job)
+
+    def conditions(v):
+        return v[1], v[2], trials[v][-1].sandbox.get("profile")
+
     if not a.all:
-        latest_model = versions[-1][1]
-        profile = trials[versions[-1]][-1].sandbox.get("profile")
-        versions = [v for v in versions if v[1] == latest_model and trials[v][-1].sandbox.get("profile") == profile]
+        latest_conditions = conditions(versions[-1])
+        versions = [v for v in versions if conditions(v) == latest_conditions]
     tasks = sorted({t.task for v in versions for t in trials[v]})
 
     results, untested = {}, {}
@@ -139,7 +144,8 @@ def main():
     def column(v):
         cells = {task: results[v, task].cell() if (v, task) in results else
                  "not tested" if (v, task) in untested else "-" for task in tasks}
-        return f"{v[0]} · {v[1]}", cells, {task: results.get((v, task)) for task in tasks}
+        label = f"{v[0]} · {v[1]}" + (f" · {v[2]}" if v[2] else "")
+        return label, cells, {task: results.get((v, task)) for task in tasks}
 
     latest = versions[-1]
     if a.all or len(versions) == 1:
@@ -151,7 +157,7 @@ def main():
         columns = [("before", cells, before), column(latest)]
         untested = {k: path for k, path in untested.items() if k[0] == latest}
 
-    compare = len(columns) == 2 and len({(v[1], trials[v][-1].sandbox.get("profile")) for v in versions}) == 1
+    compare = len(columns) == 2 and len({conditions(v) for v in versions}) == 1
     width = max(map(len, tasks)) + 2
     widths = [max(len(label), 16) + 2 for label, _, _ in columns]
     print("task".ljust(width) + "".join(label.rjust(w) for (label, _, _), w in zip(columns, widths))
@@ -181,7 +187,7 @@ def main():
             print(f"on the {len(both)} tasks both tested: {was:g} passed before, {now:g} now")
     if untested:
         print("\nNot tested (no valid judgment):")
-        for ((version, _), _), paths in untested.items():
+        for ((version, _, _), _), paths in untested.items():
             for path, reason in paths:
                 print(f"  {version}  {reason or 'unverified'}  {path}")
 

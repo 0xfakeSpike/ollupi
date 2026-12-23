@@ -51,8 +51,13 @@ for url in ("http://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packa
 ' || fail "a container could not download what verifiers need; see eval/README.md on networks behind a proxy"
 
 named=
+custom=
 for arg in "$@"; do
-	case $arg in -i | --include-task-name | --include-task-name=*) named=1 ;; esac
+	case $arg in
+	-i | --include-task-name | --include-task-name=*) named=1 ;;
+	--agent-timeout-multiplier | --agent-timeout-multiplier=* | --timeout-multiplier | --timeout-multiplier=* | \
+	-c | -c?* | --config | --config=* | -m | --model | --model=* | -a | --agent | --agent=*) custom=1 ;;
+	esac
 done
 if [ -n "$named" ] || [ "$subset" = all ] || [ "$subset" = probe ]; then
 	includes=
@@ -64,8 +69,35 @@ fi
 "$root/eval/build.sh" --if-stale
 
 cd "$root"
+concurrency=2
+local_budget=
+case $model in
+local/*)
+	[ "$subset" = probe ] || concurrency=1
+	if [ "$subset" = smoke ] && [ -z "$custom" ]; then
+		local_budget=1800
+	fi
+	;;
+esac
+
+# Harbor replaces configured agents when -a is present. Set the model and
+# absolute limit together so tasks with different budgets all get 30 minutes.
+if [ -n "$local_budget" ]; then
+	config_dir=$(mktemp -d)
+	trap 'unlink "$config_dir/agent.json"; rmdir "$config_dir"' EXIT
+	python3 - "$model" "$local_budget" > "$config_dir/agent.json" <<'PY'
+import json
+import sys
+agent = dict(name="ollupi_agent:Ollupi", model_name=sys.argv[1], override_timeout_sec=int(sys.argv[2]))
+print(json.dumps({"agents": [agent]}))
+PY
+	set -- --config "$config_dir/agent.json" "$@"
+	echo "Local development run with a ${local_budget}s agent limit" >&2
+else
+	set -- -m "$model" -a ollupi_agent:Ollupi "$@"
+fi
 # shellcheck disable=SC2086
 PYTHONPATH="$root/eval/harbor${PYTHONPATH:+:$PYTHONPATH}" \
-	harbor run -p "$tasks_dir" -m "$model" -a ollupi_agent:Ollupi $includes -n "${N:-2}" --max-retries 1 \
+	harbor run -p "$tasks_dir" $includes -n "${N:-$concurrency}" --max-retries 1 \
 	-o eval/jobs "$@"
 python3 "$root/eval/report.py"

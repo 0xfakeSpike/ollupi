@@ -29,11 +29,11 @@ class ReportTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.jobs = Path(tmp.name)
 
-    def trial(self, job, version, model="a", name="task__1", reward=1):
+    def trial(self, job, version, model="a", name="task__1", reward=1, config=None):
         path = self.jobs / job / name
         (path / "agent").mkdir(parents=True)
         info = dict(name="ollupi", version=version, model_info=dict(name=model))
-        (path / "result.json").write_text(json.dumps(dict(agent_info=info, task_name="task")))
+        (path / "result.json").write_text(json.dumps(dict(agent_info=info, task_name="task", config=config)))
         items = [dict(type="toolCall", responseId="r1", status="failed", arguments="PRIVATE"),
                  dict(type="agentMessage", responseId="r1", text="PRIVATE")]
         data = dict(items=items, turn=dict(usage=dict(inputTokens=200, outputTokens=15)))
@@ -66,6 +66,27 @@ class ReportTest(unittest.TestCase):
         text = self.render()
         self.assertIn("not tested", text)
         self.assertNotIn("1/1 passed", text)
+
+    def test_different_limits_do_not_replace_or_compare_scores(self):
+        self.trial("01", "v", reward=0)
+        self.trial("02", "v", config={"agent": {"override_timeout_sec": 1800}, "private": "PRIVATE"})
+        text = self.render("--all")
+        self.assertIn("FAIL", text)
+        self.assertIn("agent 1800s", text)
+        self.assertNotIn("fixed", text)
+        self.assertNotIn("FAIL", self.render())
+        out = self.jobs / "metrics.json"
+        self.render("--job", "02", "--export", str(out))
+        self.assertEqual(json.loads(out.read_text())["timeout_policy"], "agent 1800s")
+        self.assertNotIn("PRIVATE", out.read_text())
+        self.trial("03", "new", config={"agent_timeout_multiplier": 1})
+        self.assertIn("fixed", self.render())
+        self.assertNotIn("agent 1800s", self.render())
+
+    def test_agent_multiplier_overrides_shared_multiplier(self):
+        self.assertEqual(trials.timeout_policy({"agent_timeout_multiplier": 2}), "agent task×2")
+        self.assertEqual(trials.timeout_policy({"timeout_multiplier": 2, "agent_timeout_multiplier": 1}),
+                         "verifier task×2")
 
     def test_tool_output_casing(self):
         path = self.jobs / "items.json"
