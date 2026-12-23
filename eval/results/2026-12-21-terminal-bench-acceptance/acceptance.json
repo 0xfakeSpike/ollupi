@@ -1,0 +1,143 @@
+{
+  "dataset": "terminal-bench@2.0",
+  "dataset_revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+  "subset": "cancel-async-tasks",
+  "harbor": "0.25.0",
+  "model": "local/qwen4",
+  "context": 131072,
+  "concurrency": 1,
+  "planned_attempts_per_task": 3,
+  "sandbox": {
+    "arch": "arm64",
+    "profile": "container",
+    "version": "v0.35.49-dirty+b9494342",
+    "engine_revision": "ab57f9160c17289bc867d89c0efb1161b6343cd2-dirty",
+    "runner_revision": "a0caabd1e1f56038f81897c713276549031d7f94-dirty",
+    "engine_sha256": "5f2a8c0dc94eaead4cfd5ba2892dbe3e12c0b72d742966e3b4afaa027f4630fe",
+    "runner_sha256": "26b1b0bfb57b4dcaeb2fe4603272b0a7442eb4b70048affa15145bf9975fe9e1",
+    "agent_version": "v0.35.49-dirty+b9494342+container.arm64.5f2a8c0dc94e.26b1b0bfb57b"
+  },
+  "unscored": [
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__11-11-10-acceptance-cancel-async-tasks",
+      "trial": "cancel-async-tasks__hwqyKrQ",
+      "started_at": "2026-12-21T03:11:12.317872Z",
+      "finished_at": "2026-12-21T03:30:10.986238Z",
+      "exception": "AgentTimeoutError",
+      "agent_seconds": 900.47,
+      "reward": 0.0,
+      "plans": 2,
+      "verification_calls": 1,
+      "runtime_hints": {
+        "contract": [
+          3
+        ],
+        "review": [
+          8
+        ],
+        "signature": [],
+        "exit": []
+      },
+      "reason": "pytest wheel download timed out before collection"
+    }
+  ],
+  "passed": 0,
+  "total": 2,
+  "trials": [
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__10-37-38-acceptance-cancel-async-tasks",
+      "trial": "cancel-async-tasks__zKpAQie",
+      "started_at": "2026-12-21T02:37:40.371299Z",
+      "finished_at": "2026-12-21T02:54:05.817931Z",
+      "exception": "NonZeroAgentExitCodeError",
+      "attempt": 1,
+      "passed": false,
+      "tests_passed": 1,
+      "tests_total": 6,
+      "failed_tests": [
+        "test_outputs.py::test_tasks_run_concurrently",
+        "test_outputs.py::test_tasks_obey_max_concurrent",
+        "test_outputs.py::test_tasks_cancel_below_max_concurrent",
+        "test_outputs.py::test_tasks_cancel_at_max_concurrent",
+        "test_outputs.py::test_tasks_cancel_above_max_concurrent"
+      ],
+      "agent_seconds": 885.23,
+      "main_tool_calls": 27,
+      "main_noncompleted_tool_calls": 1,
+      "main_input": 605747,
+      "main_cached": 548096,
+      "main_output": 38698,
+      "tree": {
+        "children": 0,
+        "responses": 24,
+        "calls": 27,
+        "input": 605747,
+        "cached": 548096,
+        "output": 38698,
+        "complete": true
+      },
+      "reward": 0.0,
+      "plans": 0,
+      "verification_calls": 0,
+      "runtime_hints": {
+        "contract": [
+          3
+        ],
+        "review": [
+          6
+        ],
+        "signature": [],
+        "exit": []
+      }
+    },
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__10-54-23-acceptance-cancel-async-tasks",
+      "trial": "cancel-async-tasks__WGNLprT",
+      "started_at": "2026-12-21T02:54:25.684070Z",
+      "finished_at": "2026-12-21T03:11:09.264604Z",
+      "exception": "AgentTimeoutError",
+      "attempt": 2,
+      "passed": false,
+      "tests_passed": 5,
+      "tests_total": 6,
+      "failed_tests": [
+        "test_outputs.py::test_tasks_cancel_above_max_concurrent"
+      ],
+      "agent_seconds": 900.57,
+      "main_tool_calls": 12,
+      "main_noncompleted_tool_calls": 1,
+      "main_input": 140927,
+      "main_cached": 120704,
+      "main_output": 8543,
+      "tree": {
+        "children": 0,
+        "responses": 0,
+        "calls": 0,
+        "input": 0,
+        "cached": 0,
+        "output": 0,
+        "complete": false
+      },
+      "reward": 0.0,
+      "plans": 0,
+      "verification_calls": 1,
+      "runtime_hints": {
+        "contract": [
+          4
+        ],
+        "review": [
+          7
+        ],
+        "signature": [],
+        "exit": []
+      }
+    }
+  ],
+  "wall_seconds": 3150.61,
+  "agent_timeout_sec": 900,
+  "verifier_timeout_sec": 900,
+  "splash_mode": "performance"
+}

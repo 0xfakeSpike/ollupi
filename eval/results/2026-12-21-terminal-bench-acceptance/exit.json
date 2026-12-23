@@ -1,0 +1,159 @@
+{
+  "dataset": "terminal-bench@2.0",
+  "dataset_revision": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+  "subset": "cancel-async-tasks",
+  "harbor": "0.25.0",
+  "model": "local/qwen4",
+  "context": 131072,
+  "concurrency": 1,
+  "planned_attempts_per_task": 3,
+  "sandbox": {
+    "arch": "arm64",
+    "profile": "container",
+    "version": "v0.35.49-dirty+cc20657a",
+    "engine_revision": "ab57f9160c17289bc867d89c0efb1161b6343cd2-dirty",
+    "runner_revision": "a0caabd1e1f56038f81897c713276549031d7f94-dirty",
+    "engine_sha256": "641365bbd0851e43dbaef2d684bbe662eaff707f9546991fda8831621151aad8",
+    "runner_sha256": "26b1b0bfb57b4dcaeb2fe4603272b0a7442eb4b70048affa15145bf9975fe9e1",
+    "agent_version": "v0.35.49-dirty+cc20657a+container.arm64.641365bbd085.26b1b0bfb57b"
+  },
+  "unscored": [],
+  "passed": 2,
+  "total": 3,
+  "trials": [
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__12-12-03-exit-1800-cancel-async-tasks",
+      "trial": "cancel-async-tasks__w9fNMjY",
+      "started_at": "2026-12-21T04:12:05.307508Z",
+      "finished_at": "2026-12-21T04:25:14.395588Z",
+      "exception": "NonZeroAgentExitCodeError",
+      "attempt": 1,
+      "passed": false,
+      "tests_passed": 5,
+      "tests_total": 6,
+      "failed_tests": [
+        "test_outputs.py::test_tasks_cancel_above_max_concurrent"
+      ],
+      "agent_seconds": 733.74,
+      "main_tool_calls": 4,
+      "main_noncompleted_tool_calls": 0,
+      "main_input": 28753,
+      "main_cached": 20160,
+      "main_output": 2613,
+      "tree": {
+        "children": 0,
+        "responses": 3,
+        "calls": 4,
+        "input": 28753,
+        "cached": 20160,
+        "output": 2613,
+        "complete": true
+      },
+      "reward": 0.0,
+      "plans": 0,
+      "verification_calls": 0,
+      "runtime_hints": {
+        "contract": [
+          3
+        ],
+        "review": [],
+        "signature": [],
+        "exit": []
+      },
+      "model_storage": "external"
+    },
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__12-27-32-exit-1800-cancel-async-tasks",
+      "trial": "cancel-async-tasks__2bLfh3v",
+      "started_at": "2026-12-21T04:27:34.186765Z",
+      "finished_at": "2026-12-21T04:37:11.118236Z",
+      "exception": null,
+      "attempt": 2,
+      "passed": true,
+      "tests_passed": 6,
+      "tests_total": 6,
+      "failed_tests": [],
+      "agent_seconds": 501.6,
+      "main_tool_calls": 7,
+      "main_noncompleted_tool_calls": 0,
+      "main_input": 167749,
+      "main_cached": 154400,
+      "main_output": 12719,
+      "tree": {
+        "children": 1,
+        "responses": 19,
+        "calls": 20,
+        "input": 279140,
+        "cached": 256864,
+        "output": 19798,
+        "complete": true
+      },
+      "reward": 1.0,
+      "plans": 0,
+      "verification_calls": 1,
+      "runtime_hints": {
+        "contract": [
+          4
+        ],
+        "review": [
+          7
+        ],
+        "signature": [],
+        "exit": [
+          5
+        ]
+      },
+      "model_storage": "temporary local copy"
+    },
+    {
+      "task": "cancel-async-tasks",
+      "job": "2026-12-21__12-37-11-exit-1800-cancel-async-tasks",
+      "trial": "cancel-async-tasks__2j26EPP",
+      "started_at": "2026-12-21T04:37:12.975502Z",
+      "finished_at": "2026-12-21T04:55:08.352987Z",
+      "exception": null,
+      "attempt": 3,
+      "passed": true,
+      "tests_passed": 6,
+      "tests_total": 6,
+      "failed_tests": [],
+      "agent_seconds": 1018.87,
+      "main_tool_calls": 25,
+      "main_noncompleted_tool_calls": 1,
+      "main_input": 639289,
+      "main_cached": 612960,
+      "main_output": 29318,
+      "tree": {
+        "children": 1,
+        "responses": 37,
+        "calls": 44,
+        "input": 766702,
+        "cached": 735712,
+        "output": 40766,
+        "complete": true
+      },
+      "reward": 1.0,
+      "plans": 0,
+      "verification_calls": 1,
+      "runtime_hints": {
+        "contract": [
+          5
+        ],
+        "review": [
+          8
+        ],
+        "signature": [],
+        "exit": [
+          6
+        ]
+      },
+      "model_storage": "temporary local copy"
+    }
+  ],
+  "wall_seconds": 2583.05,
+  "agent_timeout_sec": 1800,
+  "verifier_timeout_sec": 900,
+  "splash_mode": "balanced"
+}
