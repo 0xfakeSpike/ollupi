@@ -74,7 +74,7 @@ func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{{
 		Name: agent.PlanTool,
 		Description: "Updates the task plan the user sees. For non-trivial work with several distinct steps, call it with a short plan and keep it current: " +
-			"exactly one step in_progress while you work on it, and mark steps completed as soon as they are done. Skip it for simple requests. Each call replaces the whole plan.",
+			"exactly one step in_progress while you work on it, and mark steps completed as soon as they are done. For complex code, record the required interface and observable outcomes before editing. Keep these steps when updating their status. Skip simple requests. Each call replaces the whole plan.",
 		InputSchema: kit.InputSchema[Plan](),
 		Annotations: tool.Annotations{Title: "Plan", ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}}, nil

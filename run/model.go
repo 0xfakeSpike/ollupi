@@ -48,7 +48,11 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
 		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
 	} else if !a.NoTools && len(in.Tools) > 0 {
-		if hint := s.progressReminder(b.calls); hint != "" {
+		hint := s.progressReminder(b.calls)
+		if review := s.acceptanceReminder(); review != "" {
+			hint = strings.TrimSpace(hint + " " + review)
+		}
+		if hint != "" {
 			in.Tail = append(in.Tail, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
 		}
 	}
