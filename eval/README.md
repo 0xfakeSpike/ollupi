@@ -2,7 +2,7 @@
 
 Measures what ollupi gets done with a real model on public benchmarks, to find what to improve and to tell whether a change helped. [bench](../bench/README.md) measures scheduling and persistence with a simulated model; the two stay apart.
 
-The tasks are Terminal-Bench 2.0's, run in Docker by [Harbor](https://harborframework.com). ollupi is compared with its own earlier versions; how other harnesses do comes from the published leaderboards, not from running them here (see the end).
+The local scripts use Terminal-Bench 2.0 in Docker with [Harbor](https://harborframework.com). See [Terminal-Bench 2.1 on GitHub Actions](terminal-bench.md) for native x86-64 trials and the model-free infrastructure check. ollupi is compared with its own earlier versions; how other harnesses do comes from the published leaderboards, not from running them here (see the end).
 
 ## Setup, once
 
