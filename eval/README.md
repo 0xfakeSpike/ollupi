@@ -131,6 +131,17 @@ python3 -B -m unittest discover -s eval  # offline verifier and reporting tests,
 
 Each run prints its directory under `eval/jobs`. The version includes a hash of the binary, so local edits or a toolchain change can produce distinct versions. Each attempt gets a fresh workspace and a 300-second agent time limit. Run the local wrapper only. The bare eval binary executes tools with its own OS permissions.
 
+### Delegation probes on macOS
+
+The opt-in [delegation suite](probe/delegation.py) uses ten synthetic tasks in place of the normal offline fixture. It needs the same local model and sandbox as above, but no tagged source archive. The first three tasks vary what evidence the user supplied or requested. Other tasks cover short reads, shared writes, parallel work, independent verification, conflicting sources and a parent retaining part of a task.
+
+```sh
+python3 eval/probe/local.py --delegation -i delegation-draft -i delegation-missing -i delegation-given
+python3 eval/probe/local.py --delegation --attempts 5
+```
+
+Compare the same tasks and model across revisions. Inspect each trial's `verifier/ctrf.json` alongside `agent/ollupi-items.json`. The handoff check requires a completed turn, the expected launch roles and successful reports. Selected cases also check the parent model response grouping, edit order or direct access to a delegated path. The remaining checks sample the delivered text or files. Inspect the actual briefs, evidence, commands and deliverables before concluding that the work was divided well. Root traces cannot establish what a child read, detect all equivalent paths or prove a report is accurate.
+
 ### Saving metrics
 
 ```sh

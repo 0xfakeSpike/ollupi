@@ -415,6 +415,16 @@ func ReportTask(tx store.Tx, id string, res tool.Result) error {
 
 func (s *ToolBatch) recordResult(tx store.Tx, it conversation.Item, res tool.Result) error {
 	entry := conversation.Entry{Turn: s.turn.ID, Item: it.ID}
+	if res.Error == "" && (res.Launch != nil || (it.Call.Server == agent.PlanProvider && it.Call.Tool == agent.PlanTool)) {
+		v, err := tx.WorkingView(s.th.ID)
+		if err != nil {
+			return err
+		}
+		if err := checkPlan(v, it, res.Launch != nil); err != nil {
+			entry.Body = conversation.ToolResult{Error: err.Error()}
+			return tx.Advance(s.th.ID, entry)
+		}
+	}
 	switch {
 	case res.Ask != nil:
 		entry.Body = conversation.InputAsked{Request: res.Ask}
@@ -464,7 +474,7 @@ func launch(tx store.Tx, s *ToolBatch, it conversation.Item, l tool.Launch) erro
 	if err != nil {
 		return err
 	}
-	note := "It works on its own; its report comes back to this conversation when it ends."
+	note := "The subagent owns this work. Continue only your independent part. If none remains, reply without tools to wait for its report."
 	output, _ := json.Marshal(Launched{Subagent: child.ID, Description: l.Title, Note: note})
 	return tx.Advance(s.th.ID,
 		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ChildLaunched{Child: child.ID}},

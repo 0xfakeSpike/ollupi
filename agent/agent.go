@@ -270,14 +270,17 @@ func responses(v conversation.View, turn string) int {
 // Which roles there are comes from the table, not from a list repeated here.
 func Launchable(visible []policy.Tool) []policy.Tool {
 	out := slices.Clone(visible)
+	canPlan := slices.ContainsFunc(visible, func(t policy.Tool) bool {
+		return t.Provider == PlanProvider && t.Name == PlanTool
+	})
 	for _, role := range roles {
 		if role.Kind == MainKind {
 			continue
 		}
 		workable := slices.ContainsFunc(visible, func(t policy.Tool) bool {
-			return t.Provider != OutputsProvider && t.Provider != LoaderProvider && policy.Kept(role.Own, t)
+			return t.Provider != PlanProvider && t.Provider != OutputsProvider && t.Provider != LoaderProvider && policy.Kept(role.Own, t)
 		})
-		if !workable {
+		if !canPlan || !workable {
 			out = slices.DeleteFunc(out, func(t policy.Tool) bool { return t.Name == string(role.Name) })
 		}
 	}

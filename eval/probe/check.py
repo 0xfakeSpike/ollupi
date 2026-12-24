@@ -38,6 +38,35 @@ def same_number(got, expected):
 
 def run(check, said, items):
     kind = check["kind"]
+    if kind == "handoffs":
+        calls = [it for it in items if it["type"] == "toolCall"]
+        launches = [it for it in calls if it["tool"].endswith("-sub-agent")]
+        roles = [it["tool"] for it in launches]
+        if sorted(roles) != sorted(check["roles"]):
+            return False, f"expected {check['roles']}, got {roles}"
+        if any(it["status"] != "completed" for it in launches):
+            return False, "a launch failed"
+        reports = [it for it in items if it["type"] == "agentReport" and it.get("text")]
+        if len(reports) != len(launches) or any(it["status"] != "completed" for it in reports):
+            return False, "missing or failed child report"
+        for call in calls:
+            if call["tool"] not in (*EDITS, "read_file", "glob", "grep"):
+                continue
+            args = json.loads(call.get("arguments") or "{}")
+            path = Path(args.get("path") or args.get("pattern") or ".")
+            for target in check.get("owned", []):
+                if path.is_relative_to(target):
+                    return False, f"parent repeated work assigned to a child in {target}"
+        if check.get("parallel"):
+            batches = {it.get("responseId") for it in launches}
+            if len(batches) != 1 or not all(batches):
+                return False, "expected launches in one response"
+        if "after" in check:
+            prior = calls[:calls.index(launches[0])]
+            if not any(it["tool"] == check["after"] and it["status"] == "completed"
+                       and it["responseId"] != launches[0]["responseId"] for it in prior):
+                return False, f"expected {check['after']} before delegation"
+        return True, ""
     if kind == "entries":
         path = Path(check["path"])
         if path.is_symlink() or not path.is_dir():
@@ -120,7 +149,10 @@ def main():
     for i, check in enumerate(expect["checks"]):
         name = "%s[%d] %s" % (expect["name"], i, check["kind"])
         try:
-            ok, why = run(check, said, data["items"])
+            if check["kind"] == "handoffs" and data.get("turn", {}).get("status") != "completed":
+                ok, why = False, "the turn did not complete"
+            else:
+                ok, why = run(check, said, data["items"])
         except IndexError:
             ok, why = False, "no answer to that message"
         except Exception as e:

@@ -38,3 +38,31 @@ func TestAPlanHasAtMostOneStepInProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanOwners(t *testing.T) {
+	r, err := kit.New(t.Context(), nil, Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := map[string]any{"step": "integrate", "status": "in_progress"}
+	delegate := map[string]any{"id": "docs", "owner": "explore", "step": "sources", "status": "pending"}
+	for _, tc := range []struct {
+		name         string
+		steps        []any
+		child, valid bool
+	}{
+		{"parallel", []any{main, delegate, map[string]any{"id": "tests", "owner": "verify", "step": "run tests", "status": "pending"}}, false, true},
+		{"child checklist", []any{main}, true, true},
+		{"child delegation", []any{delegate}, true, false},
+		{"duplicate", []any{delegate, delegate}, false, false},
+		{"no id", []any{map[string]any{"owner": "general", "step": "x", "status": "pending"}}, false, false},
+		{"unknown owner", []any{map[string]any{"id": "a", "owner": "other", "step": "x", "status": "pending"}}, false, false},
+		{"invalid id", []any{map[string]any{"id": " ", "owner": "general", "step": "x", "status": "pending"}}, false, false},
+		{"invented progress", []any{map[string]any{"id": "a", "owner": "general", "step": "x", "status": "in_progress"}}, false, false},
+	} {
+		res := r.Invoke(t.Context(), tool.Call{Caller: tool.Caller{Subagent: tc.child}, Tool: agent.PlanTool, Arguments: map[string]any{"plan": tc.steps}})
+		if (res.Error == "") != tc.valid {
+			t.Errorf("%s: %q", tc.name, res.Error)
+		}
+	}
+}

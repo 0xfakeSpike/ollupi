@@ -77,6 +77,7 @@ func (set) Specs() []tool.Spec {
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true},
 			Background: tool.BackgroundOptional},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Schema: schema, Content: true},
+		{Name: agent.PlanTool, Provider: agent.PlanProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true}},
 		{Name: string(agent.GeneralSub), Provider: agent.SubagentsProvider, Schema: schema, Annotations: tool.Annotations{ReadOnlyHint: true}},
 	}
 }
@@ -86,7 +87,12 @@ func (set) Content(_ context.Context, c tool.Call) (policy.Content, error) {
 	return policy.Content{Text: command, Match: command}, nil
 }
 func (set) Prepare(context.Context, tool.Call) (tool.Plan, error) { return tool.Plan{}, nil }
-func (s set) Invoke(_ context.Context, c tool.Call) tool.Result   { return s.invoke(c) }
+func (s set) Invoke(_ context.Context, c tool.Call) tool.Result {
+	if c.Tool == agent.PlanTool {
+		return tool.Result{Output: json.RawMessage(`"Plan updated"`)}
+	}
+	return s.invoke(c)
+}
 
 type fixture struct {
 	t  *testing.T
@@ -492,6 +498,11 @@ func TestACommandWaitsForApprovalAndRunsOnceAccepted(t *testing.T) {
 	}
 }
 
+func plannedLaunch() llm.ChatResponse {
+	return reply("", llm.ToolCall{ID: "p", Name: agent.PlanTool, Arguments: `{"plan":[{"id":"work","owner":"general","step":"task","status":"pending"}]}`},
+		llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{"step_id":"work","description":"task","prompt":"count the files"}`})
+}
+
 func TestASubagentReportsToTheTurnThatLaunchedIt(t *testing.T) {
 	f := setup(t, func(c tool.Call) tool.Result {
 		return tool.Result{Launch: &tool.Launch{Role: string(agent.GeneralSub), Title: "count", Task: "count the files"}}
@@ -506,18 +517,18 @@ func TestASubagentReportsToTheTurnThatLaunchedIt(t *testing.T) {
 		case last.Role == llm.RoleTool:
 			return answer("a subagent is counting")
 		}
-		return reply("", llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{"task":"count the files"}`})
+		return plannedLaunch()
 	}
 	f.ask("th", "how many files?")
 	f.run("th")
 	v := f.view("th")
-	child := v.Items[1].Child
+	child := v.Items[2].Child
 	if child == "" || v.Waiting() != conversation.WaitReports {
 		t.Fatalf("launched %q, waiting %q, items %s", child, v.Waiting(), kinds(v))
 	}
 	f.run(child)
 	v = f.view("th")
-	if len(v.Items) < 4 || v.Items[3].Kind != conversation.ItemReport || !strings.Contains(string(v.Items[3].Result.Output), "42 files") || !v.Runnable() {
+	if len(v.Items) < 5 || v.Items[4].Kind != conversation.ItemReport || !strings.Contains(string(v.Items[4].Result.Output), "42 files") || !v.Runnable() {
 		t.Fatalf("the report: %s", kinds(v))
 	}
 	f.run("th")
@@ -534,7 +545,7 @@ func TestASubagentWorksAtThePermissionSettingsOfItsThread(t *testing.T) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == llm.RoleTool {
 			return answer("a subagent is counting")
 		}
-		return reply("", llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{"task":"count the files"}`})
+		return plannedLaunch()
 	}
 	loose := policy.Settings{ApprovalPolicy: string(policy.Never), Rules: policy.Rules{Allow: []string{"run_command(make)"}}}
 	f.update(func(tx store.Tx) error {
@@ -555,7 +566,7 @@ func TestASubagentWorksAtThePermissionSettingsOfItsThread(t *testing.T) {
 		return err
 	})
 	f.run("th")
-	child := f.view("th").Items[1].Child
+	child := f.view("th").Items[2].Child
 	var th store.Thread
 	if err := f.st.Read(context.Background(), func(r store.Reader) (err error) { th, err = r.Thread(child); return err }); err != nil {
 		t.Fatal(err)
@@ -573,12 +584,12 @@ func TestEndingATurnStopsItsSubagentsAndClosesItsCalls(t *testing.T) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == llm.RoleTool {
 			return reply("", llm.ToolCall{ID: "call_2", Name: agent.RunCommandTool, Arguments: `{"command":"make"}`})
 		}
-		return reply("", llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{}`})
+		return plannedLaunch()
 	}
 	f.ask("th", "go")
 	f.run("th")
 	v := f.view("th")
-	child := v.Items[1].Child
+	child := v.Items[2].Child
 	if child == "" || v.Waiting() != conversation.WaitApproval {
 		t.Fatalf("launched %q, waiting %q, items %s", child, v.Waiting(), kinds(v))
 	}
@@ -587,7 +598,7 @@ func TestEndingATurnStopsItsSubagentsAndClosesItsCalls(t *testing.T) {
 	if ended := v.Turns[0].Ended; ended == nil || ended.Status != conversation.Interrupted {
 		t.Fatalf("the turn %+v", v.Turns[0])
 	}
-	if got := kinds(v); got != "userMessage:completed,toolCall:completed,toolCall:declined,agentReport:failed" {
+	if got := kinds(v); got != "userMessage:completed,toolCall:completed,toolCall:completed,toolCall:declined,agentReport:failed" {
 		t.Errorf("items %s", got)
 	}
 	if c := f.view(child); c.Turns[0].Ended == nil || c.Turns[0].Ended.Reason != stoppedWithParent {
@@ -606,13 +617,13 @@ func TestASubagentReportsOnlyTheTurnItWasLaunchedFor(t *testing.T) {
 			return answer("counted")
 		case !launched:
 			launched = true
-			return reply("", llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{}`})
+			return plannedLaunch()
 		}
 		return answer("done")
 	}
 	f.ask("th", "how many files?")
 	f.run("th")
-	child := f.view("th").Items[1].Child
+	child := f.view("th").Items[2].Child
 	f.run(child)
 	f.run("th")
 	before := kinds(f.view("th"))

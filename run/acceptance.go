@@ -18,15 +18,13 @@ type reviewPlan struct {
 }
 
 func (p *reviewPlan) update(args string, beforeEdit bool) {
-	var in struct {
-		Plan []struct{ Step, Status string }
-	}
-	if json.Unmarshal([]byte(args), &in) != nil || len(in.Plan) == 0 {
+	steps := planSteps(args)
+	if len(steps) == 0 {
 		return
 	}
-	current := make(map[string]bool, len(in.Plan))
+	current := make(map[string]bool, len(steps))
 	p.open = 0
-	for _, step := range in.Plan {
+	for _, step := range steps {
 		current[step.Step] = true
 		if step.Status != "completed" {
 			p.open++
@@ -87,7 +85,7 @@ func (s *step) acceptanceReminder() string {
 		if c == nil {
 			continue
 		}
-		if c.Server == agent.SubagentsProvider && c.Tool == string(agent.VerifySub) {
+		if c.Server == agent.SubagentsProvider && c.Tool == string(agent.VerifySub) && it.Child != "" {
 			return ""
 		}
 		if it.Status != conversation.Done || it.Result == nil {

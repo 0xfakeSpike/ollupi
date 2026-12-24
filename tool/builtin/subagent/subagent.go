@@ -20,30 +20,27 @@ type kind struct {
 var kinds = map[agent.Name]kind{
 	agent.GeneralSub: {
 		title: "Subagent",
-		description: "Launch a general-purpose subagent: another run of you, with your tools and skills, that does one task on its own and reports back — " +
-			"writing code, a text or a picture, working in the built-in browser, or anything else that needs acting. " +
-			"When the task only needs reading, launch " + string(agent.ExploreSub) + " instead; to check finished work, launch " + string(agent.VerifySub) + ". " +
-			"To work on independent tasks at the same time, call " + string(agent.GeneralSub) + " several times in the same response; the subagents run in parallel, " +
-			"so never give two of them work on the same files, and give work in the built-in browser to one at a time, since there is one browser.",
+		description: "Assign one independent deliverable that needs action, such as implementing a module against an agreed interface. " +
+			"Name the files it owns and the checks to run. Keep shared edits with one owner. " +
+			"Launch independent work together only when inputs are ready and write sets are disjoint. Only one agent may operate the browser at a time. " +
+			"For research use " + string(agent.ExploreSub) + ", for independent verification use " + string(agent.VerifySub) + ".",
 	},
 	agent.VerifySub: {
 		title: "Verify subagent",
-		description: "Launch a verify subagent to check finished work against what it must do: it builds the project, runs its whole test suite and checks, " +
-			"tries the behaviour itself — a command, a request, a page in the browser — including the cases that should fail, and reports back a verdict for each criterion " +
-			"with the command and output that show it, and what it could not check. It cannot edit files and fixes nothing. " +
-			"Give it what was changed and where, and the criteria the work must meet; it takes your account of the work as the claim to test, not as evidence. " +
-			"Use it after a change of several files or steps, before you tell the user the work is done.",
+		description: "Independently check finished work, for example whether cancellation actually stops queued work. " +
+			"Give the version or paths, original criteria and whether you need a focused check or full audit. " +
+			"It reports evidence and a verdict per criterion, including unchecked cases. It cannot make repairs. Finish the changes before launching it.",
 	},
 	agent.ExploreSub: {
 		title: "Explore subagent",
-		description: "Launch an explore subagent to find out what is true: how a project's code works — its modules and layers, how a request or a piece of data flows through them, where state lives, what a change would touch — " +
-			"or what the web, a site or a document says. It cannot change anything: it reads, runs only commands that read, cites each finding with its path or URL, separates what a source says from what it inferred, " +
-			"and reports back what it could not confirm; a document you ask for comes back in its report for you to write. Several can run at once on independent questions. " +
-			"Give it the question, how deep to go, and what would count as an answer.",
+		description: "Extract evidence from extensive code, documents or web sources, for example tracing a request across modules. " +
+			"Handle a few reads yourself. Give one question, the sources to check and when to stop. " +
+			"It only reads and returns cited findings, inferences and unknowns. An inconclusive search within scope is a valid report.",
 	},
 }
 
 type Call struct {
+	StepID      string `json:"step_id,omitempty" jsonschema:"The id of your pending step in update_plan."`
 	Description string `json:"description" jsonschema:"A short (3-5 word) description of the task, shown to the user."`
 	Prompt      string `json:"prompt" jsonschema:"The complete task for the subagent, self-contained."`
 }
@@ -57,15 +54,17 @@ type Provider struct{}
 
 func (Provider) Name() (string, string) { return agent.SubagentsProvider, "Launches subagents." }
 
-const reporting = "It knows nothing of this conversation: put everything it needs in prompt, including what its report must contain. " +
-	"The call returns at once and the subagent works on its own; its report comes back to you as a message when it ends. " +
-	"Meanwhile go on only with work the subagent does not cover, never its task, which it is already doing, and finish what depends on its report only after the report comes back; or end your reply: the turn waits for the reports of all its subagents, and answers the user if they write. "
+const reporting = "First call update_plan with this role as owner and a stable id. Pass that id as step_id. Name the deliverable in description. In prompt, give inputs, use, boundaries, when to stop and what to report if blocked. " +
+	"The call returns immediately. Work only on your part or reply without tools to await the report. "
 
 const elsewhere = "It works in this conversation's workspace. Subagents cannot launch subagents."
 
 func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	specs := make([]kit.Spec, 0, len(kinds))
 	for name, k := range kinds {
+		// Old timeline entries have no step_id. Require it for new calls only.
+		schema := kit.InputSchema[Call]()
+		schema.Required = append(schema.Required, "step_id")
 		description := k.description + " " + elsewhere
 		if agent.Reporting(string(name)) {
 			description = k.description + " " + reporting + elsewhere
@@ -73,7 +72,7 @@ func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 		specs = append(specs, kit.Spec{
 			Name:        string(name),
 			Description: description,
-			InputSchema: kit.InputSchema[Call](),
+			InputSchema: schema,
 			Annotations: tool.Annotations{Title: k.title, ReadOnlyHint: true, OpenWorldHint: new(false)},
 		})
 	}

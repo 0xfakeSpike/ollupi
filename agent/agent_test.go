@@ -137,7 +137,9 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 		{Name: string(ExploreSub), Provider: SubagentsProvider},
 		{Name: string(VerifySub), Provider: SubagentsProvider},
 	}
+	plan := policy.Tool{Name: PlanTool, Provider: PlanProvider}
 	full := append([]policy.Tool{
+		plan,
 		{Name: ReadFileTool, Provider: WorkspaceProvider},
 		{Name: RunCommandTool, Provider: WorkspaceProvider, Content: true},
 		{Name: "browser_click", Provider: BrowserProvider},
@@ -147,7 +149,10 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 			t.Errorf("%s is not offered with a full toolbox", name)
 		}
 	}
-	got := Launchable(append([]policy.Tool{{Name: "web_search", Provider: WebProvider}, {Name: LoadToolsTool, Provider: LoaderProvider}}, launches...))
+	if offers(Launchable(full[1:]), string(GeneralSub)) || offers(Launchable(append([]policy.Tool{plan}, launches...)), string(GeneralSub)) {
+		t.Error("delegation requires a plan and usable child tools")
+	}
+	got := Launchable(append([]policy.Tool{plan, {Name: "web_search", Provider: WebProvider}, {Name: LoadToolsTool, Provider: LoaderProvider}}, launches...))
 	if !offers(got, string(GeneralSub)) || !offers(got, string(ExploreSub)) {
 		t.Errorf("with only web tools, the roles that can search should stay: %+v", got)
 	}

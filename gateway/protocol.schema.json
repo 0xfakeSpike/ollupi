@@ -3147,6 +3147,21 @@
     "PlanStep": {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable ID, required for delegated steps. Reuse it as step_id.",
+          "pattern": "^\\S{1,64}$"
+        },
+        "owner": {
+          "type": "string",
+          "description": "Defaults to main. Set a subagent role before delegating.",
+          "enum": [
+            "main",
+            "general",
+            "explore",
+            "verify"
+          ]
+        },
         "step": {
           "type": "string",
           "minLength": 1,
@@ -4277,6 +4292,10 @@
     "SubagentCall": {
       "type": "object",
       "properties": {
+        "step_id": {
+          "type": "string",
+          "description": "The id of your pending step in update_plan."
+        },
         "description": {
           "type": "string",
           "description": "A short (3-5 word) description of the task, shown to the user.",

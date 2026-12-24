@@ -292,6 +292,7 @@ type step struct {
 	window       prompt.Window
 	client       llm.Client
 	reasoningCut bool
+	delegation   []llm.ChatMessage
 
 	set      tool.Set
 	checker  *policy.Checker
@@ -347,6 +348,9 @@ func (x *Execution) load(ctx context.Context, forModel bool) (*step, error) {
 		switch s.action.(type) {
 		case agent.Wait, agent.Finish, agent.SkipTools:
 			return nil
+		}
+		if model {
+			s.delegation = delegationTail(s.v, s.turn)
 		}
 		// Check the action and read its context from the same snapshot.
 		if model || needsToolHistory(s.action, x.tools) {

@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/host"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -111,9 +112,24 @@ func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if name != "" {
 		var calls []any
-		for i := range max(p.fanout, 1) {
+		add := func(name, arguments string) {
+			i := len(calls)
 			calls = append(calls, map[string]any{"index": i, "id": fmt.Sprintf("call_%d_%d", p.requests.Load(), i),
 				"type": "function", "function": map[string]any{"name": name, "arguments": arguments}})
+		}
+		if name == string(agent.GeneralSub) {
+			steps := make([]map[string]string, max(p.fanout, 1))
+			for i := range steps {
+				id := fmt.Sprintf("work%d", i)
+				steps[i] = map[string]string{"id": id, "step": id, "owner": "general", "status": "pending"}
+			}
+			raw, _ := json.Marshal(map[string]any{"plan": steps})
+			add(agent.PlanTool, string(raw))
+			for _, step := range steps {
+				add(name, fmt.Sprintf(`{"step_id":%q,%s`, step["id"], arguments[1:]))
+			}
+		} else {
+			add(name, arguments)
 		}
 		send(map[string]any{"tool_calls": calls}, nil)
 		send(map[string]any{}, "tool_calls")

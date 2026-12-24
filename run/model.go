@@ -48,6 +48,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
 		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
 	} else if !a.NoTools && len(in.Tools) > 0 {
+		in.Tail = append(in.Tail, s.delegation...)
 		hint := s.progressReminder(b.calls)
 		if review := s.acceptanceReminder(); review != "" {
 			hint = strings.TrimSpace(hint + " " + review)

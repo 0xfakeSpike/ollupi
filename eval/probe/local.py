@@ -13,6 +13,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import delegation
 import fixture
 import tasks
 
@@ -100,6 +101,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-i", "--include", action="append", help="run only the named offline task (repeatable)")
     parser.add_argument("--attempts", type=int, default=1, help="attempts per task, each in a fresh workspace")
+    parser.add_argument("--delegation", action="store_true", help="use the separate delegation trials")
     args = parser.parse_args()
     if args.attempts < 1:
         parser.error("expected a positive attempt count")
@@ -108,16 +110,19 @@ def main():
     job = JOBS / (datetime.now().strftime("%Y-%m-%d__%H-%M-%S") + "-local")
     with tempfile.TemporaryDirectory(dir="/private/tmp") as tmp:
         base = Path(tmp) / "fixture"
-        answers = fixture.build(base, with_code=False)
-        offline = [t for t in tasks.tasks(answers) if t["tag"] != "web"]
+        if args.delegation:
+            offline = delegation.cases(base)
+        else:
+            answers = fixture.build(base, with_code=False)
+            offline = [t for t in tasks.tasks(answers) if t["tag"] != "web"]
+            code = base / "code"
+            code.mkdir()
+            src = subprocess.check_output(["git", "archive", fixture.CODE_TAG], cwd=ROOT)
+            subprocess.run(["tar", "-xf", "-"], cwd=code, input=src, check=True)
+            shutil.rmtree(code / "eval")
+            shutil.rmtree(code / "bench/results")
         if args.include and set(args.include) - {t["name"] for t in offline}:
             parser.error("unknown or online task")
-        code = base / "code"
-        code.mkdir()
-        src = subprocess.check_output(["git", "archive", fixture.CODE_TAG], cwd=ROOT)
-        subprocess.run(["tar", "-xf", "-"], cwd=code, input=src, check=True)
-        shutil.rmtree(code / "eval")
-        shutil.rmtree(code / "bench/results")
         binary = Path(tmp) / "ollupi-eval"
         subprocess.run(["go", "build", "-tags", "sqlite_fts5", "-o", binary, "./eval"], cwd=ROOT, check=True)
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -126,7 +131,7 @@ def main():
         job.mkdir(parents=True)
         print(job, flush=True)
         selected = [t for t in offline if not args.include or t["name"] in args.include]
-        setup = dict(revision=revision, binary_sha256=digest, version=version, fixture=fixture.CODE_TAG,
+        setup = dict(revision=revision, binary_sha256=digest, version=version, fixture="delegation" if args.delegation else fixture.CODE_TAG,
                      model="local/qwen4", runner="macOS sandbox-exec", timeout=300,
                      tasks=[t["name"] for t in selected], attempts=args.attempts)
         (job / "setup.json").write_text(json.dumps(setup, indent=2) + "\n")

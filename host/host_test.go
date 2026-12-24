@@ -67,7 +67,8 @@ func (m *model) Chat(_ context.Context, req llm.ChatRequest, _ func(llm.Delta)) 
 	case last.Role == llm.RoleTool:
 		return reply("A subagent is looking.")
 	}
-	return reply("", llm.ToolCall{ID: "s", Name: string(agent.GeneralSub), Arguments: `{"description":"weather","prompt":"read the weather"}`})
+	return reply("", llm.ToolCall{ID: "p", Name: agent.PlanTool, Arguments: `{"plan":[{"id":"weather","owner":"general","step":"weather","status":"pending"}]}`},
+		llm.ToolCall{ID: "s", Name: string(agent.GeneralSub), Arguments: `{"step_id":"weather","description":"weather","prompt":"read the weather"}`})
 }
 
 type weather struct{}

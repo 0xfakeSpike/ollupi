@@ -40,6 +40,7 @@ func TestAcceptanceReview(t *testing.T) {
 	steer := conversation.Item{Kind: conversation.ItemUserMessage, Turn: "t"}
 	verify := call("v", string(agent.VerifySub), `{}`)
 	verify.Call.Server = agent.SubagentsProvider
+	verify.Child = "verifier"
 	verifier := prompt.Tool{Provider: agent.SubagentsProvider, Name: string(agent.VerifySub)}
 	for _, tc := range []struct {
 		name  string
