@@ -23,6 +23,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/ask"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/0xfakeSpike/ollupi/internal/starters"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
@@ -93,6 +94,15 @@ func main() {
 	}
 	if err := h.App.EnsureUser(ctx, user); err != nil {
 		log.Fatalf("eval: %v", err)
+	}
+	// Each trial has its own store and bypasses the server's profile setup.
+	// Seed it once, before the main agent or any subagent reads its catalog.
+	pkgs, err := starters.Packages()
+	if err != nil {
+		log.Fatalf("eval: read starter skills: %v", err)
+	}
+	if err := h.App.SetStarterSkills(ctx, user, pkgs); err != nil {
+		log.Fatalf("eval: install starter skills: %v", err)
 	}
 	project, err := h.App.AddWorkspace(ctx, user, "", dir, "task", "")
 	if err != nil {

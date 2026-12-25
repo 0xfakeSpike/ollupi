@@ -4,6 +4,12 @@ Measures what ollupi gets done with a real model on public benchmarks, to find w
 
 The local scripts use Terminal-Bench 2.0 in Docker with [Harbor](https://harborframework.com). See [Terminal-Bench 2.1 on GitHub Actions](terminal-bench.md) for native x86-64 trials and the model-free infrastructure check. ollupi is compared with its own earlier versions; how other harnesses do comes from the published leaderboards, not from running them here (see the end).
 
+## Skills in a trial
+
+The eval binary embeds the [same starter skills](../internal/starters/README.md) as `ollupi serve`. Each trial installs them once in a fresh profile before the first model request. Both main roles see 60 skills. Explore, General and Verify see 13, 26 and 9 respectively. The initial prompt contains the role's catalog. Instructions and files load on activation.
+
+Local probes and Harbor use this same binary entry point. Changing a personal Desktop profile has no effect on trials. Rebuild the eval binary after changing the catalog. Compare results using the recorded engine revision and binary digest, since runs before this change had no starter skills. Installing the catalog adds no sandbox permissions, credentials or third-party dependencies.
+
 ## Setup, once
 
 - Docker Desktop, with at least 4 GB for its VM.

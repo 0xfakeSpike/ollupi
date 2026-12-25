@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/0xfakeSpike/ollupi/internal/starters"
 )
 
 // Harbor tasks can start in a plain folder with no repository or remote.
@@ -72,5 +74,28 @@ func TestTaskDirectory(t *testing.T) {
 	}
 	if saved.Tree != (taskCost{Responses: 1, Input: 30, Output: 2, Complete: true}) {
 		t.Fatalf("saved cost: %+v", saved.Tree)
+	}
+	// Check the actual model input from an empty task directory. No checkout
+	// or user-installed skills are available to the child process.
+	raw, err = os.ReadFile(filepath.Join(dir, "ollupi-prompts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request savedPrompt
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	pkgs, err := starters.Packages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	system := strings.Join(request.System, "\n")
+	for _, p := range pkgs {
+		if !strings.Contains(system, "\n- "+p.Name+": ") {
+			t.Errorf("starter skill %s missing from the first request", p.Name)
+		}
+		if strings.Contains(system, p.Instructions) {
+			t.Errorf("instructions for %s loaded before activation", p.Name)
+		}
 	}
 }
