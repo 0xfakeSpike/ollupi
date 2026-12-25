@@ -45,6 +45,7 @@ type Profile interface {
 }
 
 type Runner struct {
+	allTools         bool
 	profile          Profile
 	st               store.Store
 	models           Models
@@ -62,6 +63,7 @@ type Runner struct {
 }
 
 type Deployment struct {
+	AllTools    bool
 	Profile     Profile
 	Name        string
 	Prompt      string
@@ -80,7 +82,7 @@ type Deployment struct {
 }
 
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
-	return &Runner{profile: d.Profile, st: st, models: models, tools: tools, attachments: attachments,
+	return &Runner{allTools: d.AllTools, profile: d.Profile, st: st, models: models, tools: tools, attachments: attachments,
 		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
 		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace, lifecycle: d.Lifecycle}
 }
@@ -434,13 +436,17 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: spec.Description, Schema: spec.Schema})
 	}
 	s.set, s.checker = set, checker
-	s.sent, s.deferred = s.window.Offer(visible, s.role.Core, s.items)
+	core := s.role.Core
+	if r.allTools {
+		core = nil
+	}
+	s.sent, s.deferred = s.window.Offer(visible, core, s.items)
 	return nil
 }
 
 func (s *step) caller(item string) tool.Caller {
 	c := tool.Caller{User: s.th.User, Thread: s.th.ID, Workspace: s.th.Workspace, Environment: s.workspace.Environment,
-		Root: s.workspace.Root, Subagent: s.th.Parent != "", Role: string(s.role.Name), Item: item}
+		Root: s.workspace.Root, Subagent: s.th.Parent != "", Role: string(s.role.Name), Item: item, Images: s.turn.Model.Images}
 	for _, t := range s.deferred {
 		c.Deferred = append(c.Deferred, t.Name)
 	}

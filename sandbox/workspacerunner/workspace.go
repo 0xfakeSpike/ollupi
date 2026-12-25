@@ -82,10 +82,11 @@ func (p *Workspace) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, err
 	key := workspaceEnvironment{User: env.User, ID: env.ID}
 	b := &workspaceBox{runner: p, key: key, net: http.DefaultTransport.(*http.Transport).Clone()}
 	var description struct {
-		Roots       []string
-		Summary     string
-		Terminal    bool
-		CanEscalate bool
+		Roots          []string
+		Summary        string
+		Terminal       bool
+		CanEscalate    bool
+		CommandStreams bool
 	}
 	if err := b.call(ctx, "open", workspaceRequest{}, &description); err != nil {
 		return nil, err
@@ -105,6 +106,7 @@ func (p *Workspace) Open(ctx context.Context, env sandbox.Env) (sandbox.Box, err
 	}
 	b.roots, b.summary, b.terminal = description.Roots, description.Summary, description.Terminal
 	b.canEscalate = description.CanEscalate
+	b.commandStreams = description.CommandStreams
 	return b, nil
 }
 
@@ -119,17 +121,19 @@ type workspaceRequest struct {
 	Data                    []byte
 	Mode                    fs.FileMode
 	Command                 sandbox.Command
+	Interactive             bool `json:",omitempty"`
 	Terminal                sandbox.TerminalSpec
 }
 
 type workspaceBox struct {
-	runner      *Workspace
-	key         workspaceEnvironment
-	roots       []string
-	summary     string
-	terminal    bool
-	canEscalate bool
-	net         *http.Transport
+	runner         *Workspace
+	key            workspaceEnvironment
+	roots          []string
+	summary        string
+	terminal       bool
+	canEscalate    bool
+	commandStreams bool
+	net            *http.Transport
 }
 
 type workspaceFailure struct {
@@ -304,10 +308,11 @@ func (b *workspaceBox) Roots() []string              { return append([]string(ni
 func (b *workspaceBox) Transport() http.RoundTripper { return b.net }
 func (b *workspaceBox) Fingerprint() any {
 	return struct {
-		Roots       []string
-		Terminal    bool
-		CanEscalate bool
-	}{b.Roots(), b.terminal, b.canEscalate}
+		Roots          []string
+		Terminal       bool
+		CanEscalate    bool
+		CommandStreams bool
+	}{b.Roots(), b.terminal, b.canEscalate, b.commandStreams}
 }
 func (b *workspaceBox) Check(dir string) error {
 	return b.call(context.Background(), "check", workspaceRequest{Path: dir}, nil)
@@ -343,6 +348,17 @@ type workspaceStream struct {
 
 func (b *workspaceBox) Start(ctx context.Context, c sandbox.Command, stderr io.Writer) (sandbox.Process, error) {
 	return b.stream(ctx, "start", workspaceRequest{Command: c}, stderr)
+}
+
+// StartCommand requires a runner that can report the actual process exit code.
+func (b *workspaceBox) StartCommand(ctx context.Context, c sandbox.Command, stderr io.Writer, interactive bool) (sandbox.CommandStream, error) {
+	if !b.commandStreams {
+		return nil, errors.ErrUnsupported
+	}
+	return b.stream(ctx, "command", workspaceRequest{Command: c, Interactive: interactive}, stderr)
+}
+func (s *workspaceStream) CloseInput() error {
+	return wsjson.Write(s.ctx, s.conn, workspaceFrame{Kind: "eof"})
 }
 
 func (b *workspaceBox) Terminal(ctx context.Context, spec sandbox.TerminalSpec) (sandbox.Terminal, error) {

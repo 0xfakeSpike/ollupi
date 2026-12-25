@@ -114,6 +114,8 @@ func newEngine(cfg host.Config) *engine {
 // The in-process model has no limiter of its own. State its capacity
 // explicitly for workloads that need a specific number of calls in flight.
 func newEngineWithCalls(cfg host.Config, calls int) *engine {
+	// Scripted load tests issue literal calls and measure scheduling, not discovery.
+	cfg.AllTools = true
 	cfg.Name = "bench"
 	if cfg.Sandboxes == nil {
 		cfg.Sandboxes = benchmarkSandbox(cfg.Home)

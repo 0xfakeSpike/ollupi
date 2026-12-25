@@ -55,7 +55,6 @@ const (
 	responsePercent    = 25
 	minPooledTokens    = 512
 	artifactPercent    = 15
-	toolPercent        = 10
 	skillPercent       = 4
 	memoryPercent      = 2
 	maxMemoryTokens    = 3200

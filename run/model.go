@@ -370,6 +370,21 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 		return prompt.Context{}, fmt.Errorf("run: the skills of %s: %w", s.role.Name, err)
 	}
 	system := prompt.System{Role: s.role, Agent: r.name, Prompt: r.prompt, Skills: skills, Instructions: s.workspace.Instructions}
+	// A named skill can be activated directly, including when its description
+	// did not fit the short catalog. Only promote an already authorized tool.
+	for i := len(s.items) - 1; i >= 0 && s.items[i].Turn == s.turn.ID; i-- {
+		if s.items[i].Kind != conversation.ItemUserMessage {
+			continue
+		}
+		text := strings.ToLower(s.items[i].Text)
+		for _, sk := range skills {
+			if strings.Contains(text, strings.ToLower(sk.Name)) {
+				s.sent, s.deferred = prompt.Promote(s.sent, s.deferred, "activate_skill")
+				break
+			}
+		}
+		break
+	}
 	system.Tools = s.sent
 	inProject := slices.ContainsFunc(slices.Concat(s.sent, s.deferred), func(t prompt.Tool) bool { return t.Provider == agent.WorkspaceProvider })
 	if inProject && r.environment != nil && !s.role.LazyWorkspace {

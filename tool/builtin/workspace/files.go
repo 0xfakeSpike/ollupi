@@ -25,17 +25,22 @@ const (
 )
 
 type Edit struct {
-	OldText    string `json:"old_text" jsonschema:"Exact text to replace, including whitespace; it must appear exactly once unless replace_all is set."`
+	Start      int    `json:"start_line,omitempty" jsonschema:"1-based whole-line replacement, instead of old_text. Requires version and a single edit."`
+	End        int    `json:"end_line,omitempty" jsonschema:"Inclusive, defaults to start_line. Include desired line endings in new_text."`
+	OldText    string `json:"old_text,omitempty" jsonschema:"Exact text to replace, including whitespace; it must appear exactly once unless replace_all is set."`
 	NewText    string `json:"new_text" jsonschema:"Replacement text."`
 	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"Replace every occurrence of old_text."`
 }
 
 type EditFile struct {
-	Path  string `json:"path" jsonschema:"File to edit, relative to the project root or absolute inside it."`
-	Edits []Edit `json:"edits" jsonschema:"Replacements applied in order, each to the result of the previous one."`
+	Version string `json:"version,omitempty" jsonschema:"Version returned by read_file."`
+	Path    string `json:"path" jsonschema:"File to edit, relative to the project root or absolute inside it."`
+	Edits   []Edit `json:"edits" jsonschema:"Replacements applied in order, each to the result of the previous one."`
 }
 
 func (Edit) Constrain(s *jsonschema.Schema) {
+	s.Properties["start_line"].Minimum = jsonschema.Ptr(1.)
+	s.Properties["end_line"].Minimum = jsonschema.Ptr(1.)
 	s.Properties["old_text"].MinLength = jsonschema.Ptr(1)
 }
 
@@ -68,7 +73,7 @@ func (r *Provider) fileTools() []kit.Spec {
 	where := "Writes only inside the project (outside a project: inside the environment's folder), never to protected settings files. "
 	return []kit.Spec{{
 		Name: ToolEditFile,
-		Description: "Edit a text file by exact replacements. Read the file first so old_text matches it exactly. " + where +
+		Description: "Edit text by exact replacements or one versioned line range. Read the file first so old_text matches it exactly. " + where +
 			"Prefer this over shell commands for changing files: the user sees the diff.",
 		InputSchema: kit.InputSchema[EditFile](),
 		Annotations: annotations("Edit file"),
@@ -150,11 +155,49 @@ func newContent(c fileChange, call tool.Call) (string, error) {
 		unapplied = fmt.Sprintf("; none of the %d edits were applied", len(e.Edits))
 	}
 	text := c.before
+	if e.Version != "" && e.Version != sha(text) {
+		return "", fmt.Errorf("workspace: %s changed since read_file; reread before editing", c.rel)
+	}
 	for i, edit := range e.Edits {
+		if edit.Start != 0 || edit.End != 0 {
+			if edit.Start < 1 || edit.OldText != "" || edit.ReplaceAll || len(e.Edits) != 1 || e.Version == "" {
+				return "", fmt.Errorf("workspace: range edit requires version, one start_line and no old_text or replace_all")
+			}
+			if edit.End == 0 {
+				edit.End = edit.Start
+			}
+			if edit.End < edit.Start {
+				return "", fmt.Errorf("workspace: inverted line range")
+			}
+			start, end, pos := -1, -1, 0
+			line := 0
+			for part := range strings.SplitAfterSeq(text, "\n") {
+				if part == "" {
+					break
+				}
+				line++
+				if line == edit.Start {
+					start = pos
+				}
+				pos += len(part)
+				if line == edit.End {
+					end = pos
+					break
+				}
+			}
+			if start < 0 || end < 0 {
+				return "", fmt.Errorf("workspace: requested lines outside file, reread %s", c.rel)
+			}
+			text = text[:start] + edit.NewText + text[end:]
+			continue
+		}
+		if edit.OldText == "" {
+			return "", fmt.Errorf("workspace: edit %d requires old_text or a versioned line range", i+1)
+		}
 		n := strings.Count(text, edit.OldText)
 		switch {
 		case n == 0:
-			return "", fmt.Errorf("workspace: edit %d: old_text was not found in %s%s; read the file again and copy the text exactly%s", i+1, c.rel, closest(text, edit.OldText), unapplied)
+			return "", fmt.Errorf("workspace: edit %d: old_text was not found in %s%s; read the file again and copy the text exactly or use its version with start_line%s", i+1, c.rel, closest(text, edit.OldText), unapplied)
 		case n > 1 && !edit.ReplaceAll:
 			return "", fmt.Errorf("workspace: edit %d: old_text appears %d times in %s, at lines %s; add surrounding lines to make it unique, or set replace_all%s", i+1, n, c.rel, lineNumbers(text, edit.OldText), unapplied)
 		}

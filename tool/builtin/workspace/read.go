@@ -45,12 +45,16 @@ const (
 )
 
 type ReadFile struct {
+	Pages  []int  `json:"pages,omitempty" jsonschema:"PDF pages, 1-based, up to 3. Default [1]."`
 	Path   string `json:"path" jsonschema:"File to read, relative to the project root or absolute."`
 	Offset int    `json:"offset,omitempty" jsonschema:"First line to read, counting from 1; default 1."`
 	Limit  int    `json:"limit,omitempty" jsonschema:"How many lines to read; default and at most 2000."`
 }
 
 func (ReadFile) Constrain(s *jsonschema.Schema) {
+	s.Properties["pages"].Items.Minimum = jsonschema.Ptr(1.)
+	s.Properties["pages"].MaxItems = jsonschema.Ptr(3)
+	s.Properties["pages"].UniqueItems = true
 	s.Properties["path"].MinLength = jsonschema.Ptr(1)
 	s.Properties["offset"].Minimum = jsonschema.Ptr(1.0)
 	s.Properties["limit"].Minimum = jsonschema.Ptr(1.0)
@@ -58,6 +62,11 @@ func (ReadFile) Constrain(s *jsonschema.Schema) {
 }
 
 type ReadFileOutput struct {
+	Version           string `json:"version,omitempty"`
+	Preview           string `json:"preview,omitempty"`
+	Pages             []int  `json:"pages,omitempty"`
+	PageCount         int    `json:"pageCount,omitempty"`
+	previewData       []byte
 	Path              string `json:"path"`
 	Text              string `json:"text,omitempty"`
 	StartLine         int    `json:"startLine,omitempty"`
@@ -86,6 +95,7 @@ type GlobOutput struct {
 }
 
 type Grep struct {
+	Literal    bool   `json:"literal,omitempty" jsonschema:"Match pattern as plain text."`
 	Pattern    string `json:"pattern" jsonschema:"Regular expression to search for (Go RE2 syntax), matched against each line."`
 	Path       string `json:"path,omitempty" jsonschema:"File or folder to search, relative to the project root or absolute; default the project root."`
 	Include    string `json:"include,omitempty" jsonschema:"Only files whose path relative to path matches this pattern, e.g. **/*.go or *.{ts,tsx}."`
@@ -128,7 +138,7 @@ func (r *Provider) readTools() []kit.Spec {
 	return []kit.Spec{{
 		Name: ToolReadFile,
 		Description: "Read a text file, its lines numbered. Reads up to 2000 lines from offset; for a longer file read the next window. " +
-			"A file that is not text comes back as its type and size. Use this, not cat or sed in run_command, to read files." + closed,
+			"Vision models receive image and PDF page previews. Other binaries return metadata." + closed,
 		InputSchema: kit.InputSchema[ReadFile](),
 		Annotations: annotations("Read file"),
 		Content:     r.readContent,
@@ -218,7 +228,15 @@ func (r *Provider) invokeRead(ctx context.Context, caller tool.Caller, tool stri
 	var out any
 	switch tool {
 	case ToolReadFile:
-		out, err = readFile(ctx, d, args)
+		visual := caller.Images && r.savePreview != nil
+		result, err := readWithPreview(ctx, d, args, visual)
+		if err != nil {
+			return kit.Result{}, err
+		}
+		if len(result.previewData) > 0 {
+			return r.preview(ctx, caller.Thread, result)
+		}
+		return kit.Result{Output: result}, nil
 	case ToolGlob:
 		out, err = glob(ctx, d, args)
 	case ToolGrep:
@@ -233,6 +251,9 @@ func (r *Provider) invokeRead(ctx context.Context, caller tool.Caller, tool stri
 }
 
 func readFile(ctx context.Context, d dirs, args map[string]any) (ReadFileOutput, error) {
+	return readWithPreview(ctx, d, args, false)
+}
+func readWithPreview(ctx context.Context, d dirs, args map[string]any, visual bool) (ReadFileOutput, error) {
 	in, err := kit.DecodeArguments[ReadFile](args)
 	if err != nil {
 		return ReadFileOutput{}, err
@@ -262,10 +283,38 @@ func readFile(ctx context.Context, d dirs, args map[string]any) (ReadFileOutput,
 	if err != nil && !errors.Is(err, io.EOF) {
 		return ReadFileOutput{}, err
 	}
-	if !isText(head) {
+	mime, _, _ := strings.Cut(http.DetectContentType(head), ";")
+	if len(in.Pages) > 0 && mime != "application/pdf" {
+		return out, fmt.Errorf("pages applies only to PDF files")
+	}
+	if !isText(head) || mime == "application/pdf" {
 		out.Binary = true
-		out.MimeType, _, _ = strings.Cut(http.DetectContentType(head), ";")
+		out.MimeType = mime
+		switch mime {
+		case "application/pdf", "image/png", "image/gif", "image/jpeg", "image/webp":
+			if !visual {
+				out.Preview = "Image input unavailable; use a vision model or extract text in the sandbox."
+				break
+			}
+			const capBytes = 20 << 20
+			if st.Size() > capBytes {
+				return out, fmt.Errorf("preview exceeds 20 MiB; extract a smaller file first")
+			}
+			out.previewData, err = io.ReadAll(io.LimitReader(br, capBytes+1))
+			if err != nil || len(out.previewData) > capBytes {
+				return out, fmt.Errorf("cannot read bounded preview")
+			}
+			out.Pages = in.Pages
+		}
 		return out, nil
+	}
+	if st.Size() <= maxFileBytes {
+		data, err := io.ReadAll(io.LimitReader(br, maxFileBytes+1))
+		if err != nil || len(data) > maxFileBytes {
+			return out, fmt.Errorf("file changed during read; retry")
+		}
+		out.Version = sha(string(data))
+		br = bufio.NewReader(bytes.NewReader(data))
 	}
 	if err := page(ctx, br, max(in.Offset, 1), cmp.Or(max(in.Limit, 0), maxReadLines), &out); err != nil {
 		return ReadFileOutput{}, err
@@ -345,6 +394,9 @@ func glob(ctx context.Context, d dirs, args map[string]any) (GlobOutput, error) 
 func grep(ctx context.Context, d dirs, args map[string]any) (GrepOutput, error) {
 	in, _ := kit.DecodeArguments[Grep](args)
 	expr := in.Pattern
+	if in.Literal {
+		expr = regexp.QuoteMeta(expr)
+	}
 	if in.IgnoreCase {
 		expr = "(?i)" + expr
 	}

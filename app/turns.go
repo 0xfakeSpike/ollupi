@@ -182,7 +182,7 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
-	limits, err := a.fits(tx, th.ID, model, text, msg.Attachments)
+	_, err = a.fits(tx, th.ID, model, text, msg.Attachments)
 	if err != nil {
 		return conversation.Turn{}, false, err
 	}
@@ -191,7 +191,7 @@ func (a *App) queue(tx store.Tx, th store.Thread, msg conversation.UserMessage, 
 		role = string(product.Role)
 	}
 	if role == "" {
-		role = string(agent.MainRole(limits.Input()))
+		role = string(agent.FullMain)
 	}
 	id := ids.turn
 	if id == "" {

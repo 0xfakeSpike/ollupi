@@ -1558,6 +1558,10 @@
     "Grep": {
       "type": "object",
       "properties": {
+        "literal": {
+          "type": "boolean",
+          "description": "Match pattern as plain text."
+        },
         "pattern": {
           "type": "string",
           "description": "Regular expression to search for (Go RE2 syntax), matched against each line.",
@@ -3583,6 +3587,19 @@
     "ReadFile": {
       "type": "object",
       "properties": {
+        "pages": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "PDF pages, 1-based, up to 3. Default [1].",
+          "maxItems": 3,
+          "uniqueItems": true
+        },
         "path": {
           "type": "string",
           "description": "File to read, relative to the project root or absolute.",
@@ -3608,6 +3625,24 @@
     "ReadFileOutput": {
       "type": "object",
       "properties": {
+        "version": {
+          "type": "string"
+        },
+        "preview": {
+          "type": "string"
+        },
+        "pages": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "integer"
+          }
+        },
+        "pageCount": {
+          "type": "integer"
+        },
         "path": {
           "type": "string"
         },

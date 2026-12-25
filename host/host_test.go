@@ -58,13 +58,18 @@ func (m *model) Chat(_ context.Context, req llm.ChatRequest, _ func(llm.Delta)) 
 		return reply(`{"operations":[{"action":"add","scope":"global","topic":"weather","kind":"preference","text":"Likes rain.","sources":[{"thread":"` +
 			thread + `","item":"` + source + `"}]}]}`)
 	case !strings.Contains(system, "You are Ollupi"):
-		if last.Role == llm.RoleTool {
+		if last.Role == llm.RoleUser {
+			return reply("", llm.ToolCall{ID: "look", Name: "load_tools", Arguments: `{"query":"weather"}`})
+		}
+		if last.Role == llm.RoleTool && last.ToolCallID != "look" {
 			return reply("it rains")
 		}
 		return reply("", llm.ToolCall{ID: "w", Name: "weather", Arguments: "{}"})
 	case strings.Contains(last.Content, "it rains"):
 		return reply("The subagent says it rains, which you like.")
-	case last.Role == llm.RoleTool:
+	case last.Role == llm.RoleUser:
+		return reply("", llm.ToolCall{ID: "delegate", Name: "load_tools", Arguments: `{"names":["general-sub-agent"]}`})
+	case last.Role == llm.RoleTool && last.ToolCallID != "delegate":
 		return reply("A subagent is looking.")
 	}
 	return reply("", llm.ToolCall{ID: "p", Name: agent.PlanTool, Arguments: `{"plan":[{"id":"weather","owner":"general","step":"weather","status":"pending"}]}`},

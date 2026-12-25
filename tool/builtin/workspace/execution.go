@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -17,13 +18,14 @@ import (
 )
 
 type commandArgs struct {
+	Interactive        bool              `json:"interactive,omitempty" jsonschema:"Keep stdin open with background=true. Use command_session for input and EOF."`
 	Program            string            `json:"program" jsonschema:"argv0: executable name or path (e.g. git, python3, npm, sh)"`
-	Args               []string          `json:"args,omitempty" jsonschema:"Argv after program. For sh/bash/zsh/dash: use [\"-c\", \"whole shell command\"] for one-liners; otherwise the first arg is a script path and the rest are its arguments (sh myscript.sh a b). For other programs use normal argv."`
+	Args               []string          `json:"args,omitempty" jsonschema:"Arguments after program. Shell example: [\"-c\", \"script\"]; otherwise pass separate argv."`
 	WorkDir            string            `json:"work_dir,omitempty" jsonschema:"Optional command directory, relative to the current project/default command directory; must stay within this turn's allowed directories"`
 	TimeoutSec         int               `json:"timeout_sec,omitempty" jsonschema:"Optional timeout in seconds"`
 	Env                map[string]string `json:"env,omitempty" jsonschema:"Optional environment variables"`
-	SandboxPermissions string            `json:"sandbox_permissions,omitempty" jsonschema:"use_default (the default) runs within the limits the sandbox puts on commands; require_escalated runs this command with full access, without those limits, and its justification is shown to the user"`
-	Justification      string            `json:"justification,omitempty" jsonschema:"Required with require_escalated: one sentence telling the user what the command needs that the sandbox's limits do not allow, such as writing /usr/local or reaching a host"`
+	SandboxPermissions string            `json:"sandbox_permissions,omitempty" jsonschema:"Default sandbox or require_escalated for full access with user-visible justification."`
+	Justification      string            `json:"justification,omitempty" jsonschema:"For escalation explain why sandbox limits prevent this command."`
 }
 
 func (commandArgs) Constrain(s *jsonschema.Schema) {
@@ -73,6 +75,12 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 	cwd, err := d.resolve(ctx, a.WorkDir)
 	if err != nil {
 		return nil, err
+	}
+	if a.Interactive && (call.Role == string(agent.ExploreSub) || call.Role == string(agent.VerifySub)) {
+		return nil, fmt.Errorf("interactive input unavailable for read-only roles")
+	}
+	if a.Interactive && (call.Arguments[tool.BackgroundArgument] != true || a.SandboxPermissions == sandboxRequireEscalated || !d.box.Enforced() || len(r.blacklist) > 0) {
+		return nil, fmt.Errorf("interactive input requires background=true, an enforced sandbox, no escalation and no command blacklist")
 	}
 	content := contentOf(a.Program, a.Args)
 	for _, blocked := range r.blacklist {
@@ -158,13 +166,17 @@ func (r *Provider) execute(ctx context.Context, call tool.Call, p *Prepared, pro
 	if current != p.Program {
 		return sandbox.Result{}, fmt.Errorf("workspace: approved executable now resolves to a different path")
 	}
-	res, err := d.box.Run(ctx, sandbox.Command{
+	cmd := sandbox.Command{
 		Program: p.Program, Args: p.Args, Cwd: p.Cwd, Env: p.Env,
 		Timeout: time.Duration(p.TimeoutSec) * time.Second,
 
 		Roots:      d.roots,
 		FullAccess: p.Escalated,
-	})
+	}
+	if call.Task != "" && call.Tool == ToolRunCommand {
+		return r.sessions.run(ctx, call, d.box, cmd)
+	}
+	res, err := d.box.Run(ctx, cmd)
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		err = wholeCommand(program, err)
 	}
@@ -204,12 +216,7 @@ const (
 )
 
 func (r *Provider) commandTool() kit.Spec {
-	desc := "Run a command: set arguments.program to argv0 (a binary on PATH or an absolute path). " +
-		"It runs in the conversation's environment (see ENVIRONMENT): work_dir defaults to the project root, or outside a project to the environment's folder, " +
-		"and must stay inside the project (outside a project: inside that folder). " +
-		"A non-zero exit_code is returned with the output, not as an error; timed_out_after_sec says the command was stopped at its time limit. To read, find or search files use " +
-		ToolReadFile + ", " + ToolGlob + " and " + ToolGrep + ", not cat, find or grep. " +
-		"Set sandbox_permissions only as ENVIRONMENT says"
+	desc := "Run argv in the project or environment folder. Nonzero exit_code is a result. Prefer read_file, glob and grep for files. Use command_session with the task returned by background=true. Follow ENVIRONMENT for escalation."
 
 	return kit.Spec{
 		Name:        ToolRunCommand,

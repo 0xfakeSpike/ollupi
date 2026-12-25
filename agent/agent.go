@@ -56,7 +56,6 @@ const (
 	CronProvider          = "cron"
 	WorkspaceProvider     = "workspace"
 	ConversationsProvider = "conversations"
-	compactBelowTokens    = 16_384
 )
 
 type Role struct {
@@ -92,11 +91,8 @@ var readOnly = policy.Settings{Rules: policy.Rules{Deny: []string{EditFileTool, 
 
 var deep = Limits{MaxModelCalls: 400, MaxToolCalls: 1_200, MaxConsecutiveFailures: 10}
 
-// coreTools is what a main agent keeps when its tools do not fit the window: the
-// files and commands of the workspace, the way back to a long output, the plan,
-// and the user's answers. Its other tools are loaded as the work needs them.
-var coreTools = []string{RunCommandTool, ReadFileTool, EditFileTool, WriteFileTool, GrepTool, GlobTool,
-	ReadOutputTool, PlanTool, AskTool}
+// All main turns share the same initial tools. CompactMain is a stored role alias.
+var coreTools = []string{RunCommandTool, ReadFileTool, EditFileTool, WriteFileTool, GrepTool, GlobTool}
 
 // readCoreTools is coreTools for a role that may not change files.
 var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, ReadOutputTool}
@@ -104,7 +100,7 @@ var readCoreTools = []string{RunCommandTool, ReadFileTool, GrepTool, GlobTool, R
 var roles = map[Name]Role{
 	FullMain: {Name: FullMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the main agent's role"}}, Limits: standard},
-	CompactMain: {Name: CompactMain, Kind: MainKind, Rules: compactMainRules, Recalls: true, Core: []string{ReadFileTool, RunCommandTool},
+	CompactMain: {Name: CompactMain, Kind: MainKind, Rules: fullMainRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the main agent's role"}}, Limits: standard},
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider}}}, Limits: deep},
@@ -131,13 +127,6 @@ func Having(t policy.Tool) []Name {
 		}
 	}
 	return out
-}
-
-func MainRole(inputTokens int) Name {
-	if inputTokens < compactBelowTokens {
-		return CompactMain
-	}
-	return FullMain
 }
 
 type Action interface{ action() }

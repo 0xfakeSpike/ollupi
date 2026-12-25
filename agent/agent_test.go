@@ -120,9 +120,11 @@ func TestTheBudgetStopsToolUse(t *testing.T) {
 	}
 }
 
-func TestTheMainAgentFitsTheWindow(t *testing.T) {
-	if MainRole(8_000) != CompactMain || MainRole(200_000) != FullMain {
-		t.Error("the main agent does not follow the window")
+func TestStoredMainRolesUseTheSameCore(t *testing.T) {
+	a, _ := RoleOf(FullMain)
+	b, _ := RoleOf(CompactMain)
+	if len(a.Core) != 6 || !slices.Equal(a.Core, b.Core) || a.Rules != b.Rules {
+		t.Fatal("inconsistent main roles")
 	}
 	for _, name := range Names {
 		if r, ok := RoleOf(name); !ok || r.Name != name || r.Rules == "" {

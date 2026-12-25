@@ -153,6 +153,10 @@ func testRadarScan(t *testing.T, vision, discard bool) {
 			if !scan {
 				got, want := toolNames(req), toolNames(baseline)
 				last := req.Messages[len(req.Messages)-1]
+				if !slices.Contains(want, "web_fetch") {
+					want = append(want, "web_fetch")
+					slices.Sort(want)
+				}
 				if last.ToolCallID != "archive" {
 					want = append(want, "archive_self")
 					slices.Sort(want)

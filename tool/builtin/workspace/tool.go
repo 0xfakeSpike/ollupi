@@ -5,22 +5,27 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
 
+type PreviewSaver func(context.Context, string, string, []byte) (conversation.Attachment, error)
 type Options struct {
-	Config Config
+	SavePreview PreviewSaver
+	Config      Config
 	// Boxes finds the box of the environment a call's conversation runs in.
 	Boxes sandbox.Boxes
 }
 
 type Provider struct {
+	savePreview   PreviewSaver
 	boxes         sandbox.Boxes
 	timeoutSec    int
 	maxTimeoutSec int
 	blacklist     []string
+	sessions      sessions
 }
 
 func New(o Options) (*Provider, error) {
@@ -31,7 +36,7 @@ func New(o Options) (*Provider, error) {
 	if o.Boxes == nil {
 		return nil, fmt.Errorf("workspace: no environments to run commands in")
 	}
-	return &Provider{boxes: o.Boxes, timeoutSec: c.CommandTimeoutSec, maxTimeoutSec: c.MaxCommandTimeoutSec, blacklist: append([]string(nil), c.CommandBlacklist...)}, nil
+	return &Provider{savePreview: o.SavePreview, boxes: o.Boxes, timeoutSec: c.CommandTimeoutSec, maxTimeoutSec: c.MaxCommandTimeoutSec, blacklist: append([]string(nil), c.CommandBlacklist...)}, nil
 }
 
 const providerName = "workspace"
@@ -41,6 +46,9 @@ func (r *Provider) Name() (string, string) {
 }
 
 func (r *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
+	if c.Tool == ToolSession {
+		return r.sessions.control(ctx, c)
+	}
 	if l, ok := r.locals()[c.Tool]; ok {
 		return l.invoke(ctx, c)
 	}
@@ -48,5 +56,5 @@ func (r *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 }
 
 func (r *Provider) Tools(context.Context) ([]kit.Spec, error) {
-	return slices.Concat([]kit.Spec{r.commandTool(), r.claudeTool()}, r.fileTools(), r.readTools()), nil
+	return slices.Concat([]kit.Spec{r.commandTool(), sessionTool(), r.claudeTool()}, r.fileTools(), r.readTools()), nil
 }

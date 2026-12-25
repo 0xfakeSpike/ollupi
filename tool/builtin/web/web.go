@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,13 +50,18 @@ type fetchOutput struct {
 }
 
 type Provider struct {
-	boxes sandbox.Boxes
+	boxes    sandbox.Boxes
+	endpoint string
 }
 
 // New fetches from the environment a call's conversation runs in, through
 // its box's network.
 func New(boxes sandbox.Boxes) *Provider {
-	return &Provider{boxes: boxes}
+	endpoint := strings.TrimSpace(os.Getenv("OLLUPI_SEARCH_URL"))
+	if endpoint == "" {
+		endpoint = "https://www.bing.com/search"
+	}
+	return &Provider{boxes: boxes, endpoint: endpoint}
 }
 
 func sameHost(req *http.Request, via []*http.Request) error {
@@ -70,10 +76,10 @@ func sameHost(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (*Provider) Name() (string, string) { return "web", "Reads public web pages." }
+func (*Provider) Name() (string, string) { return "web", "Searches and reads public web pages." }
 
 func (p *Provider) Tools(context.Context) ([]kit.Spec, error) {
-	return []kit.Spec{{
+	specs := []kit.Spec{{
 		Name: Tool,
 		Description: "Read a public web page and return its text; HTML comes back as Markdown-like text with its links. " +
 			"Only http and https on public addresses. A redirect to another host is reported, not followed: fetch the new URL to follow it. " +
@@ -81,7 +87,11 @@ func (p *Provider) Tools(context.Context) ([]kit.Spec, error) {
 		InputSchema: kit.InputSchema[fetchArgs](),
 		Annotations: tool.Annotations{Title: "Fetch web page", DestructiveHint: new(false), OpenWorldHint: new(true)},
 		Content:     permissionContent,
-	}}, nil
+	}}
+	if p.endpoint != "off" {
+		specs = append(specs, p.searchSpec())
+	}
+	return specs, nil
 }
 
 func permissionContent(_ context.Context, c tool.Call) (policy.Content, error) {
@@ -142,6 +152,9 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 	if err != nil {
 		return kit.Result{}, fmt.Errorf("web: the sandbox of the user: %w", err)
 	}
+	if c.Tool == SearchTool {
+		return p.search(ctx, box.Transport(), c)
+	}
 	out, err := fetch(ctx, box.Transport(), f.URL)
 	if err != nil {
 		return kit.Result{}, err
@@ -150,6 +163,19 @@ func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 }
 
 func fetch(ctx context.Context, transport http.RoundTripper, raw string) (fetchOutput, error) {
+	o, err := fetchOnce(ctx, transport, raw)
+	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		retry, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		o, err = fetchOnce(retry, transport, raw)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return o, fmt.Errorf("web: timeout after one retry; try a different source: %w", err)
+		}
+	}
+	return o, err
+}
+
+func fetchOnce(ctx context.Context, transport http.RoundTripper, raw string) (fetchOutput, error) {
 	u, err := parseURL(raw)
 	if err != nil {
 		return fetchOutput{}, err
@@ -187,7 +213,8 @@ func fetch(ctx context.Context, transport http.RoundTripper, raw string) (fetchO
 		return out, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fetchOutput{}, fmt.Errorf("web: %s answered HTTP %d", out.URL, resp.StatusCode)
+		hint := map[int]string{401: "; authentication required", 403: "; access denied, use another authorized source", 404: "; page missing, search for a current URL", 429: "; rate limited, wait before retrying"}
+		return fetchOutput{}, fmt.Errorf("web: %s answered HTTP %d%s", out.URL, resp.StatusCode, hint[resp.StatusCode])
 	}
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	out.ContentType = mediaType

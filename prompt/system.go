@@ -142,11 +142,18 @@ func (w Window) listSkills(catalog []Skill, canList bool) string {
 
 func listDeferred(deferred []Tool) string {
 	text := "# DEFERRED TOOLS\nCall " + agent.LoadToolsTool +
-		" before using any tool listed below, even if mentioned elsewhere. After a summary, reload a tool if it appears here again."
+		" with names or a short query before using deferred tools. Reload if listed again. Search by intent if a name is omitted."
 	// Group related tools, but list only strings the loader accepts. A
 	// provider id beside a tool name is easily mistaken for another tool.
 	var names []string
 	for i, t := range deferred {
+		if i >= 64 {
+			if len(names) > 0 {
+				text += "\n- " + strings.Join(names, ", ")
+			}
+			text += fmt.Sprintf("\n%d more searchable tools.", len(deferred)-i)
+			break
+		}
 		names = append(names, t.Name)
 		if i == len(deferred)-1 || deferred[i+1].Provider != t.Provider {
 			text += "\n- " + strings.Join(names, ", ")

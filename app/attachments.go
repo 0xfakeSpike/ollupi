@@ -246,3 +246,18 @@ func (a *App) moveAttachments(ctx context.Context, thread string, atts []convers
 	}
 	return moved, nil
 }
+
+// PreviewSaver stores file observations under the same lifecycle as browser images.
+func PreviewSaver(files Attachments) func(context.Context, string, string, []byte) (conversation.Attachment, error) {
+	return func(ctx context.Context, thread, name string, data []byte) (conversation.Attachment, error) {
+		if thread == "" || len(data) > maxImageBytes {
+			return conversation.Attachment{}, fmt.Errorf("invalid preview size or thread")
+		}
+		a, err := describe(data, attachmentName(name), "")
+		if err != nil || a.Kind != imageKind {
+			return conversation.Attachment{}, fmt.Errorf("invalid preview image")
+		}
+		a.File = thread + "/" + a.File
+		return a, files.Put(ctx, a.File, data)
+	}
+}

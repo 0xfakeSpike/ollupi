@@ -342,8 +342,8 @@ func TestCoreToolsStayAndTheRestWaitBehindTheLoader(t *testing.T) {
 		}
 	}
 	roomy := NewWindow("m", llm.Limits{Context: 200_000, Output: 8_000})
-	if sent, deferred := roomy.Offer(visible, core, nil); len(deferred) != 0 || len(sent) != len(visible)-1 {
-		t.Errorf("within the budget: sent %d, deferred %d", len(sent), len(deferred))
+	if sent, deferred := roomy.Offer(visible, core, nil); len(deferred) != 20 || len(sent) != 4 {
+		t.Errorf("large window: sent %d, deferred %d", len(sent), len(deferred))
 	}
 	if sent, deferred := tight.Offer(visible[1:], core, nil); len(deferred) != 0 || len(sent) != len(visible)-1 {
 		t.Errorf("without a loader: sent %d, deferred %d", len(sent), len(deferred))
@@ -616,5 +616,38 @@ func TestActiveSkillsFollowTheInstructionBudget(t *testing.T) {
 	items = append(items, load("reload", "word"))
 	if got := w.ActiveSkills(items); !slices.Equal(got, []string{"word"}) {
 		t.Fatal(got)
+	}
+}
+
+func TestToolsFollowTheTaskAcrossAllWindows(t *testing.T) {
+	core := []string{agent.ReadFileTool}
+	list := []Tool{{Name: agent.ReadFileTool}, {Name: agent.LoadToolsTool}, {Name: "web_search"}, {Name: "web_fetch"}, {Name: agent.PlanTool}, {Name: agent.ReadSkillResourceTool}, {Name: string(agent.GeneralSub), Provider: agent.SubagentsProvider}, {Name: agent.ReadOutputTool}}
+	msg := func(id, text string) conversation.Item {
+		return conversation.Item{Kind: conversation.ItemUserMessage, Turn: id, Text: text}
+	}
+	call := func(name, output string) conversation.Item {
+		return conversation.Item{Kind: conversation.ItemToolCall, Turn: "t", Status: conversation.Done, Call: &conversation.ToolCall{Tool: name}, Result: &conversation.Result{Output: json.RawMessage(output)}}
+	}
+	for _, n := range []int{32768, 131072, 1_000_000} {
+		w := NewWindow("m", llm.Limits{Context: n, Output: 1024})
+		items := []conversation.Item{msg("t", "请联网调查")}
+		check := func(names ...string) {
+			t.Helper()
+			sent, _ := w.Offer(list, core, items)
+			var got []string
+			for _, s := range sent {
+				got = append(got, s.Name)
+			}
+			if !slices.Equal(got, names) {
+				t.Errorf("%d: got %v, want %v", n, got, names)
+			}
+		}
+		check("read_file", "load_tools", "web_search")
+		items = append(items, call("web_search", "{}"), call("activate_skill", "{}"), call("load_tools", `{"loaded":["general-sub-agent","hidden"]}`))
+		check("read_file", "load_tools", "web_search", "web_fetch", "update_plan", "read_skill_resource", "general-sub-agent")
+		items = append(items, call("read_file", `{"truncated":true}`))
+		check("read_file", "web_search", "web_fetch", "update_plan", "read_skill_resource", "general-sub-agent", "read_tool_output")
+		items = append(items, msg("next", "hello"))
+		check("read_file", "load_tools")
 	}
 }

@@ -40,10 +40,11 @@ type Spec struct {
 }
 
 type Result struct {
-	Output    any
-	Artifacts []conversation.Artifact
-	Ask       any
-	Launch    *tool.Launch
+	Attachments []conversation.Attachment
+	Output      any
+	Artifacts   []conversation.Artifact
+	Ask         any
+	Launch      *tool.Launch
 }
 
 var (
@@ -184,7 +185,7 @@ func (r *Registry) Invoke(ctx context.Context, c tool.Call) (out tool.Result) {
 }
 
 func toResult(res Result, err error) tool.Result {
-	out := tool.Result{Artifacts: res.Artifacts, Launch: res.Launch}
+	out := tool.Result{Attachments: res.Attachments, Artifacts: res.Artifacts, Launch: res.Launch}
 	if res.Ask != nil {
 		raw, err := json.Marshal(res.Ask)
 		if err != nil {

@@ -109,7 +109,7 @@ stateDiagram-v2
 
 中枢用 `list_models` 查看可用连接，可在 `start_conversation` 或 `send_message` 指定 `connection`，也可用 `set_conversation_model` 单独设置一个会话的 `nextConnection`。入队时依次采用显式选择、会话的待用连接、最近入队的模型、用户默认值。入队成功后，清除待用连接并沿用新一轮的模型。已入队的轮次保留原来的 `TurnQueued.Model`。
 
-`TurnQueued.Role` 是这一轮的角色：子会话沿用它的 `role`；中枢工作区里的会话用 `hub-main-agent`；其余按这一轮的模型选 `full-main-agent` 或 `compact-main-agent`（`app.queue`）。
+`TurnQueued.Role` 记录本轮角色。子会话沿用自己的角色，中枢使用 `hub-main-agent`，普通新会话统一使用 `full-main-agent`。旧的 `compact-main-agent` 标识可以继续读取，与主角色使用相同的规则和核心工具。
 
 会话空闲时，新轮次就是当前轮次；会话忙时它排在后面，等前面的轮次结束。排队上限是 20 个轮次（`maxQueued`）。用户想把话说给正在运行的轮次，用 `app.Steer`：消息追加进当前轮次，agent 在下一步读到它。
 
@@ -175,7 +175,7 @@ stateDiagram-v2
     - **摘要**使用独立的短系统提示，不带工具定义和历史推理文本。每次从最早尚未覆盖的内容连续读取，预算为输入窗口的 40%。单次交互过大时才摘录，必要时也会摘录过长的旧摘要，并标明省略位置。原始会话记录保持完整。`Compacted.ThroughSeq` 记下本次实际覆盖的最后一项。下一步从最新会话视图继续，压缩期间追加的消息也会保留。
   - `RunTools` 把连续且允许并行的只读调用分成每组最多 8 个，其余一次一个。前台调用在内存排队时保留 `pending`，取得工具槽位才提交 `ToolStarted`。整组返回后按模型给出的顺序提交结果，再推进会话。工具的结果也可以是一个问题（`InputAsked`）或要启动的子 agent。工具声明 `Background`（`never` / `optional` / `always`）；`run_command` 和 `claude` 是 `optional`，模型传 `background: true` 时这次调用就成为后台调用。后台调用从不和只读调用并行成组；一个事务里追加 `ToolStarted`、`TaskLaunched` 和启动回执 `ToolResult`，在发起调用的 Item 上登记排队时间和调用者上下文，轮次可以继续（`run.launchTask`）。实际执行前，`StartTask` 只允许首次登记 `task_started_at`。后台结果作为 `TaskReported` 写回原轮次，同一事务清除该 Item 的排队信息（`run.ReportTask`）。
   - `SkipTools`：用户拒绝了某个调用、或预算用完后，剩下的调用不执行，记为跳过。
-  - **工具清单按需给**：`prompt.Window.Offer` 在全部定义能放进输入预算的 10% 时直接提供全部工具。超出时，先提供角色核心工具和 `load_tools`，其余按提供方在 `# DEFERRED TOOLS` 列名。成功加载后，工具从待加载目录移到可调用清单。压缩时保留摘要之后仍可见的加载和成功调用，以及本轮自上次压缩以来的加载和成功调用，避免刚加载就被回收。其余工具可按需重新加载。每次都按当前权限筛选。没有加载器或核心清单时，直接提供全部可见工具。
+  - **工具清单按需提供**。`prompt.Window.Offer` 按当前权限、设备和任务筛选，先给角色核心工具与 `load_tools`，只把延迟目录的前 64 个名称写进提示。其余仍可通过检索发现。加载成功后，定义随下一次请求发送。新任务重新选择，运行时仍逐次检查授权。没有加载器或核心清单时提供全部可用工具。详见[工具设计](tools.md)。
   - **配套说明**：浏览器工具可调用时加入浏览器操作说明。
   - **技能目录**只查询当前用户和角色可用的名称和描述，预算为输入窗口的 4%，最低 256 tokens。有 `list_skills` 时，每条常驻简介最多取 96 个字符。空间不足时先缩短简介，再只列名称。名称也放不下时注明省略数量。允许调用或按需加载 `list_skills` 时，精简目录会提示如何查询。
   - **查找技能**时，`list_skills` 在名称和描述中按 `query` 匹配子串，忽略大小写。结果按名称排序，只含名称和完整描述。默认每页最多 20 条，`limit` 可指定 1 到 50 条。描述较长时会提前分页。保留同一个查询，把返回的 `next_offset` 传入下一次的 `offset`，直到没有 `next_offset`。管理端的 `skill/list` 仍返回完整清单。

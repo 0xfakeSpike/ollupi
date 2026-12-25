@@ -212,9 +212,14 @@ func (r *Runner) toolBatch(s *step, calls []conversation.Item) *ToolBatch {
 	}
 	caller := s.caller("")
 	for _, it := range calls[:n] {
+		if it.Call.Tool == agent.LoadToolsTool {
+			caller.DeferredInfo = make(map[string]string, len(s.deferred))
+			for _, t := range s.deferred {
+				caller.DeferredInfo[t.Name] = t.Provider + " " + t.Description
+			}
+		}
 		if it.Call.Tool == agent.ReadSkillResourceTool {
 			caller.ActiveSkills = s.window.ActiveSkills(s.items)
-			break
 		}
 	}
 	return &ToolBatch{
@@ -337,7 +342,11 @@ func (r *Runner) launchTask(ctx context.Context, s *step, it conversation.Item) 
 		return err
 	}
 	id := uuid.NewString()
-	output, _ := json.Marshal(Started{Task: id, Note: startedNote})
+	note := startedNote
+	if it.Call.Tool == agent.RunCommandTool && s.specs["command_session"].Provider == agent.WorkspaceProvider && slices.ContainsFunc(s.checker.Tools(), func(t policy.Tool) bool { return t.Name == "command_session" }) {
+		note += " Use command_session with this task for live output or cancellation."
+	}
+	output, _ := json.Marshal(Started{Task: id, Note: note})
 	return r.st.Update(ctx, func(tx store.Tx) error {
 		if ok, err := claimable(tx, s.th.ID, it); err != nil || !ok {
 			return err
@@ -367,7 +376,7 @@ func (r *Runner) Task(ctx context.Context, id string) error {
 	if err := json.Unmarshal(t.Caller, &c.Caller); err != nil {
 		return fmt.Errorf("run: caller of task %s: %w", id, err)
 	}
-	c.User, c.Thread, c.Item = t.User, t.Thread, t.Item
+	c.User, c.Thread, c.Item, c.Task = t.User, t.Thread, t.Item, id
 	set, err := r.tools(ctx, t.User)
 	if err != nil {
 		return fmt.Errorf("run: the tools of the user: %w", err)
@@ -453,7 +462,7 @@ func (s *ToolBatch) recordResult(tx store.Tx, it conversation.Item, res tool.Res
 				}
 			}
 		}
-		entry.Body = conversation.ToolResult{Output: res.Output, Artifacts: res.Artifacts}
+		entry.Body = conversation.ToolResult{Output: res.Output, Artifacts: res.Artifacts, Attachments: res.Attachments}
 		if err := s.window.CheckArtifacts(res.Artifacts); err != nil {
 			entry.Body = conversation.ToolResult{Error: "apply tool context: " + err.Error()}
 		}

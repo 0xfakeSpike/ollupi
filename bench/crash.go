@@ -239,7 +239,7 @@ func crashChild(args []string) {
 		log.Fatal(err)
 	}
 	startAt := time.Now()
-	h, err := host.New(context.Background(), host.Config{
+	h, err := host.New(context.Background(), host.Config{AllTools: true,
 		Home: *dir, Name: "bench", Dial: fakeDial(fakeConnection(*url, *calls)),
 		Tools:       []kit.Provider{work{latency: *toolLatency, log: toolLog}},
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.Never)},

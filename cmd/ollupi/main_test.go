@@ -24,6 +24,8 @@ func TestContractRecorder(t *testing.T) {
 	if home == "" {
 		t.Skip("started by the Desktop protocol recorder")
 	}
+	// The protocol recorder follows a fixed script of literal calls.
+	t.Setenv("OLLUPI_TOOL_MODE", "all")
 	port := os.Getenv("OLLUPI_RECORDER_PORT")
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {

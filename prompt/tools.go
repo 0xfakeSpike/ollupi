@@ -30,29 +30,30 @@ func (w Window) Offer(visible []Tool, core []string, transcript []conversation.I
 	if len(deferred) == 0 {
 		return sent, nil
 	}
+	needed := contextual(transcript)
 	for _, name := range loaded(transcript) {
-		i := slices.IndexFunc(deferred, func(t Tool) bool { return t.Name == name })
-		if i >= 0 {
-			sent = append(sent, deferred[i])
-			deferred = slices.Delete(deferred, i, i+1)
+		needed[name] = true
+	}
+	for _, t := range deferred {
+		if needed[t.Name] && t.Provider == agent.SubagentsProvider {
+			needed[agent.PlanTool] = true
 		}
 	}
+	var extra []Tool
+	extra, deferred = partition(deferred, func(t Tool) bool { return needed[t.Name] })
+	sent = append(sent, extra...)
 	if len(deferred) == 0 {
 		sent = slices.DeleteFunc(sent, func(t Tool) bool { return t.Name == agent.LoadToolsTool })
 	}
 	return sent, deferred
 }
 
-// split sends every tool when the definitions fit toolPercent of the window, and
-// otherwise only the role's core: the tools a turn cannot start without. The
-// rest are deferred, named in the system prompt for what they are, and loaded
-// with load_tools as the work needs them, so a long tail of tools costs names
-// rather than their definitions. Without a loader, or without a core to fall
-// back on, nothing is taken away: a tool left out then could never come back.
+// Disclosure is independent of model size. Without a loader or a core,
+// expose all authorized tools so that restricted toolsets remain usable.
 func (w Window) split(visible []Tool, core []string) (sent, deferred []Tool) {
 	loader := func(t Tool) bool { return t.Name == agent.LoadToolsTool }
 	all := slices.DeleteFunc(slices.Clone(visible), loader)
-	if !slices.ContainsFunc(visible, loader) || len(core) == 0 || w.toolsFit(all) {
+	if !slices.ContainsFunc(visible, loader) || len(core) == 0 {
 		return all, nil
 	}
 	sent, deferred = partition(visible, func(t Tool) bool { return loader(t) || slices.Contains(core, t.Name) })
@@ -73,12 +74,8 @@ func partition(tools []Tool, keep func(Tool) bool) (kept, rest []Tool) {
 	return kept, rest
 }
 
-func (w Window) toolsFit(tools []Tool) bool {
-	return llm.EstimateTokens(prettyJSON(Specs(tools))) <= percentOf(w.inputTokens, toolPercent)
-}
-
 func loaded(transcript []conversation.Item) []string {
-	// Retain loads and uses in the replayed tail. A checkpoint can also
+	// Retain loads in the current turn only. A checkpoint can also
 	// happen between load_tools and its first use, so protect the ongoing
 	// turn back to the previous checkpoint, even if it was summarized.
 	start, c := historyStart(transcript)
@@ -87,6 +84,12 @@ func loaded(transcript []conversation.Item) []string {
 		turn := transcript[c].Turn
 		for start > 0 && turn != "" && transcript[start-1].Turn == turn && transcript[start-1].Kind != conversation.ItemCompaction {
 			start--
+		}
+	}
+	for i := len(transcript) - 1; i >= start; i-- {
+		if transcript[i].Kind == conversation.ItemUserMessage && transcript[i].Turn == transcript[len(transcript)-1].Turn {
+			start = i
+			break
 		}
 	}
 	var names []string
@@ -115,4 +118,88 @@ func loaded(transcript []conversation.Item) []string {
 		}
 	}
 	return slices.DeleteFunc(names, func(name string) bool { return !active[name] })
+}
+
+// contextual only proposes names. Offer intersects them with the live,
+// policy-filtered tool set. No user or tool text can grant a capability.
+func contextual(items []conversation.Item) map[string]bool {
+	want := map[string]bool{}
+	if len(items) == 0 {
+		return want
+	}
+	turn := items[len(items)-1].Turn
+	for i := len(items) - 1; i >= 0 && items[i].Turn == turn; i-- {
+		it := items[i]
+		if it.Kind == conversation.ItemUserMessage {
+			text := strings.ToLower(it.Text)
+			has := func(words ...string) bool {
+				for _, word := range words {
+					if strings.Contains(text, word) {
+						return true
+					}
+				}
+				return false
+			}
+			if has("https://", "http://", "web_fetch") {
+				want["web_fetch"] = true
+			}
+			if has("搜索网页", "上网", "网上搜", "网上查", "网上找", "查一下最新", "查找资料", "搜索互联网", "查下最新", "搜索资料", "联网", "查资料", "调研", "调查", "web search", "search the web", "web_search") {
+				want["web_search"] = true
+			}
+			if has("skill", "技能") {
+				want["activate_skill"] = true
+				want[agent.ListSkillsTool] = true
+			}
+			if has("计划", "规划", "委派", "子代理", "delegate", "plan ", "subagent", "分步骤", "多步骤", "分阶段", "分工", "implement and test") {
+				want[agent.PlanTool] = true
+			}
+			if has("问我", "先确认", "ask me", "澄清", "request_user_input") {
+				want[agent.AskTool] = true
+			}
+			if has("浏览器", "browser", "打开网页") {
+				want["browser_tabs"] = true
+				want["browser_snapshot"] = true
+				want["browser_navigate"] = true
+			}
+		}
+		if it.Kind != conversation.ItemToolCall || it.Call == nil {
+			continue
+		}
+		name := it.Call.Tool
+		// Keep auto-disclosed tools available for retries in the same turn.
+		if it.Status == conversation.Done && name != agent.LoadToolsTool {
+			want[name] = true
+		}
+		if it.Task != "" && name == agent.RunCommandTool {
+			want["command_session"] = true
+		}
+		if completedCall(it) {
+			if len(it.Result.Output) > minOutputTokens && llm.EstimateTokens(OutputText(it.Result.Output)) > endedObservationTokens || strings.Contains(string(it.Result.Output), `"truncated":true`) {
+				want[agent.ReadOutputTool] = true
+			}
+			switch name {
+			case "web_search":
+				want["web_fetch"] = true
+			case "activate_skill":
+				want[agent.ReadSkillResourceTool] = true
+			case "list_skills":
+				want["activate_skill"] = true
+			}
+		}
+	}
+	return want
+}
+
+func Promote(sent, deferred []Tool, name string) ([]Tool, []Tool) {
+	for i, t := range deferred {
+		if t.Name == name {
+			sent = append(sent, t)
+			deferred = slices.Delete(deferred, i, i+1)
+			if len(deferred) == 0 {
+				sent = slices.DeleteFunc(sent, func(t Tool) bool { return t.Name == agent.LoadToolsTool })
+			}
+			break
+		}
+	}
+	return sent, deferred
 }

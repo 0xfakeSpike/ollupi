@@ -76,7 +76,10 @@ type Caller struct {
 	Role         string
 	Item         string
 	Deferred     []string
-	ActiveSkills []string `json:",omitempty"`
+	DeferredInfo map[string]string `json:"-"`
+	Images       bool              `json:",omitempty"`
+	Task         string            `json:"-"`
+	ActiveSkills []string          `json:",omitempty"`
 }
 
 type Call struct {
@@ -93,11 +96,12 @@ type Plan struct {
 }
 
 type Result struct {
-	Output    json.RawMessage
-	Artifacts []conversation.Artifact
-	Error     string
-	Ask       json.RawMessage
-	Launch    *Launch
+	Attachments []conversation.Attachment
+	Output      json.RawMessage
+	Artifacts   []conversation.Artifact
+	Error       string
+	Ask         json.RawMessage
+	Launch      *Launch
 }
 
 type Launch struct {

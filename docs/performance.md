@@ -50,7 +50,7 @@ python3 eval/efficiency.py eval/results/2026-12-13-terminal-bench/progress.json
 
 ## 工具披露与缓存
 
-[工具选择](../prompt/tools.go)以[可用输入预算](../pkg/llm/limits.go)为基准。所有可见工具定义（去掉 `load_tools`）估算不超过 `max(256, 10% × 可用输入)` 时一次发送。超出后保留角色核心工具和 `load_tools`，其余工具在 System 中列名，加载后再提供定义。缺少加载器或角色没有核心集合时保留全部工具。
+[工具选择](../prompt/tools.go)使用统一的按需披露策略，主角色默认发送六个工作区工具和发现入口。窗口大小只参与预算与压缩。可用 `OLLUPI_TOOL_MODE=all` 对比全量模式。两种模式应使用相同模型和任务，分别记录首轮工具定义和延迟目录开销、完整任务的 token、加载往返、命中率和验收结果。详见[工具设计](tools.md)。
 
 [Skill 目录](../prompt/system.go)按名称和描述列出，预算为 `max(256, 4% × 可用输入)`。正文按需激活。任务内即使没有安装新 Skill，调用 `load_tools` 也可能改变后续请求的 Tools 和 System。
 

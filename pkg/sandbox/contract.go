@@ -48,6 +48,16 @@ type Box interface {
 	Close() error
 }
 
+// CommandStarter is an optional extension for runners supporting live I/O.
+type CommandStarter interface {
+	StartCommand(context.Context, Command, io.Writer, bool) (CommandStream, error)
+}
+type CommandStream interface {
+	Process
+	Wait() (int, error)
+	CloseInput() error
+}
+
 type Process interface {
 	io.ReadWriteCloser
 }
