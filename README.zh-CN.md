@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xfakeSpike/ollupi-desktop/main/assets/brand/logo-dark.svg">
-    <img alt="Ollupi" src="https://raw.githubusercontent.com/0xfakeSpike/ollupi-desktop/main/assets/brand/logo.svg" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ollupi/ollupi-docs/main/docs/public/logo/logo-dark.svg">
+    <img alt="Ollupi" src="https://raw.githubusercontent.com/ollupi/ollupi-docs/main/docs/public/logo/logo.svg" width="240">
   </picture>
 </h1>
 
@@ -79,4 +79,4 @@ go build -tags sqlite_fts5 -o ./ollupi-server ./cmd/ollupi
 
 [容量实验](bench/README.md)用模拟模型和工具测调度、资源和恢复。[多用户等待实验](bench/results/stress-2026-12-18/README.md#多用户等待)展示了共享接管上限的影响。评估真实任务完成情况看 [Terminal-Bench](eval/README.md)。从自身轨迹学习的 [RSI](docs/rsi.md) 属于实验工具。
 
-[文档站](https://0xfakespike.github.io/ollupi-docs/zh/) · [MIT](LICENSE)
+[文档站](https://0xfakespike.github.io/ollupi-docs/zh/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

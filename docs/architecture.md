@@ -55,10 +55,10 @@ SQLite 保存尚未完成的工作。调度器先订阅 Feed，再在同一个�
 - `WorkingView` 读取所有未结束轮次的条目和模型响应，并保留最近一个已结束轮次的头信息。写入路径 `Advance` 与 `Append` 共用校验和投影，后者仍返回完整视图。审批、回答、中断、设备请求和回报、定时任务排队检查都使用执行视图。请求去重和历史图片检查单独查索引。
 - 模型和需要历史的工具使用 `PromptView`。迁移 `0045` 和 `0046` 为检查点、跨轮次上下文和用量校准增加索引。没有有效压缩边界时读取完整历史。有边界时按轮次顺序保留边界轮及以后的全部内容，避免误删提前排队的消息。旧轮次按需读取最后一条请求、最近的实质性请求、最近记忆、会话授权、每个服务上次使用的设备、工具首次加载记录、每个产物的最新版本、回报引用和校准样本。只补齐相关轮次和边界前一轮的信息。连续的“继续”指令、有效授权数量和工具产物规模仍会影响读取成本。
 - Hub 的 `read_conversation` 先按轮次倒序取最近 N 轮，再按时间正序返回消息和报告，排队轮次也计入。历史工具输出按会话和条目 ID 查询。数据库迁移 `0042` 为旧附件回填 `attachment_refs`，新附件在条目写入事务中登记。索引只保存定位信息，文件仍由原有附件存储管理。
-- `host/builtins.go` 组装工具，`host` 向运行时注入 `products.Profile`。`products/hub` 负责协调角色、当前会话和首次发送的重试绑定。`products/radar` 负责扫描角色、本地模型选择、原帖入库、项目分发和审查归档。各产品在自己的包中声明可选存储能力，通用 `store.Reader` 和 `store.Tx` 不要求实现这些接口。分发与项目首轮共用写事务，归档与正常完成共用写事务。
-- `app` 通过 `products.ForWorkspace` 选择工作区策略，通过 `products.DeviceResult` 处理设备结果。通用会话工具只提供查询和轨迹读取。`tool/builtin/radar.Reviews` 在宿主装配时增加 `archive_self`，其提供方仍为 `conversations`。Go 代码从 `products/hub` 和 `products/radar` 引用各自专用的工具名常量。
+- `host/builtins.go` 组装工具，`host` 向运行时注入 `products.Profile`。`products/hub` 负责协调角色（Super Agent）、当前会话和首次发送的重试绑定。产品层按需声明可选存储能力，通用 `store.Reader` 和 `store.Tx` 不要求实现这些接口。
+- `app` 通过 `products.ForWorkspace` 选择工作区策略，通过 `products.DeviceResult` 处理设备结果。通用会话工具只提供查询和轨迹读取。Go 代码从 `products/hub` 引用其专用的工具名常量。
 - 通用运行时和它的单元测试须能在没有产品包时独立运行。跨层测试放在产品或应用侧。`products/boundary_test.go` 检查运行时源码和测试的依赖，防止反向导入。
-- Go 接入方使用 `products.Names`、`products.RoleOf` 和 `products.Having` 查询完整应用角色。仅使用 `agent` 时获得通用角色。直接构造 Runner 的应用通过 `run.Deployment.Profile` 安装产品策略。历史发送者的 `radar` JSON 键保持兼容，Go 字段为 `Sender.Review`。
+- Go 接入方使用 `products.Names`、`products.RoleOf` 和 `products.Having` 查询完整应用角色。仅使用 `agent` 时获得通用角色。直接构造 Runner 的应用通过 `run.Deployment.Profile` 安装产品策略。历史发送者的 `radar` JSON 键仅在 `Sender.Review` 中保留以兼容旧日志重放；Radar 业务已从核心引擎移至 Desktop 客户端。
 
 ## 各部分做什么
 

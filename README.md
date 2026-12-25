@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0xfakeSpike/ollupi-desktop/main/assets/brand/logo-dark.svg">
-    <img alt="Ollupi" src="https://raw.githubusercontent.com/0xfakeSpike/ollupi-desktop/main/assets/brand/logo.svg" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ollupi/ollupi-docs/main/docs/public/logo/logo-dark.svg">
+    <img alt="Ollupi" src="https://raw.githubusercontent.com/ollupi/ollupi-docs/main/docs/public/logo/logo.svg" width="240">
   </picture>
 </h1>
 
@@ -79,4 +79,4 @@ Standalone startup also requires an external sandbox. A new catalog is empty. An
 
 [Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user experiment](bench/README.md#shared-session-limit) shows how a shared session limit affects wait times. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
 
-[Documentation](https://0xfakespike.github.io/ollupi-docs/) · [MIT](LICENSE)
+[Documentation](https://0xfakespike.github.io/ollupi-docs/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)
