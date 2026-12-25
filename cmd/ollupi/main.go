@@ -28,6 +28,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/agent"
 	homepkg "github.com/0xfakeSpike/ollupi/internal/home"
+	"github.com/0xfakeSpike/ollupi/internal/starters"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/server"
 	"github.com/0xfakeSpike/ollupi/skill"
@@ -60,17 +61,18 @@ func serve(args []string) int {
 	fs := flag.NewFlagSet("ollupi serve", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	var (
-		home           = fs.String("home", homepkg.Default(), "the server's folder: its database, attachments and workspaces")
-		listen         = fs.String("listen", "127.0.0.1:7777", "the address the gateway listens on")
-		origins        = fs.String("allow-origin", "", "comma-separated WebSocket origin patterns to allow beyond loopback, e.g. ollupi for the desktop app")
-		hosts          = fs.String("allow-host", "", "comma-separated Host names the gateway serves beyond localhost, e.g. ollupi.example.com")
-		cert           = fs.String("tls-cert", "", "PEM certificate: with --tls-key the gateway serves wss://")
-		key            = fs.String("tls-key", "", "PEM private key for --tls-cert")
-		gatewayToken   = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
-		operatorToken  = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
-		cloudflareRoot = fs.String("cloudflare-root", "", "override the saved Cloudflare sandbox root (default /workspace)")
-		firstSandbox   = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
-		starterSkills  = fs.String("starter-skills", "", "a folder of skill folders (SKILL.md and the files beside it) every new profile's main agent starts with")
+		home            = fs.String("home", homepkg.Default(), "the server's folder: its database, attachments and workspaces")
+		listen          = fs.String("listen", "127.0.0.1:7777", "the address the gateway listens on")
+		origins         = fs.String("allow-origin", "", "comma-separated WebSocket origin patterns to allow beyond loopback, e.g. ollupi for the desktop app")
+		hosts           = fs.String("allow-host", "", "comma-separated Host names the gateway serves beyond localhost, e.g. ollupi.example.com")
+		cert            = fs.String("tls-cert", "", "PEM certificate: with --tls-key the gateway serves wss://")
+		key             = fs.String("tls-key", "", "PEM private key for --tls-cert")
+		gatewayToken    = fs.String("gateway-token", "", "the gateway's secret (default OLLUPI_GATEWAY_TOKEN); a connection's token is it, a dot and a profile")
+		operatorToken   = fs.String("operator-token", "", "the operator's secret (default OLLUPI_OPERATOR_TOKEN)")
+		cloudflareRoot  = fs.String("cloudflare-root", "", "override the saved Cloudflare sandbox root (default /workspace)")
+		firstSandbox    = fs.String("default-sandbox", "", "provider for new profiles; required when multiple external providers are configured")
+		noStarterSkills = fs.Bool("no-starter-skills", false, "start new profiles with no skills")
+		starterSkills   = fs.String("starter-skills", "", "replace the bundled skills for new profiles with a directory of main-agent skill folders")
 	)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -115,6 +117,11 @@ func serve(args []string) int {
 		slog.Error("serve: sandbox settings", "error", err)
 		return 2
 	}
+	if *noStarterSkills && *starterSkills != "" {
+		slog.Error("serve: choose either --no-starter-skills or --starter-skills")
+		return 2
+	}
+	opts.noStarterSkills = *noStarterSkills
 	if *starterSkills != "" {
 		dir, err := filepath.Abs(*starterSkills)
 		if err != nil {
@@ -170,10 +177,11 @@ func serve(args []string) int {
 
 // options are what the flags make of a server beyond its home and tokens.
 type options struct {
-	origins, hosts []string
-	sandboxes      map[string]sandbox.Provider
-	firstSandbox   string
-	starter        func() ([]skill.Package, error)
+	origins, hosts  []string
+	sandboxes       map[string]sandbox.Provider
+	firstSandbox    string
+	noStarterSkills bool
+	starter         func() ([]skill.Package, error)
 }
 
 // mainRoles are the main agent's: ollupi runs it as one or the other by the
@@ -184,6 +192,9 @@ var mainRoles = []string{string(agent.FullMain), string(agent.CompactMain)}
 // newServer builds the standalone deployment: the engine's shared server
 // starting with the admin's profile.
 func newServer(ctx context.Context, home, secret, operator string, o options) (*server.Server, error) {
+	if o.starter == nil && !o.noStarterSkills {
+		o.starter = starters.Packages
+	}
 	return server.New(ctx, server.Config{
 		Home:           home,
 		Token:          secret,

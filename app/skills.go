@@ -30,12 +30,37 @@ func (a *App) Skill(ctx context.Context, user, name string) (s skill.Skill, file
 	return s, files, err
 }
 
-func (a *App) SetSkill(ctx context.Context, user string, p skill.Package) (skill.Skill, error) {
+func checkSkill(p skill.Package) error {
 	roles := make([]string, len(products.Names))
 	for i, n := range products.Names {
 		roles[i] = string(n)
 	}
-	if err := p.Check(roles); err != nil {
+	return p.Check(roles)
+}
+
+// SetStarterSkills commits the whole catalog together, so a bad package or
+// failed resource write cannot leave a partially installed set.
+func (a *App) SetStarterSkills(ctx context.Context, user string, pkgs []skill.Package) error {
+	for _, p := range pkgs {
+		if err := checkSkill(p); err != nil {
+			return err
+		}
+	}
+	if len(pkgs) == 0 {
+		return nil
+	}
+	return a.st.Update(ctx, func(tx store.Tx) error {
+		for _, p := range pkgs {
+			if err := tx.PutSkill(user, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (a *App) SetSkill(ctx context.Context, user string, p skill.Package) (skill.Skill, error) {
+	if err := checkSkill(p); err != nil {
 		return skill.Skill{}, err
 	}
 	return p.Skill(), a.st.Update(ctx, func(tx store.Tx) error { return tx.PutSkill(user, p) })

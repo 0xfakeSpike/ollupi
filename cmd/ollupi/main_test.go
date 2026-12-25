@@ -152,3 +152,56 @@ func TestANewProfileStartsWithTheStarterSkills(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinsSeedOnce(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	opts := testServerOptions(t)
+	h, err := newServer(ctx, home, "gateway", "operator", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skills, _, err := h.App.Skills(ctx, AdminProfile)
+	if err != nil || len(skills) != 60 {
+		t.Fatalf("initial skills %d, %v", len(skills), err)
+	}
+	if err := h.App.DeleteSkill(ctx, AdminProfile, "pdf-proof"); err != nil {
+		t.Fatal(err)
+	}
+	custom := skill.Package{Name: "diff-review", Description: "custom", Instructions: "local", Roles: []string{"verify-sub-agent"}}
+	if _, err := h.App.SetSkill(ctx, AdminProfile, custom); err != nil {
+		t.Fatal(err)
+	}
+	h.Close()
+	h, err = newServer(ctx, home, "gateway", "operator", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	skills, _, err = h.App.Skills(ctx, AdminProfile)
+	if err != nil || len(skills) != 59 {
+		t.Fatalf("after restart %d, %v", len(skills), err)
+	}
+	got, _, err := h.App.Skill(ctx, AdminProfile, custom.Name)
+	if err != nil || got.Instructions != custom.Instructions || !slices.Equal(got.Roles, custom.Roles) {
+		t.Fatal("custom skill lost", err)
+	}
+}
+
+func TestEmptyProfileStaysEmptyAfterUpgrade(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	opts := testServerOptions(t)
+	for _, off := range []bool{true, false} {
+		opts.noStarterSkills = off
+		h, err := newServer(ctx, home, "gateway", "operator", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		skills, _, err := h.App.Skills(ctx, AdminProfile)
+		h.Close()
+		if err != nil || len(skills) != 0 {
+			t.Fatalf("disabled=%v got %d skills, %v", off, len(skills), err)
+		}
+	}
+}

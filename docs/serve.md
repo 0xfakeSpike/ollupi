@@ -88,9 +88,16 @@ docker run -d --name ollupi --restart unless-stopped \
 | `--allow-origin` | 空 | 除本机之外，还接受哪些 WebSocket Origin，逗号分隔。桌面端的页面 Origin 是 `app://ollupi`，所以填 `ollupi` |
 | `--tls-cert` / `--tls-key` | 空 | PEM 证书和私钥；两个都给时直接服务 `wss://`，否则是 `ws://` |
 | `--gateway-token` / `--operator-token` | 读同名环境变量 | 也可以从参数给；当前实现中参数优先于环境变量。命令行参数在进程列表里能被别的用户看到，因此部署时应使用环境变量 |
-| `--starter-skills` | 空 | 一个文件夹，里面每个子文件夹是一个技能（SKILL.md 和旁边的文件）；每个新身份的主 agent 都从这些技能开始。仓库的 `examples/skills` 是一个例子 |
+| `--starter-skills` | 内置目录 | 指定文件夹可替换默认目录。每个子文件夹包含一个技能，新身份仅给主 agent 分配自定义目录的技能。示例见 `examples/skills` |
+| `--no-starter-skills` | 关闭 | 新身份从空目录开始。不能和 `--starter-skills` 同时使用 |
 | `--cloudflare-root` | `sandbox_endpoints` 表（根目录缺省为 `/workspace`） | 仅覆盖本次运行的 Cloudflare 工作目录 |
 | `--default-sandbox` | 自动选择唯一提供者 | 同时配置多个提供者时指定新身份默认使用的提供者，例如 `mac` 或 `cloudflare` |
+
+### 新身份的默认技能
+
+`ollupi serve` 在创建首个管理员和后续新身份时，离线写入[内置目录](../internal/starters/README.md)的 60 项技能。完整和紧凑主角色共用全部技能。探索、通用、验收子代理分别分配 13、26、9 项，合计覆盖 28 个不同技能。Super Agent 和 Radar 的设置保持不变。使用 `server.New` 嵌入服务时，`Config.StarterSkills` 仍由调用方指定。
+
+启动或升级不会覆盖已有身份、补回已删除的技能或修改角色。可在 Desktop 的「能力 → 技能」中导入、修改或删除。默认安装不会运行脚本或配置外部账号。激活后才把资源放到沙箱，脚本所需运行库、网络服务和权限须另行满足。
 
 ### 导入技能资源
 

@@ -203,12 +203,7 @@ func giveStarterSkills(ctx context.Context, users *app.App, starter func() ([]sk
 	if err != nil {
 		return err
 	}
-	for _, p := range pkgs {
-		if _, err := users.SetSkill(ctx, profile, p); err != nil {
-			return err
-		}
-	}
-	return nil
+	return users.SetStarterSkills(ctx, profile, pkgs)
 }
 
 // Name is what a server calls itself, to the agent and to MCP servers.
