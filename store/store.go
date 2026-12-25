@@ -229,6 +229,7 @@ type CatalogWriter interface {
 // SkillReader reads a user's skills and their files. Reader and Tx are the
 // whole view of the store; this is one part of it.
 type SkillReader interface {
+	SkillCatalog(user, role string) ([]skill.Summary, error)
 	Skills(user string) ([]skill.Skill, error)
 	Skill(user, name string) (skill.Skill, error)
 	SkillFile(user, name, path string) ([]byte, error)

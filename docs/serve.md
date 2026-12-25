@@ -92,6 +92,16 @@ docker run -d --name ollupi --restart unless-stopped \
 | `--cloudflare-root` | `sandbox_endpoints` 表（根目录缺省为 `/workspace`） | 仅覆盖本次运行的 Cloudflare 工作目录 |
 | `--default-sandbox` | 自动选择唯一提供者 | 同时配置多个提供者时指定新身份默认使用的提供者，例如 `mac` 或 `cloudflare` |
 
+### 导入技能资源
+
+`--starter-skills` 和 `skill/parse` 接受任意格式的普通资源文件，扩展名不限，也可以没有扩展名。只有入口 `SKILL.md` 必须是 UTF-8 文本。导入目录时忽略隐藏路径，不跟随符号链接。资源必须使用技能目录内的相对路径。根目录的 `.digest` 留给沙箱缓存使用。
+
+`skill/parse` 接收 Base64 文件，返回可直接交给 `skill/set` 的字段以及跳过的路径。`skill/read` 和 `skill/set` 对每个文件使用 `text` 或 `data` 二选一。前者传 UTF-8 文本，后者传 Base64 原始字节。编辑技能时请保留每个文件的内容、路径和可执行标记。之前版本跳过的文件需要从原始目录重新导入。
+
+激活时文件按原路径写入沙箱。`read_skill_resource` 只分页返回可读文本。图片、字体、Office 模板等二进制文件由脚本或相应的工具直接从沙箱读取。导入和激活不会自动执行文件。
+
+每个技能最多 200 个资源文件，正文和资源合计最多 2 MiB。`SKILL.md` 正文最多 32,768 个字符、500 行。较长的操作细节可以放在相对路径下的 Markdown 文件中，在正文里写明何时读取。
+
 ## 在本机常驻：launchd
 
 在 Mac 上让 `ollupi serve` 用户登录后启动、崩了自动重启，用 launchd。[`examples/launchd`](../examples/launchd) 里有一份 plist 和步骤：token 写在 plist 的 `EnvironmentVariables` 里（文件权限设成 600），日志写到 `~/Library/Logs/ollupi`。桌面端的服务器列表里加一项 `ws://127.0.0.1:7777`，token 填 `<operator-token>.<身份>`。

@@ -574,6 +574,14 @@ func (g *generator) schema(t reflect.Type) (*jsonschema.Schema, error) {
 		}
 	}
 	nullableRefs(s)
+	if t == reflect.TypeFor[SkillFile]() {
+		for _, name := range []string{"text", "data"} {
+			s.Properties[name].Type, s.Properties[name].Types = "string", nil
+			s.OneOf = append(s.OneOf, &jsonschema.Schema{
+				Type: "object", Properties: map[string]*jsonschema.Schema{name: s.Properties[name]}, Required: []string{name},
+			})
+		}
+	}
 	if c, ok := reflect.Zero(t).Interface().(kit.Constrainer); ok {
 		c.Constrain(s)
 	}

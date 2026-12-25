@@ -388,10 +388,13 @@ type SkillFileInfo struct {
 	ByteSize int64  `json:"byteSize"`
 }
 
+// SkillFile carries exactly one of text (including an empty string) or
+// data (base64). The bytes and executable flag survive a read/edit/set cycle.
 type SkillFile struct {
-	Path       string `json:"path"`
-	Text       string `json:"text"`
-	Executable bool   `json:"executable,omitempty"`
+	Path       string  `json:"path"`
+	Text       *string `json:"text,omitempty"`
+	Data       *string `json:"data,omitempty" jsonschema:"Base64-encoded resource bytes."`
+	Executable bool    `json:"executable,omitempty"`
 }
 
 func skillRow(s skill.Skill) SkillRow {

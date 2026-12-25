@@ -1,13 +1,16 @@
 package skills
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"github.com/0xfakeSpike/ollupi/account"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/skill"
@@ -74,10 +77,15 @@ func TestACallReachesOnlyItsUsersSkillsOfItsRole(t *testing.T) {
 		t.Error("the explore subagent read a resource of the main agent")
 	}
 	listed, err := call(ts, "explore-sub-agent", toolListSkills, map[string]any{})
-	if got := listed.Output.(map[string]any)["skills"].([]skill.Skill); err != nil || len(got) != 1 || got[0].Name != "site-login" {
+	if got := listed.Output.(map[string]any)["skills"].([]skill.Summary); err != nil || len(got) != 1 || got[0].Name != "site-login" {
 		t.Errorf("the explore subagent's list: %+v %v", listed, err)
 	}
-	page, err := call(ts, "full-main-agent", toolReadResource, map[string]any{"skill": "deploy", "path": "docs/guide.md"})
+	args := map[string]any{"skill": "deploy", "path": "docs/guide.md"}
+	if _, err := call(ts, "full-main-agent", toolReadResource, args); err == nil {
+		t.Fatal("a new conversation read a resource before activation")
+	}
+	caller := tool.Caller{User: "u", Role: "full-main-agent", ActiveSkills: []string{"deploy"}}
+	page, err := ts.Invoke(context.Background(), tool.Call{Caller: caller, Tool: toolReadResource, Arguments: args})
 	if err != nil || page.Output.(skill.ResourcePage).Text != "guide" {
 		t.Errorf("the main agent's guide: %+v %v", page, err)
 	}
@@ -120,4 +128,85 @@ func TestActivatingASkillPutsItsFilesInTheSandboxOncePerVersion(t *testing.T) {
 	if body, _ := os.ReadFile(script); string(body) != "echo run 2" {
 		t.Errorf("a new version was not written: %q", body)
 	}
+}
+
+func TestSkillSearchPagesOnlyVisibleDescriptions(t *testing.T) {
+	ts, st, _ := setup(t)
+	long := strings.Repeat("资料", 490)
+	for _, name := range []string{"a", "b", "docs", "other"} {
+		put(t, st, "u", skill.Package{Name: name, Description: "Office " + long, Roles: []string{"main"}, Instructions: "secret",
+			Files: []skill.File{{Path: "schemas/word.xsd", Body: []byte("schema")}}})
+	}
+	put(t, st, "v", skill.Package{Name: "a", Description: "Office", Roles: []string{"main"}})
+	put(t, st, "u", skill.Package{Name: "private", Description: "Office", Roles: []string{"sub"}})
+	search := func(args map[string]any) map[string]any {
+		t.Helper()
+		res, err := call(ts, "main", toolListSkills, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(res.Output)
+		for _, field := range []string{"resources", "secret", "schema", "version", "digest", "private"} {
+			if strings.Contains(string(raw), field) {
+				t.Fatal("leaked", field)
+			}
+		}
+		return res.Output.(map[string]any)
+	}
+	for i, want := range []string{"a", "b", "docs", "other"} {
+		out := search(map[string]any{"query": " oFFice ", "offset": i})
+		got := out["skills"].([]skill.Summary)
+		if out["total"] != 4 || len(got) != 1 || got[0].Name != want || got[0].Description != "Office "+long {
+			t.Fatalf("page %d: %v", i, out)
+		}
+		if i < 3 && out["next_offset"] != i+1 || i == 3 && out["next_offset"] != nil {
+			t.Fatal("invalid continuation", out)
+		}
+	}
+	if out := search(map[string]any{"query": "DOCS"}); out["total"] != 1 || out["next_offset"] != nil {
+		t.Fatal(out)
+	}
+	if out := search(map[string]any{"offset": 10}); len(out["skills"].([]skill.Summary)) != 0 || out["next_offset"] != nil {
+		t.Fatal(out)
+	}
+	if _, err := call(ts, "main", toolListSkills, map[string]any{"offset": -1}); err == nil {
+		t.Fatal("accepted negative offset")
+	}
+}
+
+func TestBinaryResourcesReachTheSandboxAndStayOutOfModelText(t *testing.T) {
+	ts, st, _ := setup(t)
+	body := []byte{0x50, 0x4b, 3, 4, 0, 0xff, 0x80, 0}
+	p := skill.Package{Name: "office", Description: "Write documents.", Instructions: "Use the template.", Roles: []string{"main"},
+		Files: []skill.File{{Path: "templates/base.dotx", Body: body}, {Path: "readme.custom", Body: []byte("用法")}}}
+	put(t, st, "u", p)
+	activate := func() {
+		t.Helper()
+		res, err := call(ts, "main", toolActivateSkill, map[string]any{"name": p.Name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := res.Output.(map[string]any)["directory"].(string)
+		name := filepath.Join(dir, p.Files[0].Path)
+		got, err := os.ReadFile(name)
+		if err != nil || !bytes.Equal(got, p.Files[0].Body) {
+			t.Fatalf("binary file: %x %v", got, err)
+		}
+		if st, err := os.Stat(name); err != nil || st.Mode().Perm()&0111 != 0 {
+			t.Fatal("resource became executable", err)
+		}
+	}
+	activate()
+	read := func(path string) (kit.Result, error) {
+		return ts.Invoke(context.Background(), tool.Call{Caller: tool.Caller{User: "u", Role: "main", ActiveSkills: []string{p.Name}}, Tool: toolReadResource, Arguments: map[string]any{"skill": p.Name, "path": path}})
+	}
+	if res, err := read(p.Files[0].Path); err == nil || !strings.Contains(err.Error(), "sandbox") || res.Output != nil {
+		t.Fatalf("binary returned as model text: %v %v", res, err)
+	}
+	if res, err := read(p.Files[1].Path); err != nil || res.Output.(skill.ResourcePage).Text != "用法" {
+		t.Fatalf("custom text file: %v %v", res, err)
+	}
+	body[6]++
+	put(t, st, "u", p)
+	activate()
 }

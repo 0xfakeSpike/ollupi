@@ -564,8 +564,11 @@ func TestLargeSkillCatalogKeepsNamesAndOffersFullDescriptions(t *testing.T) {
 	if strings.Contains(w.listSkills(catalog, false), agent.ListSkillsTool) {
 		t.Error("suggested an unavailable tool")
 	}
-	if !strings.Contains(wide.listSkills(catalog, true), catalog[0].Description) {
-		t.Error("abbreviated a catalog that fit")
+	if !strings.Contains(wide.listSkills(catalog, false), catalog[0].Description) {
+		t.Error("abbreviated a catalog that fit without a way to retrieve it")
+	}
+	if got := wide.listSkills(catalog, true); strings.Contains(got, catalog[0].Description) || !strings.Contains(got, agent.ListSkillsTool) {
+		t.Error("long descriptions should stay on demand even with a wide window")
 	}
 }
 
@@ -576,5 +579,42 @@ func TestOnlyAModelWithSmallResponsesIsToldToSplitItsWork(t *testing.T) {
 		if strings.Contains(system, split) != want {
 			t.Errorf("with %d output tokens the prompt says %q: %v, want %v", output, split, !want, want)
 		}
+	}
+}
+
+func TestSkillCatalogPrefersAllNamesAndCountsOverflow(t *testing.T) {
+	w := Window{inputTokens: 4096}
+	var skills []Skill
+	for i := range 500 {
+		skills = append(skills, Skill{Name: fmt.Sprintf("skill-%03d", i), Description: strings.Repeat("查找资料", 30)})
+	}
+	for _, count := range []int{62, 500} {
+		for _, canList := range []bool{false, true} {
+			got := w.listSkills(skills[:count], canList)
+			visible := strings.Count(got, "skill-")
+			if llm.EstimateTokens(got) > percentOf(w.inputTokens, skillPercent) || strings.Contains(got, agent.ListSkillsTool) != canList {
+				t.Fatalf("catalog %q", got)
+			}
+			if count == 62 && visible != count || count == 500 && !strings.Contains(got, fmt.Sprintf("[%d more skills]", count-visible)) {
+				t.Fatalf("visible %d/%d: %s", visible, count, got)
+			}
+		}
+	}
+}
+
+func TestActiveSkillsFollowTheInstructionBudget(t *testing.T) {
+	w := Window{inputTokens: 4096}
+	load := func(id, name string) conversation.Item {
+		return conversation.Item{ID: id, Kind: conversation.ItemToolCall, Status: conversation.Done, Result: &conversation.Result{Artifacts: []conversation.Artifact{
+			{Kind: SkillArtifact, Name: name, Content: strings.Repeat("文", 400)},
+		}}}
+	}
+	items := []conversation.Item{load("old", "word"), load("new", "slides")}
+	if got := w.ActiveSkills(items); !slices.Equal(got, []string{"slides"}) {
+		t.Fatal(got)
+	}
+	items = append(items, load("reload", "word"))
+	if got := w.ActiveSkills(items); !slices.Equal(got, []string{"word"}) {
+		t.Fatal(got)
 	}
 }

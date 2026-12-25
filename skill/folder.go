@@ -10,8 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -25,10 +25,11 @@ const Instructions = "SKILL.md"
 
 // Read reads the skill in fsys, a folder called name, which must be the
 // skill's own name. The package has no roles: which agents have the skill
-// is the reader's to say. skipped are the files ollupi keeps none of: those
-// that are not UTF-8 text, and links.
+// is the reader's to say. Non-regular entries such as symlinks are
+// reported in skipped. Hidden paths are ignored.
 func Read(fsys fs.FS, name string) (p Package, skipped []string, err error) {
 	var files []File
+	var resourceBytes int64
 	err = fs.WalkDir(fsys, ".", func(at string, e fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
@@ -38,7 +39,7 @@ func Read(fsys fs.FS, name string) (p Package, skipped []string, err error) {
 		case strings.HasPrefix(e.Name(), ".") && e.IsDir():
 			// Hidden folders are a tool's, not the skill's.
 			return fs.SkipDir
-		case e.IsDir():
+		case e.IsDir() || strings.HasPrefix(e.Name(), "."):
 			return nil
 		case !e.Type().IsRegular():
 			skipped = append(skipped, at)
@@ -47,6 +48,14 @@ func Read(fsys fs.FS, name string) (p Package, skipped []string, err error) {
 		info, err := e.Info()
 		if err != nil {
 			return err
+		}
+		// This folder can contain arbitrarily large binary files. Enforce
+		// the package budget before reading them into memory.
+		if at != Instructions {
+			if info.Size() > MaxBytes-resourceBytes {
+				return fmt.Errorf("%w: resources exceed %d bytes at %q", ErrInvalid, MaxBytes, at)
+			}
+			resourceBytes += info.Size()
 		}
 		body, err := fs.ReadFile(fsys, at)
 		if err != nil {
@@ -64,7 +73,7 @@ func Read(fsys fs.FS, name string) (p Package, skipped []string, err error) {
 
 // FromFiles reads the skill in a folder called name holding files, by their
 // paths in it, as Read does a folder: the SKILL.md is the instructions, and
-// the files ollupi keeps none of (hidden, not UTF-8 text) are skipped.
+// hidden paths are ignored. File contents are kept byte for byte.
 func FromFiles(name string, files []File) (p Package, skipped []string, err error) {
 	var raw []byte
 	found := false
@@ -76,7 +85,10 @@ func FromFiles(name string, files []File) (p Package, skipped []string, err erro
 	if !found {
 		return Package{}, nil, fmt.Errorf("%w: the folder has no %s", ErrInvalid, Instructions)
 	}
-	fm, instructions, err := parse(string(raw))
+	if !utf8.Valid(raw) {
+		return Package{}, nil, fmt.Errorf("%w: %s is not valid UTF-8", ErrInvalid, Instructions)
+	}
+	fm, instructions, err := parse(strings.TrimPrefix(string(raw), "\uFEFF"))
 	if err != nil {
 		return Package{}, nil, fmt.Errorf("%w: %s: %w", ErrInvalid, Instructions, err)
 	}
@@ -93,23 +105,13 @@ func FromFiles(name string, files []File) (p Package, skipped []string, err erro
 		hidden := slices.ContainsFunc(strings.Split(f.Path, "/"), func(part string) bool { return strings.HasPrefix(part, ".") })
 		switch {
 		case f.Path == Instructions || hidden:
-		case !text(f.Path) || !utf8.Valid(f.Body):
+		case checkFile(f) != nil:
 			skipped = append(skipped, f.Path)
 		default:
 			p.Files = append(p.Files, f)
 		}
 	}
 	return p, skipped, nil
-}
-
-// text is whether ollupi keeps a file of this name: it takes the text files
-// an agent reads, by their extension.
-func text(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".go", ".py", ".js", ".ts", ".sh":
-		return true
-	}
-	return false
 }
 
 type frontmatter struct {
@@ -162,9 +164,12 @@ func Starter(dir string, roles []string) func() ([]Package, error) {
 			if err != nil {
 				return nil, err
 			}
-			p, _, err := Read(sub, e.Name())
+			p, skipped, err := Read(sub, e.Name())
 			if err != nil {
 				return nil, fmt.Errorf("starter skill %s: %w", e.Name(), err)
+			}
+			if len(skipped) > 0 {
+				slog.Warn("starter skill skipped resources", "skill", e.Name(), "paths", skipped)
 			}
 			p.Roles = roles
 			out = append(out, p)

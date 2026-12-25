@@ -22,6 +22,19 @@ type skillPartRow struct {
 	ByteSize int64
 }
 
+// SkillCatalog is the per-model-call path. Only activation and management
+// need the files, instructions or other roles of a skill.
+func (r reader) SkillCatalog(owner, role string) ([]skill.Summary, error) {
+	var catalog []skill.Summary
+	err := r.g.Raw(`SELECT s.name, s.description FROM skills s
+        JOIN skill_roles r ON r.user_id = s.user_id AND r.name = s.name
+        WHERE s.user_id = ? AND r.role = ? ORDER BY s.name`, owner, role).Scan(&catalog).Error
+	if err != nil {
+		return nil, fmt.Errorf("store: skill catalog of user %s: %w", owner, err)
+	}
+	return catalog, nil
+}
+
 func (r reader) Skills(owner string) ([]skill.Skill, error) {
 	var rows []skillRow
 	err := r.g.Raw("SELECT name, description, version, digest FROM skills WHERE user_id = ? ORDER BY name", owner).Scan(&rows).Error

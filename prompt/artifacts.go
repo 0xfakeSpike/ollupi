@@ -2,15 +2,17 @@ package prompt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/skill"
 )
 
 const SkillArtifact = "agent_skill"
 
-const maxArtifactRunes = 20000
+const maxArtifactRunes = skill.MaxInstructionRunes
 
 func (w Window) CheckArtifacts(artifacts []conversation.Artifact) error {
 	if len(artifacts) == 0 {
@@ -43,4 +45,17 @@ func renderArtifacts(artifacts []conversation.Artifact) string {
 		parts = append(parts, renderArtifact(a))
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// ActiveSkills uses the same checkpoint, reload and budget decisions as
+// the transcript. A skill whose instructions were omitted must be reloaded.
+func (w Window) ActiveSkills(items []conversation.Item) []string {
+	var names []string
+	for key, a := range newObservations(items, w.artifactBudget()).active {
+		if key[0] == SkillArtifact && a.shown {
+			names = append(names, key[1])
+		}
+	}
+	slices.Sort(names)
+	return names
 }

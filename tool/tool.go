@@ -67,15 +67,16 @@ type Annotations struct {
 func (a Annotations) OpenWorld() bool { return a.OpenWorldHint == nil || *a.OpenWorldHint }
 
 type Caller struct {
-	User        string
-	Thread      string
-	Workspace   string
-	Environment string
-	Root        string
-	Subagent    bool
-	Role        string
-	Item        string
-	Deferred    []string
+	User         string
+	Thread       string
+	Workspace    string
+	Environment  string
+	Root         string
+	Subagent     bool
+	Role         string
+	Item         string
+	Deferred     []string
+	ActiveSkills []string `json:",omitempty"`
 }
 
 type Call struct {

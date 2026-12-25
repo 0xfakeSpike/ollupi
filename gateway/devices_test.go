@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
 	"github.com/0xfakeSpike/ollupi/store"
@@ -128,10 +130,73 @@ func TestAClientSendsASkillFolderForOllupiToRead(t *testing.T) {
 		{Path: "logo.png", Data: b64("\x89PNG")}, {Path: ".git/HEAD", Data: b64("ref")},
 	}}, &parsed)
 	s := parsed.Skill
-	if s.Name != "draw" || s.Version != "2" || s.Instructions != "Draw it." || len(s.Files) != 1 || !s.Files[0].Executable || !slices.Equal(parsed.Skipped, []string{"logo.png"}) {
+	if s.Name != "draw" || s.Version != "2" || s.Instructions != "Draw it." || len(s.Files) != 2 || !s.Files[0].Executable || s.Files[1].Data == nil || *s.Files[1].Data != b64("\x89PNG") || len(parsed.Skipped) != 0 {
 		t.Fatalf("parsed %+v", parsed)
 	}
 	if m := c.reply("skill/parse", SkillParseParams{Folder: "other", Files: []SkillFolderFile{{Path: "SKILL.md", Data: b64(md)}}}); m.Error == nil || m.Error.Code != jsonrpc.CodeInvalidParams {
 		t.Errorf("a folder named otherwise: %+v", m)
+	}
+}
+
+func TestSkillResourceRoundTrip(t *testing.T) {
+	_, c := connect(t)
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	files := []SkillFolderFile{{Path: "SKILL.md", Data: b64("\uFEFF---\nname: office\ndescription: Edit documents.\n---\nRead the templates.")}}
+	want := []SkillFile{
+		{Path: "templates/comments.xml", Text: new("<note>批注</note>\r\n")},
+		{Path: "schemas/office.XSD", Text: new("<schema/>")},
+		{Path: "data.csv", Text: new("a,b\n1,2")},
+		{Path: "example.ipynb", Text: new(`{"cells":[]}`)},
+		{Path: "scripts/check.mjs", Text: new("export default 0"), Executable: true},
+		{Path: "font.unknown", Data: new(b64("\x00\x01\xff\xfe"))},
+		{Path: "template.dotx", Data: new(b64("PK\x03\x04\x00\xff"))},
+		{Path: "noext", Data: new(b64("a\x00b")), Executable: true},
+		{Path: "misleading.txt", Data: new(b64("\xff"))},
+		{Path: "empty", Text: new("")},
+	}
+	for _, f := range want {
+		var data string
+		if f.Text != nil {
+			data = b64(*f.Text)
+		} else {
+			data = *f.Data
+		}
+		files = append(files, SkillFolderFile{Path: f.Path, Data: data, Executable: f.Executable})
+	}
+	var parsed SkillParseResult
+	c.call("skill/parse", SkillParseParams{Folder: "office", Files: files}, &parsed)
+	if !reflect.DeepEqual(parsed.Skill.Files, want) || len(parsed.Skipped) != 0 {
+		t.Fatalf("parsed %+v", parsed)
+	}
+	s := parsed.Skill
+	set := SkillSetParams{Name: s.Name, Description: s.Description, Instructions: s.Instructions, Roles: []agent.Name{agent.FullMain}, Files: s.Files}
+	var saved SkillResult
+	c.call("skill/set", set, &saved)
+	var read SkillReadResult
+	c.call("skill/read", SkillNameParams{Name: s.Name}, &read)
+	if len(read.Files) != len(want) {
+		t.Fatal(read.Files)
+	}
+	for _, f := range want {
+		if !slices.ContainsFunc(read.Files, func(g SkillFile) bool { return reflect.DeepEqual(f, g) }) {
+			t.Errorf("lost resource %+v", f)
+		}
+	}
+	set.Files = read.Files
+	var resaved SkillResult
+	c.call("skill/set", set, &resaved)
+	if saved.Skill.Digest != resaved.Skill.Digest {
+		t.Error("read/set changed the skill digest")
+	}
+	for _, bad := range []SkillFile{
+		{Path: "missing"},
+		{Path: "ambiguous", Text: new(""), Data: new(b64("two"))},
+		{Path: "invalid", Data: new("not base64!")},
+		{Path: "../escape", Data: new(b64("\xff"))},
+	} {
+		set.Files = []SkillFile{bad}
+		if m := c.reply("skill/set", set); m.Error == nil || m.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Errorf("accepted %+v", bad)
+		}
 	}
 }

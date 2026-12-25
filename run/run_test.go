@@ -15,13 +15,18 @@ import (
 	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
 	"github.com/0xfakeSpike/ollupi/memory"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/0xfakeSpike/ollupi/prompt"
+	"github.com/0xfakeSpike/ollupi/skill"
 	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/0xfakeSpike/ollupi/store/sqlite"
 	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/0xfakeSpike/ollupi/tool/builtin/skills"
+	"github.com/0xfakeSpike/ollupi/tool/kit"
 )
 
 type model struct {
@@ -996,5 +1001,53 @@ func TestMemoryDoesNotLeakIntoANewRequestOrPastCompaction(t *testing.T) {
 			return answer("done")
 		}
 		f.run("th")
+	}
+}
+
+func TestSkillDiscoveryActivationAndReadInOneTurn(t *testing.T) {
+	f := setup(t, nil)
+	box, err := harnessbox.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { box.Close() })
+	provider := skills.New(f.st, func(context.Context, string, string) (sandbox.Box, error) { return box, nil })
+	f.r.tools = func(ctx context.Context, _ string) (tool.Set, error) { return kit.New(ctx, nil, provider) }
+	f.ask("th", "Check a document.")
+	f.update(func(tx store.Tx) error {
+		return tx.PutSkill("u", skill.Package{Name: "word", Roles: []string{string(agent.FullMain)}, Description: "Check documents.",
+			Instructions: "Read the schema.", Files: []skill.File{{Path: "word.xsd", Body: []byte("示例数据")}}})
+	})
+	calls := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		calls++
+		switch calls {
+		case 1:
+			raw, _ := json.Marshal(req.Messages)
+			if !strings.Contains(string(raw), "Check documents.") || strings.Contains(string(raw), "word.xsd") || strings.Contains(string(raw), "Read the schema.") {
+				t.Error("expected only a summary at discovery")
+			}
+			return reply("", llm.ToolCall{ID: "list", Name: agent.ListSkillsTool, Arguments: `{"query":"WORD","limit":1}`})
+		case 2:
+			return reply("", llm.ToolCall{ID: "activate", Name: "activate_skill", Arguments: `{"name":"word"}`},
+				llm.ToolCall{ID: "read", Name: agent.ReadSkillResourceTool, Arguments: `{"skill":"word","path":"word.xsd","limit_runes":2}`})
+		}
+		return answer("done")
+	}
+	f.run("th")
+	v := f.view("th")
+	if len(v.Items) != 5 || calls != 3 {
+		t.Fatalf("items %s calls %d", kinds(v), calls)
+	}
+	list, activate, read := v.Items[1].Result, v.Items[2].Result, v.Items[3].Result
+	if list == nil || !strings.Contains(string(list.Output), "Check documents.") || strings.Contains(string(list.Output), "word.xsd") {
+		t.Fatalf("list: %+v", list)
+	}
+	if activate == nil || len(activate.Artifacts) != 1 || !strings.Contains(string(activate.Output), "word.xsd") || strings.Contains(string(activate.Output), "示例数据") {
+		t.Fatalf("activation: %+v", activate)
+	}
+	var page skill.ResourcePage
+	if read == nil || json.Unmarshal(read.Output, &page) != nil || page.Text != "示例" || page.NextOffsetRunes != 2 || page.EOF {
+		t.Fatalf("read: %+v", read)
 	}
 }

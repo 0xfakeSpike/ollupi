@@ -39,7 +39,7 @@ const fullMainRules = mainGoal + `
 // to one reaches them all.
 const (
 	ExactNames   = "- Tool names and argument schemas are exact. Never invent tools, skills, or argument fields. Provider ids and skill names are not tool names."
-	SkillsRule   = "- AVAILABLE SKILLS lists workspace procedures, which may carry the project's conventions. Call activate_skill to load one when it applies; once loaded, its instructions stay available. Use read_skill_resource only for a resource listed by an active skill."
+	SkillsRule   = "- AVAILABLE SKILLS lists workspace procedures, which may carry the project's conventions. Call activate_skill when one applies. Reload it if its instructions were omitted. Use read_skill_resource for specific files listed by an active skill."
 	ProgressRule = "- Before each tool call, write one short sentence in the user's language saying what you are about to do. It is shown to the user as progress. Do not expose private reasoning."
 	// PrivateData ends with the places nothing private may go; each role names its own.
 	PrivateData = "- Use personal information only for the task at hand, and never copy credentials, API keys, cookies, private tokens, or unrelated private data into tool arguments"
@@ -85,7 +85,7 @@ const compactMainRules = mainGoal + `
 - Before a tool call, say in one short sentence what you are doing.
 - For code, keep the requested interface and test it as a caller would. Check each required outcome before claiming success.
 ` + delegationRules + `
-- Your context is small: read only the lines you need and keep command output short.
+- Your context is small: read only the lines you need and keep command output short. Use activate_skill for applicable AVAILABLE SKILLS.
 - Base every claim on tool results. When a call fails, read the error; repeat a write, a send or a submit only after checking what it already did and changing what made it fail.
 
 # Safety

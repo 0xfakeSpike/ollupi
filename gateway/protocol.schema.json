@@ -4039,15 +4039,43 @@
         "text": {
           "type": "string"
         },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded resource bytes."
+        },
         "executable": {
           "type": "boolean"
         }
       },
       "required": [
-        "path",
-        "text"
+        "path"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "string",
+              "description": "Base64-encoded resource bytes."
+            }
+          },
+          "required": [
+            "data"
+          ]
+        }
+      ]
     },
     "SkillFileInfo": {
       "type": "object",

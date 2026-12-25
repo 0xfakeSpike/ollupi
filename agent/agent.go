@@ -43,6 +43,7 @@ const (
 	ReadOutputTool        = "read_tool_output"
 	LoadToolsTool         = "load_tools"
 	ListSkillsTool        = "list_skills"
+	ReadSkillResourceTool = "read_skill_resource"
 	FindConversationsTool = "find_conversations"
 	ReadTraceTool         = "read_conversation_trace"
 	LoaderProvider        = "deferred_tools"

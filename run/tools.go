@@ -210,9 +210,16 @@ func (r *Runner) toolBatch(s *step, calls []conversation.Item) *ToolBatch {
 	for parallel(s, calls[0]) && n < min(len(calls), maxParallelCalls) && parallel(s, calls[n]) {
 		n++
 	}
+	caller := s.caller("")
+	for _, it := range calls[:n] {
+		if it.Call.Tool == agent.ReadSkillResourceTool {
+			caller.ActiveSkills = s.window.ActiveSkills(s.items)
+			break
+		}
+	}
 	return &ToolBatch{
 		runner: r,
-		th:     s.th, turn: s.turn, window: s.window, set: s.set, caller: s.caller(""),
+		th:     s.th, turn: s.turn, window: s.window, set: s.set, caller: caller,
 		items: slices.Clone(calls[:n]), results: make([]tool.Result, n), started: make([]bool, n),
 	}
 }
@@ -253,6 +260,7 @@ func (b *ToolBatch) Invoke(ctx context.Context, i int) error {
 	caller := b.caller
 	caller.Item = it.ID
 	caller.Deferred = slices.Clone(caller.Deferred)
+	caller.ActiveSkills = slices.Clone(caller.ActiveSkills)
 	c := tool.Call{Caller: caller, Tool: it.Call.Tool, Arguments: args, Prepared: it.Call.Prepared}
 	if err := ctx.Err(); err != nil {
 		return err

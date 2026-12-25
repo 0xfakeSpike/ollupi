@@ -361,19 +361,13 @@ func latestUserText(items []conversation.Item) string {
 }
 
 func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
-	var found []skill.Skill
+	var skills []skill.Summary
 	err := r.st.Read(ctx, func(rd store.Reader) (err error) {
-		found, err = rd.Skills(s.th.User)
+		skills, err = rd.SkillCatalog(s.th.User, string(s.role.Name))
 		return err
 	})
 	if err != nil {
 		return prompt.Context{}, fmt.Errorf("run: the skills of %s: %w", s.role.Name, err)
-	}
-	var skills []prompt.Skill
-	for _, f := range found {
-		if slices.Contains(f.Roles, string(s.role.Name)) {
-			skills = append(skills, prompt.Skill{Name: f.Name, Description: f.Description})
-		}
 	}
 	system := prompt.System{Role: s.role, Agent: r.name, Prompt: r.prompt, Skills: skills, Instructions: s.workspace.Instructions}
 	system.Tools = s.sent

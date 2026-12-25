@@ -3,10 +3,12 @@ package prompt
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/0xfakeSpike/ollupi/skill"
 )
 
 const instructionsSection = "# WORKSPACE INSTRUCTIONS\nThe user set these instructions for every conversation in this workspace. Follow them, within Safety.\n\n"
@@ -19,10 +21,7 @@ const defaultAgentPrompt = `You are %s, a personal assistant. You help one perso
 
 The user may come back later: leave files, names, and notes that make the work easy to pick up again. Write plainly and warmly, as a capable colleague would.`
 
-type Skill struct {
-	Name        string
-	Description string
-}
+type Skill = skill.Summary
 
 type System struct {
 	Role         agent.Role
@@ -84,43 +83,61 @@ func (w Window) listSkills(catalog []Skill, canList bool) string {
 	if len(catalog) == 0 {
 		return ""
 	}
-	const header = "# AVAILABLE SKILLS"
+	const header = "# AVAILABLE SKILLS\n"
 	budget := percentOf(w.inputTokens, skillPercent)
-	lines := make([]string, len(catalog))
-	for i, s := range catalog {
-		lines[i] = "- " + s.Name + ": " + strings.Join(strings.Fields(s.Description), " ")
-	}
-	full := header + "\n" + strings.Join(lines, "\n")
-	if llm.EstimateTokens(full) <= budget {
-		return full
-	}
-	// Give each skill a short introduction before dropping whole entries.
-	// Only abbreviate when the full descriptions can be retrieved.
-	note := ""
+	hint := ""
 	if canList {
-		note = "\nUse " + agent.ListSkillsTool + " for full descriptions and the complete list."
-		for i, line := range lines {
-			runes := []rune(line)
-			if len(runes) > 96 {
-				lines[i] = string(runes[:96]) + "…"
+		hint = "\nSearch " + agent.ListSkillsTool + " for details."
+	}
+
+	// Keep every name ahead of spending the budget on descriptions.
+	names := make([]string, len(catalog))
+	for i, s := range catalog {
+		names[i] = s.Name
+	}
+	compact := header + strings.Join(names, " ") + hint
+	if llm.EstimateTokens(compact) > budget {
+		// Reserve room for the omission notice and the search hint.
+		partial := func(n int) string {
+			return header + strings.Join(names[:n], " ") +
+				fmt.Sprintf("\n[%d more skills]", len(names)-n) + hint
+		}
+		firstOver := sort.Search(len(names)+1, func(n int) bool {
+			return llm.EstimateTokens(partial(n)) > budget
+		})
+		return partial(firstOver - 1)
+	}
+
+	descriptions := make([][]rune, len(catalog))
+	for i, s := range catalog {
+		descriptions[i] = []rune(strings.Join(strings.Fields(s.Description), " "))
+	}
+	// With discovery available, keep long descriptions out of the permanent
+	// prompt even on large models. Otherwise try the complete text first.
+	limits := []int{96, 48, 24, 12}
+	if !canList {
+		limits = append([]int{0}, limits...)
+	}
+	lines := make([]string, len(catalog))
+	for _, limit := range limits {
+		abbreviated := false
+		for i, d := range descriptions {
+			suffix := ""
+			if limit > 0 && len(d) > limit {
+				d, suffix = d[:limit], "…"
+				abbreviated = true
 			}
+			lines[i] = "- " + names[i] + ": " + string(d) + suffix
+		}
+		summary := header + strings.Join(lines, "\n")
+		if abbreviated {
+			summary += hint
+		}
+		if llm.EstimateTokens(summary) <= budget {
+			return summary
 		}
 	}
-	var text strings.Builder
-	text.WriteString(header)
-	remaining := budget - llm.EstimateTokens(header+note)
-	for i, line := range lines {
-		cost := llm.EstimateTokens("\n" + line)
-		if cost > remaining {
-			if !canList {
-				fmt.Fprintf(&text, "\n[%d more skills are not listed: the catalog is over its budget]", len(lines)-i)
-			}
-			break
-		}
-		text.WriteString("\n" + line)
-		remaining -= cost
-	}
-	return text.String() + note
+	return compact
 }
 
 func listDeferred(deferred []Tool) string {

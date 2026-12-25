@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,19 +15,27 @@ import (
 )
 
 const (
-	maxDescriptionRunes   = 1024
-	maxInstructionRunes   = 20000
-	maxInstructionLines   = 500
-	defaultResourceRunes  = 12000
-	MaxResourceRunes      = 30000
-	MaxBytes              = 2 << 20
-	maxFiles              = 200
-	skillInstructionsFile = "SKILL.md"
+	maxDescriptionRunes  = 1024
+	MaxInstructionRunes  = 32768
+	maxInstructionLines  = 500
+	defaultResourceRunes = 12000
+	MaxResourceRunes     = 30000
+	MaxBytes             = 2 << 20
+	maxFiles             = 200
+	// DigestFile belongs to the sandbox cache, never to the package.
+	DigestFile = ".digest"
 )
 
 var ErrInvalid = errors.New("invalid skill")
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// Summary is all a model sees during discovery. Files and instructions
+// belong to a single activated skill.
+type Summary struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
 
 type Skill struct {
 	Name         string     `json:"name"`
@@ -40,7 +48,7 @@ type Skill struct {
 }
 
 type Resource struct {
-	Path     string `json:"path"`
+	Path     string `json:"io/fs"`
 	ByteSize int64  `json:"byte_size"`
 }
 
@@ -61,7 +69,7 @@ type Package struct {
 
 type ResourcePage struct {
 	Skill           string `json:"skill"`
-	Path            string `json:"path"`
+	Path            string `json:"io/fs"`
 	Text            string `json:"text"`
 	OffsetRunes     int    `json:"offset_runes"`
 	LimitRunes      int    `json:"limit_runes"`
@@ -90,8 +98,8 @@ func (p Package) check(roles []string) error {
 	if strings.TrimSpace(p.Instructions) == "" {
 		return errors.New("instructions are required")
 	}
-	if utf8.RuneCountInString(p.Instructions) > maxInstructionRunes {
-		return fmt.Errorf("instructions exceed %d runes; move details into files", maxInstructionRunes)
+	if utf8.RuneCountInString(p.Instructions) > MaxInstructionRunes {
+		return fmt.Errorf("instructions exceed %d runes; move details into files", MaxInstructionRunes)
 	}
 	if lines := strings.Count(p.Instructions, "\n") + 1; lines > maxInstructionLines {
 		return fmt.Errorf("instructions have %d lines; maximum is %d", lines, maxInstructionLines)
@@ -128,21 +136,28 @@ func (p Package) check(roles []string) error {
 	return nil
 }
 
+// Resources are opaque bytes. Validate the destination independently of
+// the file format, including names reserved by the skill and sandbox.
 func checkFile(f File) error {
-	local := filepath.IsLocal(filepath.FromSlash(f.Path)) && path.Clean(f.Path) == f.Path && !strings.Contains(f.Path, `\`)
-	if !local {
+	if !fs.ValidPath(f.Path) || f.Path == "." || !filepath.IsLocal(filepath.FromSlash(f.Path)) || strings.ContainsAny(f.Path, "\\\x00") {
 		return fmt.Errorf("file %q must be a relative path inside the skill", f.Path)
 	}
-	if f.Path == skillInstructionsFile {
-		return fmt.Errorf("%s is the instructions, not a file", skillInstructionsFile)
-	}
-	if !isReadableResource(f.Path) {
-		return fmt.Errorf("file %q is not a readable text file", f.Path)
-	}
-	if !utf8.Valid(f.Body) {
-		return fmt.Errorf("file %q is not valid UTF-8", f.Path)
+	root, _, _ := strings.Cut(f.Path, "/")
+	if root == Instructions || strings.EqualFold(root, DigestFile) {
+		return fmt.Errorf("file %q uses a reserved skill path", f.Path)
 	}
 	return nil
+}
+
+// IsText selects the wire representation and whether the model can read a
+// resource as text. It never determines whether the file can be installed.
+func IsText(body []byte) bool {
+	for _, b := range body {
+		if b < 0x20 && b != '\t' && b != '\n' && b != '\r' && b != '\f' || b == 0x7f {
+			return false
+		}
+	}
+	return utf8.Valid(body)
 }
 
 func (p Package) Skill() Skill {
@@ -176,14 +191,5 @@ func Page(skill, resourcePath string, body []byte, offset, limit int) ResourcePa
 		TotalRunes:      len(runes),
 		NextOffsetRunes: end,
 		EOF:             end >= len(runes),
-	}
-}
-
-func isReadableResource(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".go", ".py", ".js", ".ts", ".sh":
-		return true
-	default:
-		return false
 	}
 }

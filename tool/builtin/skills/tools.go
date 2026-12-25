@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/prompt"
 	"github.com/0xfakeSpike/ollupi/skill"
@@ -24,8 +26,7 @@ const (
 	providerName      = "skills"
 	toolListSkills    = agent.ListSkillsTool
 	toolActivateSkill = "activate_skill"
-	toolReadResource  = "read_skill_resource"
-	digestFile        = ".digest"
+	toolReadResource  = agent.ReadSkillResourceTool
 )
 
 type Provider struct {
@@ -46,38 +47,88 @@ func (*Provider) Name() (string, string) {
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 	switch c.Tool {
 	case toolListSkills:
-		var all []skill.Skill
-		err := p.st.Read(ctx, func(rd store.Reader) (err error) {
-			all, err = rd.Skills(c.User)
-			return err
-		})
-		if err != nil {
-			return kit.Result{}, err
-		}
-		own := make([]skill.Skill, 0, len(all))
-		for _, s := range all {
-			if slices.Contains(s.Roles, c.Role) {
-				own = append(own, s)
-			}
-		}
-		return kit.Result{Output: map[string]any{"skills": own}}, nil
+		return p.list(ctx, c)
 	case toolActivateSkill:
 		return p.activate(ctx, c)
 	}
 	return p.readResource(ctx, c.Caller, c.Arguments)
 }
 
+const (
+	defaultPageSize = 20
+	maxPageSize     = 50
+	// Leave space for pagination metadata and JSON indentation. Always
+	// return at least one complete match, even for long descriptions.
+	pageTokens = 1500
+)
+
+type listArgs struct {
+	Query  string `json:"query,omitempty" jsonschema:"Case-insensitive substring of the name or description."`
+	Offset int    `json:"offset,omitempty" jsonschema:"Use next_offset to continue the same search."`
+	Limit  int    `json:"limit,omitempty" jsonschema:"Maximum matches per page (default 20)."`
+}
+
+func (listArgs) Constrain(s *jsonschema.Schema) {
+	s.Properties["offset"].Minimum = jsonschema.Ptr(0.0)
+	s.Properties["limit"].Minimum = jsonschema.Ptr(1.0)
+	s.Properties["limit"].Maximum = jsonschema.Ptr(float64(maxPageSize))
+}
+
+func (p *Provider) list(ctx context.Context, c tool.Call) (kit.Result, error) {
+	args, err := kit.DecodeArguments[listArgs](c.Arguments)
+	if err != nil {
+		return kit.Result{}, err
+	}
+	if args.Offset < 0 || args.Limit < 0 || args.Limit > maxPageSize {
+		return kit.Result{}, errors.New("skills: invalid offset or limit")
+	}
+	if args.Limit == 0 {
+		args.Limit = defaultPageSize
+	}
+	var catalog []skill.Summary
+	err = p.st.Read(ctx, func(rd store.Reader) (err error) {
+		catalog, err = rd.SkillCatalog(c.User, c.Role)
+		return err
+	})
+	if err != nil {
+		return kit.Result{}, err
+	}
+
+	query := strings.ToLower(strings.TrimSpace(args.Query))
+	page := make([]skill.Summary, 0, args.Limit)
+	total, remaining := 0, pageTokens
+	for _, s := range catalog {
+		if query != "" && !strings.Contains(s.Name, query) && !strings.Contains(strings.ToLower(s.Description), query) {
+			continue
+		}
+		total++
+		if total <= args.Offset || len(page) == args.Limit || remaining <= 0 {
+			continue
+		}
+		raw, _ := json.MarshalIndent(s, "    ", "  ")
+		remaining -= llm.EstimateTokens(string(raw)) + 2
+		if remaining >= 0 || len(page) == 0 {
+			page = append(page, s)
+		}
+	}
+	out := map[string]any{"skills": page, "total": total}
+	if next := args.Offset + len(page); next < total {
+		out["next_offset"] = next
+	}
+	return kit.Result{Output: out}, nil
+}
+
 func ownSkill(rd store.Reader, c tool.Caller, name string) (skill.Skill, error) {
 	s, err := rd.Skill(c.User, name)
 	missing := errors.Is(err, store.ErrNotFound) || err == nil && !slices.Contains(s.Roles, c.Role)
 	if missing {
-		return skill.Skill{}, fmt.Errorf("skills: you have no skill named %q; use a name from AVAILABLE SKILLS", name)
+		return skill.Skill{}, fmt.Errorf("skills: you have no skill named %q; use an exact skill name", name)
 	}
 	return s, err
 }
 
 type activateArgs struct {
-	Name string `json:"name" jsonschema:"Exact skill name from AVAILABLE SKILLS."`
+	Name string `json:"name" jsonschema:"Exact skill name from AVAILABLE SKILLS or list_skills."`
 }
 
 type resourceArgs struct {
@@ -99,19 +150,20 @@ func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 		{
 			Name:        toolListSkills,
 			Annotations: read,
-			Description: "List available Agent Skills and their supporting resource files.",
-			InputSchema: kit.InputSchema[struct{}](),
+			Description: "Search available skills by name or description. Returns full descriptions in pages. Use activate_skill for instructions and file paths.",
+			InputSchema: kit.InputSchema[listArgs](),
 		},
 		{
 			Name:        toolActivateSkill,
+			Serial:      true, // Commit the activation before a subsequent resource read.
 			Annotations: read,
-			Description: "Activate one exact Agent Skill. Its complete SKILL.md instructions remain active for the conversation, and its resource files are put in the sandbox, in the directory it returns.",
+			Description: "Load a skill by exact name. Returns instructions and a file list, placing files in the sandbox directory it reports. Reload if instructions were omitted.",
 			InputSchema: kit.InputSchema[activateArgs](),
 		},
 		{
 			Name:        toolReadResource,
 			Annotations: read,
-			Description: "Read a supporting UTF-8 resource from an activated Agent Skill. Use only paths listed for that skill.",
+			Description: "Read a UTF-8 text file from an active skill. Use binary files directly in the sandbox directory returned by activate_skill.",
 			InputSchema: kit.InputSchema[resourceArgs](),
 		},
 	}, nil
@@ -167,7 +219,7 @@ func (p *Provider) place(ctx context.Context, c tool.Caller, s skill.Skill, file
 		return "", fmt.Errorf("skills: the sandbox has no folder to put the files of %s in", s.Name)
 	}
 	dir := filepath.Join(roots[0], ".ollupi", "skills", s.Name)
-	marker := filepath.Join(dir, digestFile)
+	marker := filepath.Join(dir, skill.DigestFile)
 	if have, err := sandbox.ReadFile(ctx, box, marker, int64(len(s.Digest))); err == nil && string(have) == s.Digest {
 		return dir, nil
 	}
@@ -192,7 +244,10 @@ func (p *Provider) readResource(ctx context.Context, c tool.Caller, arguments ma
 		return kit.Result{}, err
 	}
 	name := strings.TrimSpace(args.Skill)
-	resourcePath := strings.TrimSpace(args.Path)
+	if !slices.Contains(c.ActiveSkills, name) {
+		return kit.Result{}, fmt.Errorf("skills: call activate_skill for %q before reading its files", name)
+	}
+	resourcePath := args.Path
 	var body []byte
 	err = p.st.Read(ctx, func(rd store.Reader) error {
 		if _, err := ownSkill(rd, c, name); err != nil {
@@ -206,6 +261,9 @@ func (p *Provider) readResource(ctx context.Context, c tool.Caller, arguments ma
 	})
 	if err != nil {
 		return kit.Result{}, err
+	}
+	if !skill.IsText(body) {
+		return kit.Result{}, fmt.Errorf("skills: %q is binary (%d bytes). Use the file in the sandbox directory returned by activate_skill", resourcePath, len(body))
 	}
 	return kit.Result{Output: skill.Page(name, resourcePath, body, args.OffsetRunes, args.LimitRunes)}, nil
 }

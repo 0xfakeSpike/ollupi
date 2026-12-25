@@ -383,11 +383,21 @@ func (c *conn) skillList(ctx context.Context, _ Empty) (SkillListResult, error) 
 	return SkillListResult{Data: each(skills, skillRow), Seq: seq}, err
 }
 
+func skillFile(f skill.File) SkillFile {
+	out := SkillFile{Path: f.Path, Executable: f.Executable}
+	if skill.IsText(f.Body) {
+		out.Text = new(string(f.Body))
+	} else {
+		out.Data = new(base64.StdEncoding.EncodeToString(f.Body))
+	}
+	return out
+}
+
 func (c *conn) skillRead(ctx context.Context, p SkillNameParams) (SkillReadResult, error) {
 	s, files, err := c.s.app.Skill(ctx, c.user, p.Name)
 	out := SkillReadResult{Skill: skillRow(s), Instructions: s.Instructions, Files: make([]SkillFile, len(files))}
 	for i, f := range files {
-		out.Files[i] = SkillFile{Path: f.Path, Text: string(f.Body), Executable: f.Executable}
+		out.Files[i] = skillFile(f)
 	}
 	return out, err
 }
@@ -399,7 +409,20 @@ func (c *conn) skillSet(ctx context.Context, p SkillSetParams) (SkillResult, err
 		pkg.Roles[i] = string(r)
 	}
 	for i, f := range p.Files {
-		pkg.Files[i] = skill.File{Path: f.Path, Body: []byte(f.Text), Executable: f.Executable}
+		if (f.Text == nil) == (f.Data == nil) {
+			return SkillResult{}, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "%s: provide exactly one of text or data", f.Path)
+		}
+		var body []byte
+		if f.Data != nil {
+			var err error
+			body, err = base64.StdEncoding.DecodeString(*f.Data)
+			if err != nil {
+				return SkillResult{}, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "%s: data is not base64: %v", f.Path, err)
+			}
+		} else {
+			body = []byte(*f.Text)
+		}
+		pkg.Files[i] = skill.File{Path: f.Path, Body: body, Executable: f.Executable}
 	}
 	s, err := c.s.app.SetSkill(ctx, c.user, pkg)
 	return SkillResult{Skill: skillRow(s)}, err
@@ -421,7 +444,7 @@ func (c *conn) skillParse(_ context.Context, p SkillParseParams) (SkillParseResu
 	out := SkillParseResult{Skipped: nonNil(skipped), Skill: SkillFields{Name: pkg.Name, Description: pkg.Description, Version: pkg.Version,
 		Instructions: pkg.Instructions, Files: make([]SkillFile, len(pkg.Files))}}
 	for i, f := range pkg.Files {
-		out.Skill.Files[i] = SkillFile{Path: f.Path, Text: string(f.Body), Executable: f.Executable}
+		out.Skill.Files[i] = skillFile(f)
 	}
 	return out, nil
 }

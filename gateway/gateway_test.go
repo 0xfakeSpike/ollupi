@@ -760,7 +760,7 @@ func TestAnAttachmentIsReadOverHTTP(t *testing.T) {
 func TestAUserKeepsTheirOwnSkills(t *testing.T) {
 	_, c := connect(t)
 	set := SkillSetParams{Name: "deploy", Description: "How to deploy.", Instructions: "Run the script.",
-		Roles: []agent.Name{agent.FullMain, agent.GeneralSub}, Files: []SkillFile{{Path: "scripts/run.sh", Text: "echo run", Executable: true}}}
+		Roles: []agent.Name{agent.FullMain, agent.GeneralSub}, Files: []SkillFile{{Path: "scripts/run.sh", Text: new("echo run"), Executable: true}}}
 	var put SkillResult
 	c.call("skill/set", set, &put)
 	var changed SkillChangedNotification
@@ -776,7 +776,7 @@ func TestAUserKeepsTheirOwnSkills(t *testing.T) {
 	}
 	var read SkillReadResult
 	c.call("skill/read", SkillNameParams{Name: "deploy"}, &read)
-	if read.Instructions != "Run the script." || len(read.Files) != 1 || read.Files[0] != set.Files[0] {
+	if read.Instructions != "Run the script." || len(read.Files) != 1 || read.Files[0].Path != "scripts/run.sh" || read.Files[0].Text == nil || *read.Files[0].Text != "echo run" || !read.Files[0].Executable {
 		t.Errorf("skill/read: %+v", read)
 	}
 
