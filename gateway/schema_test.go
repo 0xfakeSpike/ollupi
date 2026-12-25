@@ -32,7 +32,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/radar"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
 	"github.com/0xfakeSpike/ollupi/tool/builtin/workspace"
 	"github.com/0xfakeSpike/ollupi/tool/kit"
@@ -68,8 +67,6 @@ type toolSchemas struct {
 }
 
 var builtinTools = map[string]struct{ arguments, output reflect.Type }{
-	"radar_projects":                {arguments: reflect.TypeFor[radar.Projects]()},
-	"radar_decide":                  {arguments: reflect.TypeFor[radar.Decisions]()},
 	agent.PlanTool:                  {arguments: reflect.TypeFor[plan.Plan]()},
 	string(agent.GeneralSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
 	string(agent.ExploreSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
@@ -95,7 +92,7 @@ var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 
 var preparedExecution = reflect.TypeFor[workspace.Prepared]()
 
-var providers = []string{products.RadarProvider, agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
+var providers = []string{agent.CronProvider, agent.SkillsProvider, agent.ConversationsProvider, account.MemoryProvider}
 
 var enums = []any{
 	conversation.ItemKinds, conversation.ItemStatuses, conversation.ThreadStatuses, conversation.Ends, conversation.Decisions, conversation.ClientStages,
@@ -158,7 +155,6 @@ var arrays = []field{
 }
 
 var defNames = map[reflect.Type]string{
-	reflect.TypeFor[app.RadarDecision]():      "RadarDecision",
 	reflect.TypeFor[policy.Policy]():          "ApprovalPolicy",
 	reflect.TypeFor[policy.Settings]():        "PermissionSettings",
 	reflect.TypeFor[policy.Rules]():           "PermissionRules",
@@ -232,7 +228,7 @@ func TestEnumValuesMatchConstants(t *testing.T) {
 			t.Fatal(err)
 		}
 		if typ == reflect.TypeFor[agent.Name]() {
-			for _, dir := range []string{"../products/hub", "../products/radar"} {
+			for _, dir := range []string{"../products/hub"} {
 				extra, err := constants(dir, "agent.Name")
 				if err != nil {
 					t.Fatal(err)

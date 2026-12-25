@@ -5,7 +5,6 @@ import (
 	"github.com/0xfakeSpike/ollupi/agent"
 	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/0xfakeSpike/ollupi/products/hub"
-	"github.com/0xfakeSpike/ollupi/products/radar"
 	"github.com/0xfakeSpike/ollupi/store"
 )
 
@@ -23,11 +22,8 @@ type WorkspacePolicy struct {
 func (p WorkspacePolicy) Managed() bool { return p.Role != "" }
 
 func ForWorkspace(kind account.WorkspaceKind) WorkspacePolicy {
-	switch kind {
-	case account.HubWorkspace:
+	if kind == account.HubWorkspace {
 		return WorkspacePolicy{Name: hub.Name, Role: hub.Main, Folder: hub.Folder, Start: hub.Start}
-	case account.RadarWorkspace:
-		return WorkspacePolicy{Name: "Radar", Role: radar.Main, Connection: radar.Connection}
 	}
 	return WorkspacePolicy{}
 }
@@ -38,16 +34,11 @@ type ResultPolicy struct {
 	Record       func(store.Tx, string, string, *conversation.ToolResult) error
 }
 
-// DeviceResult selects how a result is stored. Only the scanner may turn a
-// browser feed into records. A project can still receive a post's image.
-func DeviceResult(role string, call *conversation.ToolCall) ResultPolicy {
-	scanner := role == string(radar.Main)
-	p := ResultPolicy{DiscardFiles: scanner}
+// DeviceResult selects how a result is stored.
+func DeviceResult(_ string, call *conversation.ToolCall) ResultPolicy {
+	p := ResultPolicy{}
 	if call != nil && call.Server == agent.BrowserProvider {
-		p.Image = call.Tool == "browser_x_photo" || (scanner && call.Tool == "browser_screenshot")
-		if scanner && call.Tool == "browser_x_feed" {
-			p.Record = radar.RecordFeed
-		}
+		p.Image = call.Tool == "browser_x_photo" || call.Tool == "browser_screenshot"
 	}
 	return p
 }

@@ -35,7 +35,7 @@ func TestRuntimeDoesNotImportProducts(t *testing.T) {
 			}
 			switch {
 			case slices.Contains([]string{"products", "app", "host", "gateway"}, strings.Split(dep, "/")[0]),
-				dep == "tool/builtin/hub", dep == "tool/builtin/radar":
+				dep == "tool/builtin/hub":
 				t.Errorf("runtime package %s depends on %s", dir, dep)
 			default:
 				visit(dep)

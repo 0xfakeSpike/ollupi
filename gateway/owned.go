@@ -163,40 +163,6 @@ func (c *conn) workspaceProviders(ctx context.Context, p WorkspaceProvidersParam
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err
 }
 
-func (c *conn) workspaceStartRadar(ctx context.Context, _ Empty) (WorkspaceResult, error) {
-	w, err := c.s.app.StartRadar(ctx, c.user)
-	return WorkspaceResult{Workspace: workspaceRow(w)}, err
-}
-
-// Manual routing uses the same ownership, saved evidence and deduplication
-// checks as the tool. No caller-supplied prompt or model is accepted.
-type RadarRouteParams struct {
-	ThreadID    string `json:"threadId"`
-	PostID      string `json:"postId"`
-	WorkspaceID string `json:"workspaceId"`
-}
-
-type RadarRouteResult struct {
-	Targets []account.RadarTarget `json:"targets"`
-}
-
-func (c *conn) radarRoute(ctx context.Context, p RadarRouteParams) (RadarRouteResult, error) {
-	targets, err := c.s.app.DecideRadar(ctx, c.user, p.ThreadID, []app.RadarDecision{{
-		ID: p.PostID, Workspaces: []string{p.WorkspaceID}, Reason: "手动派发，结合项目资料独立核实原帖及配图，未查看的内容请注明。",
-	}})
-	return RadarRouteResult{Targets: nonNil(targets)}, err
-}
-
-type RadarLogResult struct {
-	Items      []account.RadarItem `json:"items"`
-	Connection string              `json:"connection"`
-}
-
-func (c *conn) radarLog(ctx context.Context, _ Empty) (RadarLogResult, error) {
-	items, connection, err := c.s.app.RadarLog(ctx, c.user)
-	return RadarLogResult{Items: items, Connection: connection}, err
-}
-
 func (c *conn) workspaceStartHub(ctx context.Context, _ Empty) (WorkspaceResult, error) {
 	w, err := c.s.app.StartHub(ctx, c.user)
 	return WorkspaceResult{Workspace: workspaceRow(w)}, err

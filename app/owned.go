@@ -249,9 +249,6 @@ func (a *App) StartHub(ctx context.Context, user string) (account.Workspace, err
 	}
 	return a.startSystem(ctx, user, account.HubWorkspace)
 }
-func (a *App) StartRadar(ctx context.Context, user string) (account.Workspace, error) {
-	return a.startSystem(ctx, user, account.RadarWorkspace)
-}
 func (a *App) startSystem(ctx context.Context, user string, kind account.WorkspaceKind) (account.Workspace, error) {
 	var workspace account.Workspace
 	err := a.st.Update(ctx, func(tx store.Tx) error {

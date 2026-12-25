@@ -153,7 +153,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	threads.BeforeEnd = ending.BeforeEnd
 	slots := cmp.Or(cfg.Slots, defaultSlots)
 	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
-	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient, string(products.RadarMain))
+	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient, "")
 	h.App.SetMemoryReviewer(h.extractor.RequestReview)
 	if cfg.Gateway != nil {
 		opts := *cfg.Gateway

@@ -7,23 +7,20 @@ import (
 	"github.com/0xfakeSpike/ollupi/conversation"
 )
 
-func TestDeviceResultRequiresBothRoleAndProvider(t *testing.T) {
+func TestDeviceResultImagePolicy(t *testing.T) {
 	for _, tc := range []struct {
-		role                        agent.Name
-		provider, tool              string
-		image, discardFiles, record bool
+		role            agent.Name
+		provider, tool  string
+		image           bool
 	}{
-		{RadarMain, agent.BrowserProvider, "browser_x_feed", false, true, true},
-		{RadarMain, "other", "browser_x_feed", false, true, false},
-		{agent.FullMain, agent.BrowserProvider, "browser_x_feed", false, false, false},
-		{HubMain, agent.BrowserProvider, "browser_x_feed", false, false, false},
-		{RadarMain, agent.BrowserProvider, "browser_screenshot", true, true, false},
-		{agent.FullMain, agent.BrowserProvider, "browser_screenshot", false, false, false},
-		{agent.FullMain, agent.BrowserProvider, "browser_x_photo", true, false, false},
-		{agent.FullMain, "other", "browser_x_photo", false, false, false},
+		{agent.FullMain, agent.BrowserProvider, "browser_x_feed", false},
+		{HubMain, agent.BrowserProvider, "browser_x_feed", false},
+		{agent.FullMain, agent.BrowserProvider, "browser_screenshot", true},
+		{agent.FullMain, agent.BrowserProvider, "browser_x_photo", true},
+		{agent.FullMain, "other", "browser_x_photo", false},
 	} {
 		p := DeviceResult(string(tc.role), &conversation.ToolCall{Server: tc.provider, Tool: tc.tool})
-		if p.Image != tc.image || p.DiscardFiles != tc.discardFiles || (p.Record != nil) != tc.record {
+		if p.Image != tc.image || p.DiscardFiles || p.Record != nil {
 			t.Errorf("%s %s/%s: got %+v", tc.role, tc.provider, tc.tool, p)
 		}
 	}

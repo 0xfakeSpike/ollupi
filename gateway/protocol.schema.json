@@ -9,8 +9,7 @@
         "general-sub-agent",
         "explore-sub-agent",
         "verify-sub-agent",
-        "hub-main-agent",
-        "radar-main-agent"
+        "hub-main-agent"
       ]
     },
     "Annotations": {
@@ -910,24 +909,6 @@
         "acceptAlways",
         "decline"
       ]
-    },
-    "Decisions": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": [
-            "null",
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/RadarDecision"
-          }
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
     },
     "DeltaNotification": {
       "type": "object",
@@ -2311,9 +2292,6 @@
             "$ref": "#/$defs/Attachment"
           }
         },
-        "fromRadar": {
-          "type": "boolean"
-        },
         "sentByThreadId": {
           "type": "string"
         },
@@ -3383,16 +3361,6 @@
         "binary"
       ]
     },
-    "Projects": {
-      "type": "object",
-      "properties": {
-        "workspace": {
-          "type": "string",
-          "description": "Optional project ID to read its README excerpt."
-        }
-      },
-      "additionalProperties": false
-    },
     "ProviderModel": {
       "type": "object",
       "properties": {
@@ -3418,169 +3386,6 @@
       "required": [
         "name",
         "limits"
-      ],
-      "additionalProperties": false
-    },
-    "RadarDecision": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Post id from the X feed."
-        },
-        "workspaces": {
-          "type": [
-            "null",
-            "array"
-          ],
-          "items": {
-            "type": "string"
-          },
-          "description": "Active project ids. Empty array skips this post."
-        },
-        "reason": {
-          "type": "string",
-          "description": "Short reason for matching or skipping. Not an instruction."
-        }
-      },
-      "required": [
-        "id",
-        "workspaces",
-        "reason"
-      ],
-      "additionalProperties": false
-    },
-    "RadarItem": {
-      "type": "object",
-      "properties": {
-        "post": {
-          "$ref": "#/$defs/RadarPost"
-        },
-        "seenAt": {
-          "type": "integer"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "targets": {
-          "type": [
-            "null",
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/RadarTarget"
-          }
-        }
-      },
-      "required": [
-        "post",
-        "seenAt"
-      ],
-      "additionalProperties": false
-    },
-    "RadarLogResult": {
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": [
-            "null",
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/RadarItem"
-          }
-        },
-        "connection": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "items",
-        "connection"
-      ],
-      "additionalProperties": false
-    },
-    "RadarPost": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "author": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "published": {
-          "type": "string"
-        },
-        "photos": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "id",
-        "author",
-        "text"
-      ],
-      "additionalProperties": false
-    },
-    "RadarRouteParams": {
-      "type": "object",
-      "properties": {
-        "threadId": {
-          "type": "string"
-        },
-        "postId": {
-          "type": "string"
-        },
-        "workspaceId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "threadId",
-        "postId",
-        "workspaceId"
-      ],
-      "additionalProperties": false
-    },
-    "RadarRouteResult": {
-      "type": "object",
-      "properties": {
-        "targets": {
-          "type": [
-            "null",
-            "array"
-          ],
-          "items": {
-            "$ref": "#/$defs/RadarTarget"
-          }
-        }
-      },
-      "required": [
-        "targets"
-      ],
-      "additionalProperties": false
-    },
-    "RadarTarget": {
-      "type": "object",
-      "properties": {
-        "workspaceId": {
-          "type": "string"
-        },
-        "threadId": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "workspaceId",
-        "threadId",
-        "reason"
       ],
       "additionalProperties": false
     },
@@ -6033,8 +5838,7 @@
       "enum": [
         "project",
         "hub",
-        "scratch",
-        "radar"
+        "scratch"
       ]
     },
     "WorkspaceLinkRepositoryParams": {
@@ -6515,22 +6319,6 @@
         "$ref": "#/$defs/PresenceSummaryResult"
       }
     },
-    "radar/log": {
-      "params": {
-        "$ref": "#/$defs/Empty"
-      },
-      "result": {
-        "$ref": "#/$defs/RadarLogResult"
-      }
-    },
-    "radar/route": {
-      "params": {
-        "$ref": "#/$defs/RadarRouteParams"
-      },
-      "result": {
-        "$ref": "#/$defs/RadarRouteResult"
-      }
-    },
     "search": {
       "params": {
         "$ref": "#/$defs/SearchParams"
@@ -6915,14 +6703,6 @@
         "$ref": "#/$defs/WorkspaceResult"
       }
     },
-    "workspace/startRadar": {
-      "params": {
-        "$ref": "#/$defs/Empty"
-      },
-      "result": {
-        "$ref": "#/$defs/WorkspaceResult"
-      }
-    },
     "workspace/statFile": {
       "params": {
         "$ref": "#/$defs/WorkspacePathParams"
@@ -7180,16 +6960,6 @@
         "$ref": "#/$defs/HubWorkspaces"
       }
     },
-    "radar_decide": {
-      "arguments": {
-        "$ref": "#/$defs/Decisions"
-      }
-    },
-    "radar_projects": {
-      "arguments": {
-        "$ref": "#/$defs/Projects"
-      }
-    },
     "read_conversation": {
       "arguments": {
         "$ref": "#/$defs/HubReadConversation"
@@ -7279,7 +7049,6 @@
     }
   },
   "providers": [
-    "radar",
     "cron",
     "skills",
     "conversations",

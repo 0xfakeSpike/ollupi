@@ -16,11 +16,11 @@ import (
 func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
 	for _, name := range Names {
 		r, _ := RoleOf(name)
-		if name != RadarMain && !strings.Contains(r.Rules, "[runtime]") {
+		if !strings.Contains(r.Rules, "[runtime]") {
 			t.Errorf("%s does not count runtime notices among its instructions", name)
 		}
 		readOnly := name == agent.ExploreSub || name == agent.VerifySub
-		if canAsk := name != RadarMain && !readOnly; canAsk != strings.Contains(strings.ToLower(r.Rules), "ask with "+agent.AskTool) {
+		if canAsk := !readOnly; canAsk != strings.Contains(strings.ToLower(r.Rules), "ask with "+agent.AskTool) {
 			t.Errorf("%s: can ask %v, but its rules disagree about asking with %s", name, canAsk, agent.AskTool)
 		}
 		if readOnly && strings.Contains(r.Rules, "unless the task asked for exactly that") {
@@ -31,7 +31,6 @@ func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
 
 func TestOnlyTheHubHandsOutWork(t *testing.T) {
 	box := policy.Toolbox{Tools: []policy.Tool{
-		{Name: "radar_decide", Provider: RadarProvider},
 		{Name: hubrole.StartConversationTool, Provider: HubProvider},
 		{Name: hubrole.SendMessageTool, Provider: HubProvider},
 		{Name: hubrole.ListModelsTool, Provider: HubProvider},
@@ -60,9 +59,6 @@ func TestOnlyTheHubHandsOutWork(t *testing.T) {
 			if slices.Contains(visible, tool) != (name == HubMain) {
 				t.Errorf("%s: wrong visibility for %s in %q", name, tool, visible)
 			}
-		}
-		if slices.Contains(visible, "radar_decide") != (name == RadarMain) {
-			t.Errorf("%s: wrong visibility for radar_decide in %q", name, visible)
 		}
 		if name == HubMain {
 			for _, free := range []string{hubrole.SendMessageTool, hubrole.SetModelTool} {

@@ -47,7 +47,6 @@ func (s Settings) Layer() policy.Layer {
 type WorkspaceKind string
 
 const (
-	RadarWorkspace   WorkspaceKind = "radar"
 	ProjectWorkspace WorkspaceKind = "project"
 	// HubWorkspace is the user's coordinator for conversations across projects.
 	HubWorkspace WorkspaceKind = "hub"
@@ -57,7 +56,7 @@ const (
 	ScratchWorkspace WorkspaceKind = "scratch"
 )
 
-var WorkspaceKinds = []WorkspaceKind{ProjectWorkspace, HubWorkspace, ScratchWorkspace, RadarWorkspace}
+var WorkspaceKinds = []WorkspaceKind{ProjectWorkspace, HubWorkspace, ScratchWorkspace}
 
 // ScratchName is what an environment's scratch workspace is called when it
 // is made.
@@ -149,7 +148,7 @@ func (w Workspace) Scratch() bool { return w.Kind == ScratchWorkspace }
 // Kept is whether the workspace's folder is one its environment keeps, its
 // own (scratch) or the hub's.
 func (w Workspace) Kept() bool {
-	return w.Kind == ScratchWorkspace || w.Kind == HubWorkspace || w.Kind == RadarWorkspace
+	return w.Kind == ScratchWorkspace || w.Kind == HubWorkspace
 }
 
 // NewScratch is the scratch workspace of environment e, made with it.
