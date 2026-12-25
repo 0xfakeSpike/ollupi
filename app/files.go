@@ -50,15 +50,16 @@ type PreviewKind string
 const (
 	PreviewText   PreviewKind = "text"
 	PreviewImage  PreviewKind = "image"
+	PreviewVideo  PreviewKind = "video"
 	PreviewPDF    PreviewKind = "pdf"
 	PreviewBinary PreviewKind = "binary"
 )
 
-var PreviewKinds = []PreviewKind{PreviewText, PreviewImage, PreviewPDF, PreviewBinary}
+var PreviewKinds = []PreviewKind{PreviewText, PreviewImage, PreviewVideo, PreviewPDF, PreviewBinary}
 
 // Preview is a file as a preview shows it: the start of its text, or that
-// it is an image or a PDF, whose bytes are read whole (ReadFile), or that
-// it is none of these. Size is the file's.
+// it is an image, a video or a PDF, whose bytes are read whole (ReadFile),
+// or that it is none of these. Size is the file's.
 type Preview struct {
 	Kind      PreviewKind
 	Size      int64
@@ -69,6 +70,10 @@ type Preview struct {
 
 var previewImages = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+}
+
+var previewVideos = map[string]string{
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 }
 
 // ListFiles is a folder of a workspace, folders first, then by name. A
@@ -178,6 +183,12 @@ func (a *App) PreviewFile(ctx context.Context, user, workspace, rel string) (Pre
 		}
 		return Preview{Kind: PreviewImage, Size: size, MimeType: mime}, nil
 	}
+	if mime, ok := previewVideos[ext]; ok {
+		if size > FileBytes {
+			return Preview{Kind: PreviewBinary, Size: size}, nil
+		}
+		return Preview{Kind: PreviewVideo, Size: size, MimeType: mime}, nil
+	}
 	f, err := p.box.Open(ctx, path)
 	if err != nil {
 		return Preview{}, fmt.Errorf("%w: %v", ErrInvalidPath, err)
@@ -220,6 +231,9 @@ func (a *App) OpenFile(ctx context.Context, user, workspace, rel string) (data [
 		return data, "application/pdf", nil
 	}
 	if mime, ok := previewImages[ext]; ok {
+		return data, mime, nil
+	}
+	if mime, ok := previewVideos[ext]; ok {
 		return data, mime, nil
 	}
 	return data, "application/octet-stream", nil
