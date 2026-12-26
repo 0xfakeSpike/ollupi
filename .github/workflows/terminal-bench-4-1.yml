@@ -1,0 +1,161 @@
+name: Terminal-Bench 4.1
+run-name: "TB 4.1 · ${{ inputs.mode }} · ${{ inputs.tasks }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "oracle checks infrastructure only. ollupi uses the configured model."
+        type: choice
+        options: [oracle, ollupi]
+        default: oracle
+        required: true
+      tasks:
+        description: "Comma-separated names from eval/tb41-tasks.txt, or all (49 jobs)"
+        type: string
+        default: session-window-debug
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-bench-4-1
+  cancel-in-progress: false
+
+env:
+  SANDBOX_REVISION: a0caabd1e1f56038f81897c713276549031d7f94
+  TB_MODE: ${{ inputs.mode }}
+  OLLUPI_EVAL_PROFILE: container
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tasks: ${{ steps.plan.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Validate task selection
+        env:
+          TASKS: ${{ inputs.tasks }}
+          MODEL_URL: ${{ vars.TB_BASE_URL }}
+        run: |
+          if [[ "$TB_MODE" == ollupi && -z "$MODEL_URL" ]]; then
+            echo "::error::Set TB_BASE_URL first. See eval/terminal-bench.md"
+            exit 1
+          fi
+          tasks=$(python3 eval/tb41.py plan "$TASKS")
+          echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ollupi/ollupi-sandbox-linux
+          ref: ${{ env.SANDBOX_REVISION }}
+          path: eval/build/linux-source
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and check the actual Linux agent and workspace runner
+        env:
+          ARCHES: amd64
+          OLLUPI_SANDBOX_LINUX_SRC: ${{ github.workspace }}/eval/build/linux-source
+        run: |
+          test "$(uname -m)" = x86_64
+          test "$(docker version -f '{{.Server.Arch}}')" = amd64
+          go test ./eval/tbproxy
+          CGO_ENABLED=0 go build -o eval/build/tbproxy ./eval/tbproxy
+          mkdir -p "$(go env GOMODCACHE)/cache/download"
+          eval/build.sh
+          docker run --rm --network none -w /app -e OLLUPI_EVAL_PROFILE \
+            -v "$PWD/eval/build/ollupi-eval-linux-amd64:/installed-agent/ollupi-eval:ro" \
+            -v "$PWD/eval/build/ollupi-sandbox-linux-amd64:/installed-agent/ollupi-sandbox-linux:ro" \
+            python:3.13-slim-bookworm /installed-agent/ollupi-eval -check-sandbox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tb41-linux
+          path: |
+            eval/build/ollupi-eval-linux-amd64
+            eval/build/ollupi-sandbox-linux-amd64
+            eval/build/manifest-amd64.json
+            eval/build/tbproxy
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  trial:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        task: ${{ fromJSON(needs.prepare.outputs.tasks) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install Harbor and download Terminal-Bench 4.1.0
+        run: |
+          python -m pip install --disable-pip-version-check --quiet harbor==0.25.0
+          harbor datasets download terminal-bench/terminal-bench@4.1.0 -o eval/build/tb41-source --export
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tb41-linux
+          path: eval/build
+      - name: Check native host and artifact
+        run: |
+          test "$(uname -m)" = x86_64
+          test "$(docker version -f '{{.Server.Arch}}')" = amd64
+          chmod +x eval/build/ollupi-*-amd64 eval/build/tbproxy
+          PYTHONPATH=eval/harbor python -c 'from runner_build import checked_pair, Path; checked_pair(Path("eval/build"), "amd64", "container")'
+          df -h /var/lib/docker
+      - name: Connect to the private model network
+        if: inputs.mode == 'ollupi' && vars.TB_TAILSCALE == 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TB_TS_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TB_TS_CLIENT_SECRET }}
+          tags: tag:ollupi-ci
+      - name: Run one Harbor trial
+        env:
+          TB_MODEL: ${{ vars.TB_MODEL || 'qwen4' }}
+          TB_BASE_URL: ${{ inputs.mode == 'ollupi' && vars.TB_BASE_URL || '' }}
+          TB_API_KEY: ${{ inputs.mode == 'ollupi' && secrets.TB_API_KEY || '' }}
+        run: python eval/tb41.py run "$TASK" --mode "$TB_MODE" --model "$TB_MODEL"
+      - name: Publish filtered trial data
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tb41-${{ inputs.mode }}-${{ matrix.task }}
+          path: eval/build/tb41-results/${{ matrix.task }}.json
+          if-no-files-found: error
+          retention-days: 14
+
+  report:
+    if: always() && needs.trial.result != 'cancelled'
+    needs: [prepare, trial]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tb41-${{ inputs.mode }}-*
+          path: eval/build/tb41-results
+          merge-multiple: true
+      - name: Summarize run
+        run: python eval/tb41.py report "${{ inputs.tasks }}" --mode "${{ inputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
