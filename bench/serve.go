@@ -9,9 +9,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/gateway"
-	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/gateway"
+	"github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 func serve(args []string) {

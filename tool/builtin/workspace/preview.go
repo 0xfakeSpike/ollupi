@@ -10,7 +10,7 @@ import (
 	_ "image/png"
 	"path/filepath"
 
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/tool/kit"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )

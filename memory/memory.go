@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 var ErrInvalidChange = errors.New("invalid memory change")

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/store/sqlite"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/store/sqlite"
 )
 
 func open(t *testing.T) store.Store {

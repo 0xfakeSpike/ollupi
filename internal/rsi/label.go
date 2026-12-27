@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Reader is the part of the runtime's store the labeler needs. Taking it as a

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/llm"
 )
 
 // A comparison can only point from an older note to a retained replacement.

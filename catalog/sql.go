@@ -8,7 +8,7 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sqlitedb"
+	"github.com/ollupi/ollupi/pkg/sqlitedb"
 	"gorm.io/gorm"
 )
 

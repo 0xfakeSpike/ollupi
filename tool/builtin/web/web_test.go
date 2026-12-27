@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/tool"
 )
 
 const page = `<!doctype html><html><head><title> Release notes </title><style>p{}</style></head><body>

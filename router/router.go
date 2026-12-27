@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/catalog"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/catalog"
 )
 
 type Locator struct {

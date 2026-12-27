@@ -12,15 +12,15 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/pkg/redact"
-	"github.com/0xfakeSpike/ollupi/prompt"
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/redact"
+	"github.com/ollupi/ollupi/prompt"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) error {

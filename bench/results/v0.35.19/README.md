@@ -1,6 +1,6 @@
 # Ollupi v0.35.19 native benchmarks
 
-On 5 December 2026, all 27 supported experiments in the [Go runner](../../run.sh) ran serially against [`13630c1`](https://github.com/0xfakeSpike/ollupi/commit/13630c137a601cb8788a3ad81bf0b3e46a0c8509). Each text file gives the command, start time (Asia/Shanghai), revision and machine. The CSV files contain the burst timeline and the 30-second samples from both eight-minute runs.
+On 5 December 2026, all 27 supported experiments in the [Go runner](../../run.sh) ran serially against [`13630c1`](https://github.com/ollupi/ollupi/commit/13630c137a601cb8788a3ad81bf0b3e46a0c8509). Each text file gives the command, start time (Asia/Shanghai), revision and machine. The CSV files contain the burst timeline and the 30-second samples from both eight-minute runs.
 
 The host was an 8-core Apple M1 with 16 GiB RAM, macOS 27.2.1 and Go 1.27.0. The [v0.18.0 baseline](../) ran on an 8-core M1 with 8 GiB RAM. Each column represents one run per load on its respective machine. The former workspace-write command benchmark has no equivalent in this build. The [four-harness comparison](../../../bench/compare/README.md) was measured separately on v0.18.0.
 

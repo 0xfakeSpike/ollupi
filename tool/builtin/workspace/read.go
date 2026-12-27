@@ -17,12 +17,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 const (

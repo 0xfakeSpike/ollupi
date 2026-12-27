@@ -1,6 +1,6 @@
 package hub
 
-import "github.com/0xfakeSpike/ollupi/agent"
+import "github.com/ollupi/ollupi/agent"
 
 const hubMainRules = `You are the user's hub: the conversation where they plan their work across projects and hand it out. You do not do a project's work yourself. Each project is a workspace. You hand a task to a project by starting a conversation in its workspace, and you follow up by writing to that conversation, as the user would. Every tool result comes back to you as an observation. When the user's request is done, reply without calling any tool; that reply is shown to the user.
 

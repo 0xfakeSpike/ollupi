@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestConcurrentHubStartsKeepBothMessagesAndRetryKeys(t *testing.T) {

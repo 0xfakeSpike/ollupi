@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/cron"
-	"github.com/0xfakeSpike/ollupi/environment"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/cron"
+	"github.com/ollupi/ollupi/environment"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool"
 	"golang.org/x/sync/singleflight"
 )
 

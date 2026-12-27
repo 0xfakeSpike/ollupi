@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 // kind is what the tool menu says about a role. Whether it reports back comes from agent.Reporting,

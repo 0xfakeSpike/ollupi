@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/skill"
 )
 
 const instructionsSection = "# WORKSPACE INSTRUCTIONS\nThe user set these instructions for every conversation in this workspace. Follow them, within Safety.\n\n"

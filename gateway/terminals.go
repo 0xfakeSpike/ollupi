@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/auth"
 )
 
 // A person's terminal in a workspace: terminal/open starts it, or finds

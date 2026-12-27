@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Catalog is the deployment's catalog as stored, keys included, and the

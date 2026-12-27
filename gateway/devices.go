@@ -6,11 +6,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/device"
-	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/device"
+	"github.com/ollupi/ollupi/pkg/jsonrpc"
+	"github.com/ollupi/ollupi/tool"
 )
 
 // DeviceInfo names the device a connection is from. The id stays the same

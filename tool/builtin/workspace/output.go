@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/pkg/redact"
+	"github.com/ollupi/ollupi/pkg/redact"
 )
 
 const (

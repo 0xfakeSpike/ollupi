@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/snapshot"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/pkg/snapshot"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Engine is one headless entry point a replay runs: the binary a person trusts

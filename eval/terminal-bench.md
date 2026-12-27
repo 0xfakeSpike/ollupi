@@ -1,6 +1,6 @@
 # Terminal-Bench 2.1 on GitHub Actions
 
-Open [Terminal-Bench 2.1](https://github.com/0xfakeSpike/ollupi/actions/workflows/terminal-bench.yml) and choose **Run workflow** on `main`. Only a manual dispatch starts these jobs. Use a trusted revision. The job runs third-party code in disposable Docker containers on GitHub-hosted x86-64 Linux VMs.
+Open [Terminal-Bench 2.1](https://github.com/ollupi/ollupi/actions/workflows/terminal-bench.yml) and choose **Run workflow** on `main`. Only a manual dispatch starts these jobs. Use a trusted revision. The job runs third-party code in disposable Docker containers on GitHub-hosted x86-64 Linux VMs.
 
 | Mode | Use |
 | --- | --- |
@@ -49,6 +49,6 @@ The `diagnostics` object in each 2.1 or 4.1 artifact separates HTTP retries with
 
 ## Terminal-Bench 4.1 on GitHub Actions
 
-Use [Terminal-Bench 4.1](https://github.com/0xfakeSpike/ollupi/actions/workflows/terminal-bench-4-1.yml) with the [4.1 task list](tb41-tasks.txt). The pinned 4.1.0 workflow runs one trial per job with half the original agent timeout in Ollupi mode. The agent loads available Harbor skill folders from the configured directory inside the container. Container preflight accepts a writable task directory or a writable direct subdirectory without changing ownership or permissions.
+Use [Terminal-Bench 4.1](https://github.com/ollupi/ollupi/actions/workflows/terminal-bench-4-1.yml) with the [4.1 task list](tb41-tasks.txt). The pinned 4.1.0 workflow runs one trial per job with half the original agent timeout in Ollupi mode. The agent loads available Harbor skill folders from the configured directory inside the container. Container preflight accepts a writable task directory or a writable direct subdirectory without changing ownership or permissions.
 
 The existing local runner, model configuration and jobs directory are independent of dispatches. For local checks run `python3 -B -m unittest discover -s eval` and `go test ./eval/tbproxy`.

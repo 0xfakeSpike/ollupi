@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
+	"github.com/ollupi/ollupi/account"
+	hubrole "github.com/ollupi/ollupi/products/hub"
 )
 
 func TestTheHubNamesTheSameTodoStatusesAsTheApp(t *testing.T) {

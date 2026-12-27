@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/store"
 )
 
 // A correction drafts checks straight from what the user changed: the line

@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/ollupi/ollupi/account"
 	robfig "github.com/robfig/cron/v3"
 )
 

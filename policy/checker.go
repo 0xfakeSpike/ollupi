@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 type Checker struct {

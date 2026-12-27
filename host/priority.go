@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/extract"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/schedule"
+	"github.com/ollupi/ollupi/extract"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/schedule"
 )
 
 // One gate per model connection, across users. Interactive calls keep

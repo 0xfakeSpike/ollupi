@@ -9,10 +9,10 @@ import (
 	"sort"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/tool"
 )
 
 type Provider interface {

@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/0xfakeSpike/ollupi/conversation"
+import "github.com/ollupi/ollupi/conversation"
 
 // A read-only client (e.g. RSI) may inspect the previous deployment
 // without running migrations. Mirror migration 47 only for those reads.

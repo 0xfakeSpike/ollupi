@@ -16,9 +16,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/store"
 )
 
 // ErrUnknownProvider is an environment of a provider the deployment does

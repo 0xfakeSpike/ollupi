@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func ResolveSchema(schema any) (*jsonschema.Resolved, error) {

@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 type mixTurn struct {

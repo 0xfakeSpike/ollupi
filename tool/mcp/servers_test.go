@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/store/sqlite"
-	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/store/sqlite"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func TestMain(m *testing.M) {

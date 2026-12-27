@@ -18,7 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // bridge is the part of a Cloudflare sandbox bridge these tests need: a

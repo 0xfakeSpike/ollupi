@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
 )
 
 type memoryRow struct {

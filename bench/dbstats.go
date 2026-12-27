@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/store/sqlite"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/store/sqlite"
 	"gorm.io/gorm"
 )
 

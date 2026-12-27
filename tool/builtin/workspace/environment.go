@@ -1,6 +1,6 @@
 package workspace
 
-import "github.com/0xfakeSpike/ollupi/pkg/sandbox"
+import "github.com/ollupi/ollupi/pkg/sandbox"
 
 // Describe tells the model where a conversation's commands and files are:
 // the environment named name, whose box is box. It is the ENVIRONMENT of

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 	"gorm.io/gorm"
 )
 

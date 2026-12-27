@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 type ThreadRow struct {

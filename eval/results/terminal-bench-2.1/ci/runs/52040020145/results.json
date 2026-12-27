@@ -7,7 +7,7 @@
   "profile": "container",
   "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
   "run_id": 52040020145,
-  "run_url": "https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145",
+  "run_url": "https://github.com/ollupi/ollupi/actions/runs/52040020145",
   "started_at": "2026-12-27T01:46:27Z",
   "updated_at": "2026-12-27T05:54:33Z",
   "conclusion": "success",

@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
 )
 
 // maxMemoryRunes is the most text a memory holds; it mirrors memory's own

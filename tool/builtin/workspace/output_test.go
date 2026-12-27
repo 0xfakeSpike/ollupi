@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/pkg/redact"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/redact"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 func TestLongOutputKeepsItsEndsAndTheExitCode(t *testing.T) {

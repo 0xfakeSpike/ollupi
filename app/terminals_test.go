@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/ollupi/ollupi/account"
 )
 
 func TestAWorkspaceHasOneTerminalThatOutlivesWhoWatchesIt(t *testing.T) {

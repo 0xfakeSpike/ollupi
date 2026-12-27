@@ -10,9 +10,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/sqlitedb"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/sqlitedb"
+	"github.com/ollupi/ollupi/store"
 	"gorm.io/gorm"
 )
 

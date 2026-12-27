@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestALessonCopiesTheUsersCorrection(t *testing.T) {

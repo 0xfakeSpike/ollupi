@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sqlitedb"
+	"github.com/ollupi/ollupi/pkg/sqlitedb"
 )
 
 func TestCatalogPlacesUsersOnShards(t *testing.T) {

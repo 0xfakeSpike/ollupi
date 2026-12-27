@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/tool/builtin/plan"
 )
 
 func planSteps(args string) []plan.Step {

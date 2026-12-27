@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 // LessonKinds and lessonScopes are the values the database accepts.

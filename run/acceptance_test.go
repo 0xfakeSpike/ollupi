@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/prompt"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/prompt"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func TestAcceptanceReview(t *testing.T) {

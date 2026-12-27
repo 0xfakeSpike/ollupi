@@ -3,16 +3,16 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 func TestUnifiedDiff(t *testing.T) {

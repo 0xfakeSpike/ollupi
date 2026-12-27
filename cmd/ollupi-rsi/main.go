@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	homepkg "github.com/0xfakeSpike/ollupi/internal/home"
-	"github.com/0xfakeSpike/ollupi/internal/rsi"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/store/sqlite"
+	homepkg "github.com/ollupi/ollupi/internal/home"
+	"github.com/ollupi/ollupi/internal/rsi"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/store/sqlite"
 )
 
 // source is the runtime store as the RSI's small Reader: one read

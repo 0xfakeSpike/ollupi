@@ -21,12 +21,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/catalog"
-	"github.com/0xfakeSpike/ollupi/gateway"
-	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/router"
 	"github.com/coder/websocket"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/catalog"
+	"github.com/ollupi/ollupi/gateway"
+	"github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/router"
 	"golang.org/x/time/rate"
 )
 

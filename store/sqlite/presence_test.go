@@ -2,11 +2,11 @@ package sqlite
 
 import (
 	"context"
-	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/ollupi/ollupi/account"
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 func putPresence(t *testing.T, s *Store, user string, rows ...store.Presence) {

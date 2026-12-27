@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/pkg/snapshot"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/pkg/snapshot"
+	"github.com/ollupi/ollupi/store"
 )
 
 // CheckDraft is what one correction suggests as checks, before a person

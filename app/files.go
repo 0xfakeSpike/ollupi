@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // A workspace's files as a person browses them beside the conversation:

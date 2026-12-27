@@ -5,16 +5,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/cron"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/products"
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/cron"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/pkg/jsonrpc"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/products"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (c *conn) modelList(ctx context.Context, _ Empty) (ModelListResult, error) {

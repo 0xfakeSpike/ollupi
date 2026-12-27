@@ -8,9 +8,9 @@
 
 本次选取完整题库 89 题中的 78 题。**60 题通过，16 题未通过，2 题未判分**。已判分通过率为 **78.95%（60/76）**，按全部覆盖题数计算为 **76.92%（60/78）**。
 
-[第四次 CI 重测](https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145)新增通过 `path-tracing` 和 `mcmc-sampling-stan`，已判分通过率从 76.32% 升至 78.95%。详见 [9 题 P0 对照与诊断](ci/runs/52040020145/README.md)。
+[第四次 CI 重测](https://github.com/ollupi/ollupi/actions/runs/52040020145)新增通过 `path-tracing` 和 `mcmc-sampling-stan`，已判分通过率从 76.32% 升至 78.95%。详见 [9 题 P0 对照与诊断](ci/runs/52040020145/README.md)。
 
-[第三次 CI 重测](https://github.com/0xfakeSpike/ollupi/actions/runs/51976013823)后，通过数从 54 增至 58，已判分通过率从 71.05% 升至 76.32%。新增通过的题目为 `adaptive-rejection-sampler`、`llm-inference-batching-scheduler`、`query-optimize`、`torch-tensor-parallelism`。`qemu-alpine-ssh` 和 `qemu-startup` 仍未判分。
+[第三次 CI 重测](https://github.com/ollupi/ollupi/actions/runs/51976013823)后，通过数从 54 增至 58，已判分通过率从 71.05% 升至 76.32%。新增通过的题目为 `adaptive-rejection-sampler`、`llm-inference-batching-scheduler`、`query-optimize`、`torch-tensor-parallelism`。`qemu-alpine-ssh` 和 `qemu-startup` 仍未判分。
 
 ## 合并方式
 
@@ -19,10 +19,10 @@
 | 来源 | 作答次数 | 最新记录数 | 通过 | 未通过 | 未判分 |
 |---|---:|---:|---:|---:|---:|
 | [本地队列](local/results.json) | 40 | 16 | 16 | 0 | 0 |
-| [51888533279](https://github.com/0xfakeSpike/ollupi/actions/runs/51888533279) | 19 | 12 | 12 | 0 | 0 |
-| [51910409866](https://github.com/0xfakeSpike/ollupi/actions/runs/51910409866) | 50 | 26 | 26 | 0 | 0 |
-| [51976013823](https://github.com/0xfakeSpike/ollupi/actions/runs/51976013823) | 24 | 15 | 4 | 9 | 2 |
-| [52040020145](https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145) | 9 | 9 | 2 | 7 | 0 |
+| [51888533279](https://github.com/ollupi/ollupi/actions/runs/51888533279) | 19 | 12 | 12 | 0 | 0 |
+| [51910409866](https://github.com/ollupi/ollupi/actions/runs/51910409866) | 50 | 26 | 26 | 0 | 0 |
+| [51976013823](https://github.com/ollupi/ollupi/actions/runs/51976013823) | 24 | 15 | 4 | 9 | 2 |
+| [52040020145](https://github.com/ollupi/ollupi/actions/runs/52040020145) | 9 | 9 | 2 | 7 | 0 |
 | **合计** | 142 | 78 | 60 | 16 | 2 |
 
 表中判分仅统计计入合并的记录。[CI 报告](ci/README.md) 包含各轮记录、24 题及 9 题重测对比。另见[当前合并数据](merged.json)、[第四次运行前快照](history/51976013823.json)、[第三次运行前快照](history/51910409866.json)和[首批 58 题快照](history/51888533279.json)。

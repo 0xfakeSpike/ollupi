@@ -6,10 +6,10 @@
 
 | GitHub Actions | 题数 | 通过 | 未通过 | 未判分 | 已判分通过率 | 通过用例 | 数据 |
 |---|---:|---:|---:|---:|---:|---:|---|
-| [51888533279](https://github.com/0xfakeSpike/ollupi/actions/runs/51888533279) | 19 | 12 | 7 | 0 | 63.16% | 44/65 | [本次结果](runs/51888533279/results.json) |
-| [51910409866](https://github.com/0xfakeSpike/ollupi/actions/runs/51910409866) | 50 | 26 | 22 | 2 | 54.17% | 147/188 | [本次结果](runs/51910409866/results.json) |
-| [51976013823](https://github.com/0xfakeSpike/ollupi/actions/runs/51976013823) | 24 | 4 | 18 | 2 | 18.18% | 36/74 | [本次结果](runs/51976013823/results.json) |
-| [52040020145](https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145) | 9 | 2 | 7 | 0 | 22.22% | 13/29 | [本次结果](runs/52040020145/results.json) |
+| [51888533279](https://github.com/ollupi/ollupi/actions/runs/51888533279) | 19 | 12 | 7 | 0 | 63.16% | 44/65 | [本次结果](runs/51888533279/results.json) |
+| [51910409866](https://github.com/ollupi/ollupi/actions/runs/51910409866) | 50 | 26 | 22 | 2 | 54.17% | 147/188 | [本次结果](runs/51910409866/results.json) |
+| [51976013823](https://github.com/ollupi/ollupi/actions/runs/51976013823) | 24 | 4 | 18 | 2 | 18.18% | 36/74 | [本次结果](runs/51976013823/results.json) |
+| [52040020145](https://github.com/ollupi/ollupi/actions/runs/52040020145) | 9 | 2 | 7 | 0 | 22.22% | 13/29 | [本次结果](runs/52040020145/results.json) |
 | **去重后** | 62 | 44 | 16 | 2 | 73.33% | 195/224 | [汇总](results.json) |
 
 ## 第四次运行 · P0 重测 9 题

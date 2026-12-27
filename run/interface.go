@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 // Look for a concrete discrepancy, not just the word "async". A plain

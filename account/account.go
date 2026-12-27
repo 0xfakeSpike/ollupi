@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/policy"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/policy"
 )
 
 var (

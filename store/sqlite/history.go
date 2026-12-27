@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 type snapshotRow struct {

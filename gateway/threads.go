@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/jsonrpc"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (c *conn) threadStart(ctx context.Context, p ThreadStartParams) (ThreadResult, error) {

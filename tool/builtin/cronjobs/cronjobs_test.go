@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/cron"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/store/sqlite"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/cron"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/store/sqlite"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func TestACronJobMadeInAConversationIsListedPausedAndDeleted(t *testing.T) {

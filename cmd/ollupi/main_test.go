@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/sandbox/macrunner"
+	"github.com/ollupi/ollupi/skill"
 )
 
 func TestContractRecorder(t *testing.T) {

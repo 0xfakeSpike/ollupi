@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/internal/starters"
+	"github.com/ollupi/ollupi/internal/starters"
 )
 
 // Harbor tasks can start in a plain folder with no repository or remote.

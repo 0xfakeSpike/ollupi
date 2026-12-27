@@ -3,7 +3,7 @@
 Runs `ollupi serve` on a Mac as a launchd agent of the logged-in user: it starts at login and again whenever it stops. The desktop app connects to it as to any other server, by its address and a token.
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.39
+go install -tags sqlite_fts5 github.com/ollupi/ollupi/cmd/ollupi@main
 mkdir -p ~/Library/Logs/ollupi ~/Library/LaunchAgents
 cp com.ollupi.serve.plist ~/Library/LaunchAgents/
 chmod 600 ~/Library/LaunchAgents/com.ollupi.serve.plist

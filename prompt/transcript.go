@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
 )
 
 // An exchange is the smallest unit we can move across a checkpoint. In

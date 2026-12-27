@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/wshub"
 	"github.com/coder/websocket"
+	"github.com/ollupi/ollupi/pkg/wshub"
 )
 
 func serial(string) bool { return false }

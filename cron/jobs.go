@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/store"
 )
 
 func Create(tx store.Tx, cal Calendar, th store.Thread, d Draft, now time.Time) (store.CronJobView, error) {

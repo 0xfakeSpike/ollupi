@@ -6,8 +6,8 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // The local macOS probe applies its Seatbelt profile to the entire process.

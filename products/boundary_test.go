@@ -11,7 +11,7 @@ import (
 // Include each runtime package's own tests and all their production dependencies.
 // Tests that exercise a particular product profile belong with that product.
 func TestRuntimeDoesNotImportProducts(t *testing.T) {
-	const module = "github.com/0xfakeSpike/ollupi/"
+	const module = "github.com/ollupi/ollupi/"
 	roots := []string{"run", "agent", "prompt", "schedule", "conversation", "extract", "tool/builtin/conversations"}
 	seen := map[string]bool{}
 	var visit func(string)

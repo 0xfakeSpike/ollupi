@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/ask"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/products"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/ask"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/products"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
 )
 
 const (

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	c "github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/prompt"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/agent"
+	c "github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/prompt"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestPromptViewPreservesReplayAcrossInterleavedTurns(t *testing.T) {

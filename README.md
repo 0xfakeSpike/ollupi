@@ -11,7 +11,7 @@
 
 > **One shard held 85,000 idle WebSocket connections for 180 seconds with zero observed disconnects.** [See the benchmark](#websocket-connection-capacity)
 
-[Runtime design](https://0xfakespike.github.io/ollupi-docs/intro/why) · [Multi-user lab](https://0xfakespike.github.io/ollupi-docs/app/experiment) · [Engineering journal](https://0xfakespike.github.io/ollupi-docs/journal/) · [Desktop and iOS applications](https://0xfakespike.github.io/ollupi-docs/app/clients)
+[Runtime design](https://ollupi.app/intro/why) · [Multi-user lab](https://ollupi.app/app/experiment) · [Engineering journal](https://ollupi.app/journal/) · [Desktop and iOS applications](https://ollupi.app/app/clients)
 
 ## Three problems in a shared service
 
@@ -49,8 +49,8 @@ These runs used snapshot `d1f258b` on an Apple M6 and called the Host directly. 
 
 | Goal | Start here | Verify |
 |---|---|---|
-| Run a server | [Connect a sandbox and start the gateway](https://0xfakespike.github.io/ollupi-docs/operate/server) | Desktop can connect, call a model and read a workspace file |
-| Embed in Go | [Runnable example](examples/quickstart/main.go) · [Host guide](https://0xfakespike.github.io/ollupi-docs/integrate/embed) | Receive a feed event and read back a completed turn |
+| Run a server | [Connect a sandbox and start the gateway](https://ollupi.app/operate/server) | Desktop can connect, call a model and read a workspace file |
+| Embed in Go | [Runnable example](examples/quickstart/main.go) · [Host guide](https://ollupi.app/integrate/embed) | Receive a feed event and read back a completed turn |
 | Change the runtime | [Contributor map in Chinese](docs/README.md) | Relevant packages and gateway contract tests pass |
 
 ## Follow a message
@@ -79,4 +79,4 @@ Standalone startup also requires an external sandbox. A new catalog is empty. An
 
 [Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user experiment](bench/README.md#shared-session-limit) shows how a shared session limit affects wait times. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
 
-[Documentation](https://0xfakespike.github.io/ollupi-docs/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)
+[Documentation](https://ollupi.app/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

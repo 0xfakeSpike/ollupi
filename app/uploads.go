@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 // A file a person sends from their own device reaches ollupi before the

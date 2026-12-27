@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Only the app is guarded. Fixtures can still use full views to seed the

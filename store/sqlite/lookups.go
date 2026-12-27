@@ -3,8 +3,8 @@ package sqlite
 import (
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 // RecentMessages limits by turn before looking up messages. Queued and

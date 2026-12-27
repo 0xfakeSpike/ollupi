@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/0xfakeSpike/ollupi/ask"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/ask"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 type Provider struct{}

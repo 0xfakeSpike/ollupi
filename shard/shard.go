@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/catalog"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/catalog"
+	"github.com/ollupi/ollupi/store"
 )
 
 type Member struct {

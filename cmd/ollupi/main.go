@@ -26,12 +26,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	homepkg "github.com/0xfakeSpike/ollupi/internal/home"
-	"github.com/0xfakeSpike/ollupi/internal/starters"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/server"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/agent"
+	homepkg "github.com/ollupi/ollupi/internal/home"
+	"github.com/ollupi/ollupi/internal/starters"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/server"
+	"github.com/ollupi/ollupi/skill"
 )
 
 const (

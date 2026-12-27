@@ -1,11 +1,11 @@
 package products
 
 import (
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/products/hub"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/products/hub"
+	"github.com/ollupi/ollupi/store"
 )
 
 // The zero value leaves ordinary project and scratch workspaces unchanged.

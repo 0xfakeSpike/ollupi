@@ -7,9 +7,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
 )
 
 // ResolveModel runs on an agent slot. Activate preempts idle learning

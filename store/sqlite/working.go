@@ -1,7 +1,7 @@
 package sqlite
 
 import (
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 // WorkingView keeps every unfinished turn intact, including early approvals,

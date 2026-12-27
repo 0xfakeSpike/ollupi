@@ -5,7 +5,7 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Choose the indexed order before the store limits the candidate set.

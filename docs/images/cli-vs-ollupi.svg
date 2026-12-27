@@ -46,7 +46,7 @@
 <text class="sub" x="72.0" y="152.0" text-anchor="start">Isolated, a waiting agent still holds a process; Ollupi releases the slot while waiting, and another turn takes over</text>
 <path d="M72 880q730 -3 1456 0" fill="none" stroke="#475664" stroke-width="1.8"/>
 <text class="foot" x="72.0" y="912.0" text-anchor="start">Letters are sessions; hatching is waiting</text>
-<text class="foot" x="1528.0" y="912.0" text-anchor="end" style="font-family:ui-monospace, 'SF Mono', Menlo, monospace">github.com/0xfakeSpike/ollupi</text>
+<text class="foot" x="1528.0" y="912.0" text-anchor="end" style="font-family:ui-monospace, 'SF Mono', Menlo, monospace">github.com/ollupi/ollupi</text>
 <rect x="76" y="201" width="712" height="600" rx="18" fill="#202b39" opacity=".12"/>
 <rect x="72" y="196" width="712" height="600" rx="18" fill="#fff0df" stroke="#c68e76" stroke-width="2"/>
 <path d="M750 788l6 -8m2 8l8 -11m0 11l6 -8" fill="none" stroke="#556370" stroke-width="1.6"/>

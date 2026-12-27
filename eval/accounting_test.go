@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 func TestTaskCost(t *testing.T) {

@@ -1,6 +1,6 @@
 # Ollupi 开发地图
 
-先读[多用户调度、持久化和分片恢复的设计](https://0xfakespike.github.io/ollupi-docs/zh/intro/why)。[开发手记](https://0xfakespike.github.io/ollupi-docs/zh/journal/)按问题整理提交、测试与原始测量。
+先读[多用户调度、持久化和分片恢复的设计](https://ollupi.app/zh/intro/why)。[开发手记](https://ollupi.app/zh/journal/)按问题整理提交、测试与原始测量。
 
 排查一条消息时，先拿到会话 ID 和轮次 ID。用同一身份重读会话，把“服务端有记录”和“客户端没收到通知”分开。以下路径从仓库根目录算起。
 
@@ -35,4 +35,4 @@
 go test -tags sqlite_fts5 ./...
 ```
 
-修改网关时检查 [schema](../gateway/protocol.schema.json) 和 Desktop 的生成类型。涉及交互行为时同步[双语文档站](https://github.com/0xfakeSpike/ollupi-docs)。性能结论必须能追到 [bench](../bench/) 中对应版本的结果。实验性 [RSI 设计](rsi.md) 单独维护。
+修改网关时检查 [schema](../gateway/protocol.schema.json) 和 Desktop 的生成类型。涉及交互行为时同步[双语文档站](https://github.com/ollupi/ollupi-docs)。性能结论必须能追到 [bench](../bench/) 中对应版本的结果。实验性 [RSI 设计](rsi.md) 单独维护。

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Dial makes the client that calls one model of the deployment. The default

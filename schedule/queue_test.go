@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func TestReadyAndOwnerLimits(t *testing.T) {

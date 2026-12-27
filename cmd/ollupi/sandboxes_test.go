@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/endpoints"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/sandbox/endpoints"
 )
 
 func TestServeUsesTheSameWorkspaceProviderForMacEndpoints(t *testing.T) {

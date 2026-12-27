@@ -18,10 +18,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 type provider struct {

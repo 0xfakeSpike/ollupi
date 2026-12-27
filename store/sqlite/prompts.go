@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 // promptRow is a call as it is stored: the ids of the segments it was made of.

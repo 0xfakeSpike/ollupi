@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
-	"github.com/0xfakeSpike/ollupi/sandbox/endpoints"
-	"github.com/0xfakeSpike/ollupi/sandbox/macrunner"
-	"github.com/0xfakeSpike/ollupi/sandbox/workspacerunner"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/sandbox/cloudflare"
+	"github.com/ollupi/ollupi/sandbox/endpoints"
+	"github.com/ollupi/ollupi/sandbox/macrunner"
+	"github.com/ollupi/ollupi/sandbox/workspacerunner"
 )
 
 func configureSandboxes(home, cloudflareRoot string, opts *options) error {

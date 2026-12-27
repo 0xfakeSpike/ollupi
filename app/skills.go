@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"github.com/0xfakeSpike/ollupi/products"
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/products"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (a *App) Skills(ctx context.Context, user string) (skills []skill.Skill, seq int64, err error) {

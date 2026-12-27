@@ -2,8 +2,8 @@
 package hub
 
 import (
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/policy"
 )
 
 const (

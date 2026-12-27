@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	c "github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	c "github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Restore the v46 response layout, including the matching timestamps that

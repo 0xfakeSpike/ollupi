@@ -3,8 +3,8 @@ package products
 import (
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 func TestDeviceResultImagePolicy(t *testing.T) {

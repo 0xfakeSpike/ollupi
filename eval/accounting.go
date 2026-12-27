@@ -1,6 +1,6 @@
 package main
 
-import "github.com/0xfakeSpike/ollupi/conversation"
+import "github.com/ollupi/ollupi/conversation"
 
 // taskCost counts recorded responses, including compactions and responses
 // with no visible item. The original turn and items remain root-only.

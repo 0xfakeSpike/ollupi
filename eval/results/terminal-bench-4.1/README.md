@@ -1,6 +1,6 @@
 # Ollupi 在 Terminal-Bench 4.1.0 上的 GitHub Actions 评测结果
 
-[51929695918](https://github.com/0xfakeSpike/ollupi/actions/runs/51929695918) 运行了[清单](../../tb41-tasks.txt)中的 49 题。**2 题通过，45 题未通过，2 题未判分**。已判分通过率为 **4.26%（2/47）**，按全部覆盖题数计算为 **4.08%（2/49）**。
+[51929695918](https://github.com/ollupi/ollupi/actions/runs/51929695918) 运行了[清单](../../tb41-tasks.txt)中的 49 题。**2 题通过，45 题未通过，2 题未判分**。已判分通过率为 **4.26%（2/47）**，按全部覆盖题数计算为 **4.08%（2/49）**。
 
 通过的两题是 `embedding-drift-monitor`（11/11）和 `vpp-loss-divergence`（5/5）。所有题共通过 357/888 项测试。题目按验证器判分，部分用例通过不计为整题通过。
 

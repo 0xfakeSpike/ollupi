@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool"
 )
 
 // ClientWait is how long a call that runs on one of the user's devices

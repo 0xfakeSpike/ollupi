@@ -3,13 +3,13 @@ package memory
 import (
 	"context"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 const maxResults = 20

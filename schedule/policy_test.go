@@ -3,7 +3,7 @@ package schedule
 import (
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestAdmissionPolicyUsesOneSnapshot(t *testing.T) {

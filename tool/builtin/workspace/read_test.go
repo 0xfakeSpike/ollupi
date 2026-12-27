@@ -3,8 +3,8 @@ package workspace
 import (
 	"bufio"
 	"context"
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 func readFixture(t *testing.T) (root string, call func(name string, args map[string]any) (any, error), content func(name string, args map[string]any) (policy.Content, error)) {

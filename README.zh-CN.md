@@ -11,7 +11,7 @@
 
 > **单机单分片维持 85,000 个空闲 WebSocket 连接，连续 180 秒零掉线。** [查看压测结果](#websocket-长连接压测)
 
-[运行时设计](https://0xfakespike.github.io/ollupi-docs/zh/intro/why) · [多用户实验](https://0xfakespike.github.io/ollupi-docs/zh/app/experiment) · [工程手记](https://0xfakespike.github.io/ollupi-docs/zh/journal/) · [Desktop 与 iOS 应用案例](https://0xfakespike.github.io/ollupi-docs/zh/app/clients)
+[运行时设计](https://ollupi.app/zh/intro/why) · [多用户实验](https://ollupi.app/zh/app/experiment) · [工程手记](https://ollupi.app/zh/journal/) · [Desktop 与 iOS 应用案例](https://ollupi.app/zh/app/clients)
 
 ## 云服务要解决的三个问题
 
@@ -50,7 +50,7 @@
 | 目标 | 从这里开始 | 完成标志 |
 |---|---|---|
 | 自己运行一台服务器 | [配置外部沙箱并启动网关](docs/serve.md) | Desktop 能连接、调用模型并读取工作区文件 |
-| 在 Go 服务里管理 agent | [可运行示例](examples/quickstart/main.go) · [宿主指南](https://0xfakespike.github.io/ollupi-docs/zh/integrate/embed) | 从变更流收到唤醒，读回已结束的轮次 |
+| 在 Go 服务里管理 agent | [可运行示例](examples/quickstart/main.go) · [宿主指南](https://ollupi.app/zh/integrate/embed) | 从变更流收到唤醒，读回已结束的轮次 |
 | 修改运行时 | [开发地图](docs/README.md) | 相关包和网关契约测试通过 |
 
 ## 一条消息怎样变成工作
@@ -79,4 +79,4 @@ go build -tags sqlite_fts5 -o ./ollupi-server ./cmd/ollupi
 
 [容量实验](bench/README.md)用模拟模型和工具测调度、资源和恢复。[多用户等待实验](bench/results/stress-2026-12-18/README.md#多用户等待)展示了共享接管上限的影响。评估真实任务完成情况看 [Terminal-Bench](eval/README.md)。从自身轨迹学习的 [RSI](docs/rsi.md) 属于实验工具。
 
-[文档站](https://0xfakespike.github.io/ollupi-docs/zh/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)
+[文档站](https://ollupi.app/zh/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

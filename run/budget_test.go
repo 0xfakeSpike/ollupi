@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/llm"
 )
 
 // Drive the actual stream, prompt window, SQLite replay and second request.

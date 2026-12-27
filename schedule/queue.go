@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Only the scheduler loop touches the queue. Store snapshots arrive in

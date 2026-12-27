@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 CODE_TAG = "v0.35.1"
-CODE_URL = "https://github.com/0xfakeSpike/ollupi/archive/refs/tags/%s.tar.gz" % CODE_TAG
+CODE_URL = "https://github.com/ollupi/ollupi/archive/refs/tags/%s.tar.gz" % CODE_TAG
 
 
 def sales(root, answers):

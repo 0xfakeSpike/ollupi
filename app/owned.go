@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/environment"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/products"
-	"github.com/0xfakeSpike/ollupi/products/hub"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/environment"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/products"
+	"github.com/ollupi/ollupi/products/hub"
+	"github.com/ollupi/ollupi/store"
 )
 
 const workspaceTimeout = time.Minute

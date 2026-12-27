@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 const ToolClaude = "claude"

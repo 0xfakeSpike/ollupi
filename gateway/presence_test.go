@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/pkg/jsonrpc"
+	"github.com/ollupi/ollupi/store"
 )
 
 func presenceDay() (time.Time, func(hour, minute int) time.Time) {

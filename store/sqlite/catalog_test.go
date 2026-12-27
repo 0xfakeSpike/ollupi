@@ -12,10 +12,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/pkg/sqlitedb"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/sqlitedb"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestTheCatalogIsReplacedWholeInOrderAndEveryUserHearsIt(t *testing.T) {

@@ -6,14 +6,14 @@ Desktop 的「在这台 Mac 上开始」会启动独立的 Ollupi 和 Mac Sandbo
 
 ## 启动
 
-先选一个独立运行的执行服务。只启动网关、没有提供者时会报 `configure an external sandbox`。下面以同机 Mac runner 为例。用普通账户运行，确保 runner 已启用 `manageWorkspaces`，并禁止读取引擎数据目录。具体配置见 [Mac mini 示例](https://github.com/0xfakeSpike/ollupi-desktop/blob/main/docs/remote-mac-mini.md)。
+先选一个独立运行的执行服务。只启动网关、没有提供者时会报 `configure an external sandbox`。下面以同机 Mac runner 为例。用普通账户运行，确保 runner 已启用 `manageWorkspaces`，并禁止读取引擎数据目录。具体配置见 [Mac mini 示例](https://github.com/ollupi/ollupi-desktop/blob/main/docs/remote-mac-mini.md)。
 
 ### 首次启动
 
 在当前 shell 设置 `OLLUPI_SANDBOX_TOKEN` 为 runner 使用的密钥。先验证 runner 返回 200。准备 Go、C 编译器、OpenSSL 并将 Go 安装目录加入 PATH。网关和运营者密钥各生成一次，执行最后一行前私密保存，后续启动复用。
 
 ```bash
-go install -tags sqlite_fts5 github.com/0xfakeSpike/ollupi/cmd/ollupi@v0.35.39
+go install -tags sqlite_fts5 github.com/ollupi/ollupi/cmd/ollupi@main
 export OLLUPI_MAC_SANDBOX_TOKEN="${OLLUPI_SANDBOX_TOKEN:?Set the runner token}"
 export OLLUPI_MAC_SANDBOX_URL=http://127.0.0.1:59191
 export OLLUPI_MAC_SANDBOX_MODE=workspace
@@ -61,7 +61,7 @@ ollupi serve --default-sandbox linux --home "$HOME/.ollupi-linux" --listen 127.0
 
 ## NAS Docker
 
-[Ollupi Releases](https://github.com/0xfakeSpike/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/0xfakespike/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
+[Ollupi Releases](https://github.com/ollupi/ollupi/releases) 为 Linux 的 `amd64` 和 `arm64` 提供 Docker 镜像。可从 `ghcr.io/ollupi/ollupi:<版本>` 拉取，或下载与 NAS 架构相符的 `.docker.tar.gz` 并运行 `docker load -i <镜像文件>`。镜像归档加载后使用相同的镜像名和版本标签，无需访问镜像仓库。
 
 创建仅你可读的 `ollupi.env`，在其中设置两个不同的 `OLLUPI_GATEWAY_TOKEN` 与 `OLLUPI_OPERATOR_TOKEN`。使用 Cloudflare bridge 时，确保数据卷的 `data/deployment.sqlite` 已包含保存的连接。使用 Mac runner 时，也可以通过下文的 Mac runner 连接变量配置。
 
@@ -71,7 +71,7 @@ docker run -d --name ollupi --restart unless-stopped \
   --publish 127.0.0.1:7777:7777 \
   --volume ollupi-data:/var/lib/ollupi \
   --env-file ./ollupi.env \
-  --pull never ghcr.io/0xfakespike/ollupi:<版本>
+  --pull never ghcr.io/ollupi/ollupi:<版本>
 ```
 
 运行前先拉取或加载镜像，再把 `<版本>` 替换成对应的发布标签。数据卷 `/var/lib/ollupi` 包含 SQLite 数据库和附件。若改用 NAS 的共享目录挂载，目录需允许容器的 UID/GID `10001:10001` 读写，同时保留凭据文件的私有权限。
@@ -125,7 +125,7 @@ docker run -d --name ollupi --restart unless-stopped \
 
 **本机或 SSH 隧道**：默认只监听 `127.0.0.1:7777`。桌面端的服务器地址只接受 `wss://`，或者回环地址上的 `ws://`；跨机器直连用 SSH 端口转发（`ssh -L 7777:127.0.0.1:7777 server`）后填 `ws://127.0.0.1:7777`，或者配 TLS 直接填 `wss://`。
 
-**Cloudflare Tunnel**：见 ollupi-desktop 仓库的 [docs/remote-mac-mini.md](https://github.com/0xfakeSpike/ollupi-desktop/blob/main/docs/remote-mac-mini.md)。cloudflared 用 `originRequest.httpHostHeader: 127.0.0.1` 改写 Host，就不需要 `--allow-host`；不改写时把域名填进 `--allow-host`。
+**Cloudflare Tunnel**：见 ollupi-desktop 仓库的 [docs/remote-mac-mini.md](https://github.com/ollupi/ollupi-desktop/blob/main/docs/remote-mac-mini.md)。cloudflared 用 `originRequest.httpHostHeader: 127.0.0.1` 改写 Host，就不需要 `--allow-host`；不改写时把域名填进 `--allow-host`。
 
 **直接 TLS**：
 

@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 type Workspace struct {

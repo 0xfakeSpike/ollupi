@@ -1,6 +1,6 @@
 # Terminal-Bench 2.1 · P0 重测
 
-[本次运行](https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145)在 `2980e89` 上重测[上一轮](https://github.com/0xfakeSpike/ollupi/actions/runs/51976013823)的 6 道非零退出题和 3 道超时题。使用 `qwen4-35b-a3b`，上下文 1,000,000，常规单次输出上限 32,768。原题时限、题库版本和沙箱版本保持一致。[本轮数据](results.json)按题汇总，表中用例数链接到相应原始轨迹。
+[本次运行](https://github.com/ollupi/ollupi/actions/runs/52040020145)在 `2980e89` 上重测[上一轮](https://github.com/ollupi/ollupi/actions/runs/51976013823)的 6 道非零退出题和 3 道超时题。使用 `qwen4-35b-a3b`，上下文 1,000,000，常规单次输出上限 32,768。原题时限、题库版本和沙箱版本保持一致。[本轮数据](results.json)按题汇总，表中用例数链接到相应原始轨迹。
 
 **2 题通过，7 题未通过，全部获得判分。** 同一组 9 题的通过用例数从 4/29 增至 13/29。`path-tracing` 在超时前已交付通过全部检查的结果，`mcmc-sampling-stan` 从超时变为正常完成。两题均按验证器 reward 计分。[78 题合并成绩](../../../README.md)从 58/76 升至 60/76，另有 2 题未判分。
 

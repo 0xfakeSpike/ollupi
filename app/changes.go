@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // A workspace's uncommitted changes as git sees them, and what the person

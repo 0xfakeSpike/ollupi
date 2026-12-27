@@ -9,11 +9,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/device"
-	"github.com/0xfakeSpike/ollupi/pkg/wshub"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/device"
+	"github.com/ollupi/ollupi/pkg/wshub"
+	"github.com/ollupi/ollupi/store"
 	"github.com/rs/cors"
 )
 

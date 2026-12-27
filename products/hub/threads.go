@@ -3,7 +3,7 @@ package hub
 import (
 	"errors"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 type startBinder interface {

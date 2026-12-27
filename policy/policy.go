@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 type Settings struct {

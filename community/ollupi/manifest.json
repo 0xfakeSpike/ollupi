@@ -2,14 +2,14 @@
   "schema": 1,
   "id": "ollupi",
   "display": "Ollupi",
-  "vendor": "0xfakeSpike",
-  "homepage": "https://github.com/0xfakeSpike/ollupi",
+  "vendor": "ollupi",
+  "homepage": "https://github.com/ollupi/ollupi",
   "license": "MIT",
   "logo": "logo.png",
   "version": "0.35.57",
   "install": {
     "release": {
-      "url": "https://github.com/0xfakeSpike/ollupi/releases/download/v<version>/ollupi-eval-v<version>-linux-amd64.tar.gz",
+      "url": "https://github.com/ollupi/ollupi/releases/download/v<version>/ollupi-eval-v<version>-linux-amd64.tar.gz",
       "sha256": "e96467258c99b6e1d088203d0c27013002c455be124f94093e124b1b1273a8b7"
     },
     "system_packages": ["curl", "coreutils", "tar"]

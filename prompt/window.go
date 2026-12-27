@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/pkg/redact"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/redact"
 )
 
 type Window struct {

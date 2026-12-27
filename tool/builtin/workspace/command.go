@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/tool"
 	"mvdan.cc/sh/v3/syntax"
 )
 

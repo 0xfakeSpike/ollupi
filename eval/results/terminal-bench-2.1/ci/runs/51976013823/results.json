@@ -2,7 +2,7 @@
   "dataset": "terminal-bench@2.1",
   "dataset_revision": "12b7565679ce5006230b820666353673a133db93",
   "run_id": 51976013823,
-  "run_url": "https://github.com/0xfakeSpike/ollupi/actions/runs/51976013823",
+  "run_url": "https://github.com/ollupi/ollupi/actions/runs/51976013823",
   "started_at": "2026-12-26T16:33:29Z",
   "updated_at": "2026-12-26T21:27:27Z",
   "conclusion": "failure",

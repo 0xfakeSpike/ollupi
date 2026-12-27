@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/policy"
-	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/policy"
+	hubrole "github.com/ollupi/ollupi/products/hub"
 )
 
 // Every role takes the runtime's own notices as instructions, and a role is told

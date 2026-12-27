@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/pkg/snapshot"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/pkg/snapshot"
+	"github.com/ollupi/ollupi/store"
 )
 
 // ChangedPaths is the files that differ between two committed snapshots. A

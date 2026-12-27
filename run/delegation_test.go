@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/tool"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/builtin/plan"
+	"github.com/ollupi/ollupi/tool/builtin/subagent"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 func TestDelegationTailScope(t *testing.T) {

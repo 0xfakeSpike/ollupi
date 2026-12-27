@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/skill"
 )
 
 const SkillArtifact = "agent_skill"

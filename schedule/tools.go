@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
 )
 
 // ToolPool carries batches from agent workers to the task scheduler.

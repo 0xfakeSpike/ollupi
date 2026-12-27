@@ -31,7 +31,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // Config is one bridge a deployment offers.

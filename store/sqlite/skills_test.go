@@ -2,12 +2,12 @@ package sqlite
 
 import (
 	"errors"
-	"github.com/0xfakeSpike/ollupi/account"
+	"github.com/ollupi/ollupi/account"
 	"slices"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestAUsersSkillIsTheirsAndReplacedWhole(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/skill"
 )
 
 // Include underscore-prefixed Python package files such as __init__.py.

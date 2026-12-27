@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (f *fixture) memories(place memory.Place) []memory.Memory {

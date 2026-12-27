@@ -1,4 +1,4 @@
-module github.com/0xfakeSpike/ollupi
+module github.com/ollupi/ollupi
 
 go 1.26.0
 

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/ollupi/ollupi/policy"
 )
 
 func TestTheLayersStackFromTheDeploymentToTheConversation(t *testing.T) {

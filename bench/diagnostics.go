@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/wshub"
+	"github.com/ollupi/ollupi/pkg/wshub"
 )
 
 // Values are bucket upper bounds in milliseconds, measured over one

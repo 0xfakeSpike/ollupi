@@ -24,7 +24,7 @@ GRID, RULE, BASE, PAPER = "#d4d9d5", "#bfc5c1", "#b7c5d2", "#fffbef"
 FONT = '"Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif'
 MONO = "ui-monospace, 'SF Mono', Menlo, monospace"
 ENV = "Ollupi v0.18.0 · Apple M1 · 8 cores · 8 GB · one SQLite database · simulated model and tools"
-SOURCE = "github.com/0xfakeSpike/ollupi"
+SOURCE = "github.com/ollupi/ollupi"
 
 # Hand-drawn version of the seated Ollupi wolf in ollupi-desktop/assets/brand.
 # Its pointed ears, dark saddle and curled tail stay legible at icon size.

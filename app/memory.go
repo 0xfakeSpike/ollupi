@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (a *App) Memories(ctx context.Context, user string, place memory.Place) (ms []memory.Memory, seq int64, err error) {

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/google/uuid"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Users are every user of the deployment with their names, and the commit

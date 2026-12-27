@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 // MaxPresenceBatch is how many stretches of time the desktop client sends at

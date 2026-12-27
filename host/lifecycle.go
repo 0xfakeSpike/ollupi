@@ -5,11 +5,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/workspace/history"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/workspace/history"
 )
 
 // turnLifecycle is the deployment's use of the runtime's lifecycle: it keeps

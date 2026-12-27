@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/gateway"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/gateway"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 // window is the model the user runs at home: a 65k window served by llama.cpp.

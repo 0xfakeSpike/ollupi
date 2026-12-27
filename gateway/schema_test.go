@@ -18,24 +18,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/ask"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/memory"
-	"github.com/0xfakeSpike/ollupi/policy"
-	"github.com/0xfakeSpike/ollupi/products"
-	hubrole "github.com/0xfakeSpike/ollupi/products/hub"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/conversations"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/workspace"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/ask"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/policy"
+	"github.com/ollupi/ollupi/products"
+	hubrole "github.com/ollupi/ollupi/products/hub"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool/builtin/conversations"
+	"github.com/ollupi/ollupi/tool/builtin/hub"
+	"github.com/ollupi/ollupi/tool/builtin/plan"
+	"github.com/ollupi/ollupi/tool/builtin/subagent"
+	"github.com/ollupi/ollupi/tool/builtin/workspace"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 var update = flag.Bool("update", false, "rewrite protocol.schema.json from the protocol table")
@@ -222,7 +222,7 @@ func TestProtocolSchema(t *testing.T) {
 func TestEnumValuesMatchConstants(t *testing.T) {
 	for _, list := range enums {
 		typ := reflect.TypeOf(list).Elem()
-		dir := filepath.Join("..", strings.TrimPrefix(typ.PkgPath(), "github.com/0xfakeSpike/ollupi/"))
+		dir := filepath.Join("..", strings.TrimPrefix(typ.PkgPath(), "github.com/ollupi/ollupi/"))
 		declared, err := constants(dir, typ.Name())
 		if err != nil {
 			t.Fatal(err)
@@ -296,7 +296,7 @@ func constantValue(fset *token.FileSet, f *ast.File, v ast.Expr) (string, error)
 		}
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			if rel, ok := strings.CutPrefix(path, "github.com/0xfakeSpike/ollupi/"); ok && (imp.Name != nil && imp.Name.Name == pkg.Name || imp.Name == nil && filepath.Base(path) == pkg.Name) {
+			if rel, ok := strings.CutPrefix(path, "github.com/ollupi/ollupi/"); ok && (imp.Name != nil && imp.Name.Name == pkg.Name || imp.Name == nil && filepath.Base(path) == pkg.Name) {
 				return declaredIn(fset, filepath.Join("..", rel), v.Sel.Name)
 			}
 		}

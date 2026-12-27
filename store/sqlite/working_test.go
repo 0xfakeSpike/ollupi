@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	c "github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/agent"
+	c "github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestWorkingViewKeepsOpenTurnsAndIndexedHistory(t *testing.T) {

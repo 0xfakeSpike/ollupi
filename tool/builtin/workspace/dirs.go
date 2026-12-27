@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/tool"
 )
 
 type dirs struct {

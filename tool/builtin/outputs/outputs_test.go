@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool"
 )
 
 // The output reader needs exactly one item. No full view is available.

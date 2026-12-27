@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 // TestLiveBridge is the check to run where the bridge is reachable: it makes

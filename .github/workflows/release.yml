@@ -12,7 +12,7 @@ defaults:
     shell: bash
 
 env:
-  IMAGE: ghcr.io/0xfakespike/ollupi
+  IMAGE: ghcr.io/ollupi/ollupi
   VERSION: ${{ github.ref_name }}
 
 jobs:

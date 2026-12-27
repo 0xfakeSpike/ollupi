@@ -7,7 +7,7 @@ COPY . .
 RUN CGO_ENABLED=1 go build -tags sqlite_fts5 -trimpath -ldflags="-s -w" -o /out/ollupi ./cmd/ollupi
 
 FROM debian:bookworm-slim
-LABEL org.opencontainers.image.source="https://github.com/0xfakeSpike/ollupi"
+LABEL org.opencontainers.image.source="https://github.com/ollupi/ollupi"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

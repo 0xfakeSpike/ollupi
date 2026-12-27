@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/store"
 )
 
 const AttachmentPath = "/attachments/{thread}/{attachment}"

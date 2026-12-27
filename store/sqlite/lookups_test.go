@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	c "github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/store"
+	c "github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestRecentMessagesLimitsTurnsBeforeReadingItems(t *testing.T) {

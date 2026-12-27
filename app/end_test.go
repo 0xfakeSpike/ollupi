@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/run"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/run"
+	"github.com/ollupi/ollupi/store"
 )
 
 // A worker that failed reports the turn it ran, not whatever turn happens to

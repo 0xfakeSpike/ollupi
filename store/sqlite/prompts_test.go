@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 func TestAPromptIsKeptASegmentAtATime(t *testing.T) {

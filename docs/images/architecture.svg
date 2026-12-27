@@ -46,7 +46,7 @@
 <text class="sub" x="72.0" y="152.0" text-anchor="start">A single writer commits changes to SQLite. The feed notifies subscribers in commit order.</text>
 <path d="M72 1310q730 -3 1456 0" fill="none" stroke="#475664" stroke-width="1.8"/>
 <text class="foot" x="72.0" y="1342.0" text-anchor="start">Events only wake: whoever hears one reads the store, so a missed event loses no work</text>
-<text class="foot" x="1528.0" y="1342.0" text-anchor="end" style="font-family:ui-monospace, 'SF Mono', Menlo, monospace">github.com/0xfakeSpike/ollupi</text>
+<text class="foot" x="1528.0" y="1342.0" text-anchor="end" style="font-family:ui-monospace, 'SF Mono', Menlo, monospace">github.com/ollupi/ollupi</text>
 <rect x="564" y="201" width="480" height="56" rx="14" fill="#202b39" opacity=".12"/>
 <rect x="560" y="196" width="480" height="56" rx="14" fill="#e1f3ff" stroke="#8296a2" stroke-width="2"/>
 <path d="M1006 244l6 -8m2 8l8 -11m0 11l6 -8" fill="none" stroke="#556370" stroke-width="1.6"/>

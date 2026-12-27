@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
+	"github.com/ollupi/ollupi/conversation"
 )
 
 var base = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

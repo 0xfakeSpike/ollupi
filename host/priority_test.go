@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/extract"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/extract"
+	"github.com/ollupi/ollupi/pkg/llm"
 )
 
 type blockingLearner struct {

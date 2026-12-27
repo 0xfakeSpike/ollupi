@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/creack/pty"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 const Name = "Harness workspace"

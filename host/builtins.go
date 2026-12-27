@@ -3,18 +3,18 @@ package host
 import (
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/ask"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/cronjobs"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/hub"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/loader"
-	memorytool "github.com/0xfakeSpike/ollupi/tool/builtin/memory"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/outputs"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/plan"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/skills"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/subagent"
-	"github.com/0xfakeSpike/ollupi/tool/builtin/web"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/tool/builtin/ask"
+	"github.com/ollupi/ollupi/tool/builtin/cronjobs"
+	"github.com/ollupi/ollupi/tool/builtin/hub"
+	"github.com/ollupi/ollupi/tool/builtin/loader"
+	memorytool "github.com/ollupi/ollupi/tool/builtin/memory"
+	"github.com/ollupi/ollupi/tool/builtin/outputs"
+	"github.com/ollupi/ollupi/tool/builtin/plan"
+	"github.com/ollupi/ollupi/tool/builtin/skills"
+	"github.com/ollupi/ollupi/tool/builtin/subagent"
+	"github.com/ollupi/ollupi/tool/builtin/web"
+	"github.com/ollupi/ollupi/tool/kit"
 )
 
 // Register all providers before constructing the app. Bind the providers

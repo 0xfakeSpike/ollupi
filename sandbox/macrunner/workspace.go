@@ -3,8 +3,8 @@ package macrunner
 import (
 	"context"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/sandbox/workspacerunner"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/sandbox/workspacerunner"
 )
 
 // Workspace keeps the Mac provider API while sharing the wire protocol with Linux.

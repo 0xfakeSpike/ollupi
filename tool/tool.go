@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/policy"
 )
 
 type Tools func(ctx context.Context, user string) (Set, error)

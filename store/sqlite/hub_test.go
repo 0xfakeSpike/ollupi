@@ -3,7 +3,7 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 func downgradeToV39(t *testing.T, s *Store) {

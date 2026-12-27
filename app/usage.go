@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 // Usage sums the user's recorded model calls over a half-open time range,

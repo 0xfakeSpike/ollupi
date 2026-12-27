@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/auth"
+	"github.com/ollupi/ollupi/auth"
 )
 
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {

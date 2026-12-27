@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 const maxIgnoreBytes = 1 << 20

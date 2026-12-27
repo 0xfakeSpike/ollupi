@@ -3,7 +3,7 @@ package sqlite
 import (
 	"fmt"
 
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/store"
 )
 
 // presenceByDay splits every stretch at the days of the caller's time zone, so

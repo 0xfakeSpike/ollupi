@@ -9,17 +9,17 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/0xfakeSpike/ollupi/account"
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/ask"
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/conversation"
-	"github.com/0xfakeSpike/ollupi/device"
-	"github.com/0xfakeSpike/ollupi/pkg/jsonrpc"
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
-	"github.com/0xfakeSpike/ollupi/pkg/wshub"
-	"github.com/0xfakeSpike/ollupi/store"
 	"github.com/coder/websocket"
+	"github.com/ollupi/ollupi/account"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/ask"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/device"
+	"github.com/ollupi/ollupi/pkg/jsonrpc"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/wshub"
+	"github.com/ollupi/ollupi/store"
 )
 
 const (

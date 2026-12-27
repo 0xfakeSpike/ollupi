@@ -15,14 +15,14 @@ import (
 	"os"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/auth"
-	"github.com/0xfakeSpike/ollupi/gateway"
-	ollupi "github.com/0xfakeSpike/ollupi/host"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
-	"github.com/0xfakeSpike/ollupi/tool/kit"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/auth"
+	"github.com/ollupi/ollupi/gateway"
+	ollupi "github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
+	"github.com/ollupi/ollupi/tool/kit"
 	"golang.org/x/sync/errgroup"
 )
 

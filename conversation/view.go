@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/pkg/llm"
 )
 
 // IsContinuation identifies requests that refer back to the last substantive

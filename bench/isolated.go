@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/ollupi/ollupi/host"
 )
 
 func isolated(args []string) {

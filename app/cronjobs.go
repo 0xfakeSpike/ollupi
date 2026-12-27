@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/cron"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/cron"
+	"github.com/ollupi/ollupi/store"
 )
 
 func (a *App) CronJobs(ctx context.Context, user, id string) (jobs []store.CronJobView, seq int64, err error) {

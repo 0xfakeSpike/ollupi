@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 )
 
 func TestWorkspaceRemembersTheRootReportedByItsRunner(t *testing.T) {

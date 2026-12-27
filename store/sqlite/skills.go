@@ -3,8 +3,8 @@ package sqlite
 import (
 	"fmt"
 
-	"github.com/0xfakeSpike/ollupi/skill"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/skill"
+	"github.com/ollupi/ollupi/store"
 )
 
 type skillRow struct {

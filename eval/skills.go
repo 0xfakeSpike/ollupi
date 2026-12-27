@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/0xfakeSpike/ollupi/agent"
-	"github.com/0xfakeSpike/ollupi/skill"
+	"github.com/ollupi/ollupi/agent"
+	"github.com/ollupi/ollupi/skill"
 )
 
 // Harbor may configure a destination even if no skills were injected.

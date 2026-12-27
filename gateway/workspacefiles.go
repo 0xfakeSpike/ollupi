@@ -9,8 +9,8 @@ import (
 	"path"
 	"time"
 
-	"github.com/0xfakeSpike/ollupi/app"
-	"github.com/0xfakeSpike/ollupi/store"
+	"github.com/ollupi/ollupi/app"
+	"github.com/ollupi/ollupi/store"
 )
 
 // A workspace's files and its git changes as a person sees them beside the

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xfakeSpike/ollupi/internal/harnessbox"
-	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/tool"
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
+	"github.com/ollupi/ollupi/tool"
 )
 
 func refusals(t *testing.T) (string, func(name string, args map[string]any) error) {
