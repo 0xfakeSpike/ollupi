@@ -74,6 +74,7 @@ def run(task, mode, model, out):
         else config["agent"]["timeout_sec"],
     )
     if mode == "ollupi":
+        data["reasoning_effort"] = env.get("OLLUPI_REASONING_EFFORT")
         data["context"] = int(env["OLLUPI_CONTEXT"])
         data["output_limit"] = int(env["OLLUPI_OUTPUT"]) if "OLLUPI_OUTPUT" in env else None
     (out / (task + ".json")).write_text(json.dumps(data, indent=2) + "\n")

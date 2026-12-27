@@ -118,6 +118,11 @@ def model_proxy(env, model):
 
 def configure_model(env, model):
     env["OLLUPI_REQUEST_METRICS"] = "1"
+    effort = os.environ.get("TB_REASONING_EFFORT", "")
+    if effort not in ("", "default", "none", "minimal", "low", "medium", "high", "xhigh", "max"):
+        raise ValueError("Invalid TB_REASONING_EFFORT")
+    if effort and effort != "default":
+        env["OLLUPI_REASONING_EFFORT"] = effort
     # Use a conservative output ceiling in either thinking mode. This leaves
     # 967232 tokens for input, below both published input limits.
     if model == "qwen4-35b-a3b":
@@ -155,6 +160,7 @@ def run(task, mode, model, out):
                 sandbox=os.environ["SANDBOX_REVISION"], arch="amd64",
                 timeout_s=config["agent"]["timeout_sec"])
     if mode == "ollupi":
+        data["reasoning_effort"] = env.get("OLLUPI_REASONING_EFFORT")
         data["context"] = int(env["OLLUPI_CONTEXT"])
         data["output_limit"] = int(env["OLLUPI_OUTPUT"]) if "OLLUPI_OUTPUT" in env else None
     (out / (task + ".json")).write_text(json.dumps(data, indent=2) + "\n")

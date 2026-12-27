@@ -10,6 +10,11 @@ on:
         options: [oracle, ollupi]
         default: oracle
         required: true
+      reasoning_effort:
+        description: "OpenAI reasoning effort for Ollupi (default leaves it unset)"
+        type: choice
+        options: [default, none, minimal, low, medium, high, xhigh, max]
+        default: default
       tasks:
         description: "Comma-separated names from eval/tb21-tasks.txt, or all (78 jobs)"
         type: string
@@ -136,6 +141,7 @@ jobs:
           tags: tag:ollupi-ci
       - name: Run one Harbor trial
         env:
+          TB_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
           TB_MODEL: ${{ vars.TB_MODEL || 'qwen4' }}
           TB_BASE_URL: ${{ inputs.mode == 'ollupi' && vars.TB_BASE_URL || '' }}
           TB_API_KEY: ${{ inputs.mode == 'ollupi' && secrets.TB_API_KEY || '' }}

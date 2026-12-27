@@ -3,10 +3,12 @@
 import json
 import os
 from pathlib import Path
-from typing import override
+from typing import Literal, override
 
 from harbor.agents.capabilities import AgentCapabilities
 from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_template
+from harbor.agents.options import InstalledAgentOptions
+from harbor.models.trajectories.trajectory import Trajectory
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
@@ -18,8 +20,16 @@ RUNNER = "/installed-agent/ollupi-sandbox-linux"
 ARCHES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
 
+class OllupiOptions(InstalledAgentOptions):
+    reasoning_effort: Literal["default", "none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
+
+
 class Ollupi(BaseInstalledAgent):
-    capabilities = AgentCapabilities(skills=True)
+    options_model = OllupiOptions
+    # Harbor 0.24 accepts the option but has no capability flag for it.
+    capabilities = AgentCapabilities(skills=True, atif=True, **(
+        {"reasoning_effort": True} if "reasoning_effort" in AgentCapabilities.model_fields else {}
+    ))
 
     @staticmethod
     @override
@@ -64,8 +74,27 @@ class Ollupi(BaseInstalledAgent):
         record("ready")
 
     @override
+    def convert_trajectory(self, logs_dir: Path) -> Trajectory | None:
+        path = logs_dir / "trajectory.json"
+        if path.is_file():
+            return Trajectory.model_validate_json(path.read_bytes())
+        return None
+
+    @override
     def populate_context_post_run(self, context: AgentContext) -> None:
-        pass
+        trace = self.convert_trajectory(self.logs_dir)
+        if trace is None:
+            return
+        pending = [trace]
+        totals = []
+        while pending:
+            item = pending.pop()
+            pending.extend(item.subagent_trajectories or [])
+            if item.final_metrics:
+                totals.append(item.final_metrics)
+        context.n_input_tokens = sum(t.total_prompt_tokens or 0 for t in totals)
+        context.n_cache_tokens = sum(t.total_cached_tokens or 0 for t in totals)
+        context.n_output_tokens = sum(t.total_completion_tokens or 0 for t in totals)
 
     @override
     @with_prompt_template
@@ -73,8 +102,10 @@ class Ollupi(BaseInstalledAgent):
         if not self.model_name:
             raise ValueError("ollupi: pass the model with -m")
         forward = ("OLLUPI_API_KEY", "OLLUPI_API", "OLLUPI_BASE_URL", "OLLUPI_CONTEXT", "OLLUPI_OUTPUT",
-                   "OLLUPI_REQUEST_METRICS")
+                   "OLLUPI_REQUEST_METRICS", "OLLUPI_REASONING_EFFORT")
         env = {name: os.environ[name] for name in forward if name in os.environ}
+        if self.options.reasoning_effort is not None:
+            env["OLLUPI_REASONING_EFFORT"] = self.options.reasoning_effort
         if self.skills_dir:
             env["OLLUPI_EVAL_SKILLS_DIR"] = self.skills_dir
         if proxy := os.environ.get("OLLUPI_EVAL_PROXY"):
@@ -86,6 +117,7 @@ class Ollupi(BaseInstalledAgent):
         await self.exec_as_agent(
             environment,
             # Preserve the agent's exit status even under a plain POSIX shell.
-            command=f"{BINARY} -out /logs/agent/ollupi-items.json > /logs/agent/ollupi.txt 2>&1",
+            command=f"{BINARY} -out /logs/agent/ollupi-items.json "
+                    "-atif-trajectory /logs/agent/trajectory.json > /logs/agent/ollupi.txt 2>&1",
             env=env,
         )

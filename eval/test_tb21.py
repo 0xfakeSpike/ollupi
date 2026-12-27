@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -60,6 +61,18 @@ class TerminalBench21(unittest.TestCase):
             self.assertEqual(env["OLLUPI_CONTEXT"], context)
             self.assertEqual(env.get("OLLUPI_OUTPUT"), output)
             self.assertEqual(env["OLLUPI_REQUEST_METRICS"], "1")
+
+    def test_reasoning_effort(self):
+        with patch.dict(os.environ, TB_REASONING_EFFORT="high"):
+            env = {}
+            tb21.configure_model(env, "example")
+            self.assertEqual(env["OLLUPI_REASONING_EFFORT"], "high")
+        with patch.dict(os.environ, TB_REASONING_EFFORT="default"):
+            env = {}
+            tb21.configure_model(env, "example")
+            self.assertNotIn("OLLUPI_REASONING_EFFORT", env)
+        with patch.dict(os.environ, TB_REASONING_EFFORT="unknown"), self.assertRaises(ValueError):
+            tb21.configure_model({}, "example")
 
     def test_diagnostics(self):
         with tempfile.TemporaryDirectory() as d, patch.object(tb21, "BUILD", Path(d)):

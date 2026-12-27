@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -41,6 +42,9 @@ func main() {
 	log.SetOutput(os.Stderr)
 	log.SetFlags(0)
 	out := flag.String("out", "", "keep the turn and its items in this file as JSON, rewritten as each commit changes them")
+	atif := flag.String("atif-trajectory", "", "write an ATIF v1.7 trajectory to this path, independent of -out")
+	taskFile := flag.String("task-file", "", "read a single instruction from a file or - for stdin instead of OLLUPI_INSTRUCTION")
+	effort := flag.String("reasoning-effort", os.Getenv("OLLUPI_REASONING_EFFORT"), "OpenAI reasoning_effort (default omits the field)")
 	check := flag.Bool("check-sandbox", false, "check runner startup and command execution without a model")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -54,7 +58,29 @@ func main() {
 		}
 		return
 	}
-	instruction := required("OLLUPI_INSTRUCTION")
+	if *atif != "" && *out != "" && filepath.Clean(*atif) == filepath.Clean(*out) {
+		log.Fatal("eval: -atif-trajectory and -out require distinct files")
+	}
+	instruction := os.Getenv("OLLUPI_INSTRUCTION")
+	if *taskFile != "" {
+		var data []byte
+		var err error
+		if *taskFile == "-" {
+			data, err = io.ReadAll(os.Stdin)
+		} else {
+			data, err = os.ReadFile(*taskFile)
+		}
+		if err != nil {
+			log.Fatalf("eval: task file: %v", err)
+		}
+		instruction = string(data)
+	}
+	if strings.TrimSpace(instruction) == "" {
+		log.Fatal("eval: provide OLLUPI_INSTRUCTION or -task-file")
+	}
+	if *effort == "default" {
+		*effort = ""
+	}
 	model := required("OLLUPI_MODEL")
 	key := required("OLLUPI_API_KEY")
 	baseURL := os.Getenv("OLLUPI_BASE_URL")
@@ -62,6 +88,13 @@ func main() {
 	provider := account.ModelProvider{ID: "api", API: account.ModelAPI(cmp.Or(os.Getenv("OLLUPI_API"), "openai")), BaseURL: baseURL, APIKey: key,
 		Models: []account.ProviderModel{{Name: model, Calls: 4, Limits: llm.Limits{Context: number("OLLUPI_CONTEXT", 0), Output: number("OLLUPI_OUTPUT", 0)}}}}
 	if err := provider.Check(); err != nil {
+		log.Fatalf("eval: %v", err)
+	}
+	if *effort != "" && provider.API != account.OpenAI {
+		log.Fatal("eval: -reasoning-effort requires the OpenAI-compatible API")
+	}
+	base, err := llm.WithReasoningEffort(context.Background(), *effort)
+	if err != nil {
 		log.Fatalf("eval: %v", err)
 	}
 	dir, err := os.Getwd()
@@ -72,7 +105,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("eval: %v", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(base, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *out != "" && os.Getenv("OLLUPI_REQUEST_METRICS") == "1" {
 		f, err := os.OpenFile(filepath.Join(filepath.Dir(*out), "ollupi-requests.jsonl"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
@@ -132,7 +165,10 @@ func main() {
 		log.Fatalf("eval: %v", err)
 	}
 
-	messages := strings.Split(instruction, "\n"+nextMessage+"\n")
+	messages := []string{instruction}
+	if *taskFile == "" {
+		messages = strings.Split(instruction, "\n"+nextMessage+"\n")
+	}
 	ended := make(chan endedTurn, len(messages))
 	changed := make(chan struct{}, 1)
 	sub := h.Store.Feed().Subscribe(user, func(e store.Event) {
@@ -147,12 +183,15 @@ func main() {
 				go answer(h.App, e.Thread, it)
 			}
 		}
-		if e.Thread != th.ID {
+		if e.Thread != th.ID && *atif == "" {
 			return
 		}
 		select {
 		case changed <- struct{}{}:
 		default:
+		}
+		if e.Thread != th.ID {
+			return
 		}
 		for _, t := range e.Change.Turns {
 			if t.Ended != nil {
@@ -175,13 +214,23 @@ func main() {
 		defer saving.Unlock()
 		var v conversation.View
 		var cost taskCost
+		var trace *trajectory
 		if err := h.Store.Read(context.Background(), func(r store.Reader) error {
 			var err error
 			v, err = r.View(th.ID)
-			if err != nil || *out == "" || len(turns) == 0 {
+			if err != nil || len(turns) == 0 {
 				return err
 			}
-			// Only walk descendants at the end of the trial. Interrupted
+			if *atif != "" {
+				trace, err = buildTrajectory(th.ID, v, *effort, r.View, r.Prompt)
+				if err != nil {
+					return err
+				}
+			}
+			if *out == "" {
+				return nil
+			}
+			// Only compute aggregate cost at the end of the trial. Interrupted
 			// snapshots explicitly carry an incomplete cost.
 			last, _ := v.TurnOf(turns[len(turns)-1])
 			if last.Ended != nil && (len(turns) == len(messages) || last.Ended.Status != conversation.Completed) {
@@ -190,6 +239,11 @@ func main() {
 			return nil
 		}); err != nil {
 			log.Fatalf("eval: %v", err)
+		}
+		if trace != nil {
+			if err := trace.write(*atif, key); err != nil {
+				log.Fatalf("eval: ATIF: %v", err)
+			}
 		}
 		if *out != "" && len(turns) > 0 {
 			if err := writeRun(*out, v, turns, cost); err != nil {
@@ -206,9 +260,17 @@ func main() {
 		}
 		return v
 	}
+	stopSnapshots := make(chan struct{})
+	snapshotsDone := make(chan struct{})
 	go func() {
-		for range changed {
-			save()
+		defer close(snapshotsDone)
+		for {
+			select {
+			case <-changed:
+				save()
+			case <-stopSnapshots:
+				return
+			}
 		}
 	}()
 	var end conversation.Ending
@@ -220,11 +282,16 @@ func main() {
 		saving.Lock()
 		turns = append(turns, turn.ID)
 		saving.Unlock()
+		if *atif != "" {
+			save()
+		}
 		end = waitFor(turn.ID, ended, running, save)
 		if end.Status != conversation.Completed {
 			break
 		}
 	}
+	close(stopSnapshots)
+	<-snapshotsDone
 	v := save()
 	items := v.ItemsOf(turns[len(turns)-1])
 	for i := len(items) - 1; i >= 0; i-- {

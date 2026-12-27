@@ -81,6 +81,38 @@ jobs:
           archive="ollupi-${VERSION}-linux-${ARCH}.docker.tar.gz"
           docker save "$IMAGE:$VERSION" | gzip > "release/$archive"
           (cd release && sha256sum "$archive" > "$archive.sha256")
+      - name: Check out the evaluation runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ollupi/ollupi-sandbox-linux
+          ref: a0caabd1e1f56038f81897c713276549031d7f94
+          path: eval/build/linux-source
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and smoke-test the standalone evaluation harness
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends musl-tools
+          CC=musl-gcc python3 eval/package_linux.py --runner eval/build/linux-source --out release \
+            --version "$VERSION" --arch "$ARCH"
+          archive="ollupi-eval-${VERSION}-linux-${ARCH}.tar.gz"
+          (cd release && sha256sum -c "$archive.sha256")
+          docker run --rm --network none --user nobody \
+            -v "$PWD/release/$archive:/release.tar.gz:ro" \
+            -v "$PWD/eval/smoke_linux.py:/smoke.py:ro" \
+            python:3.12-slim python /smoke.py /release.tar.gz > "$RUNNER_TEMP/atif.json"
+          python3 -m venv "$RUNNER_TEMP/atif-check"
+          "$RUNNER_TEMP/atif-check/bin/pip" install --disable-pip-version-check -q harbor==0.25.0
+          "$RUNNER_TEMP/atif-check/bin/python" - "$RUNNER_TEMP/atif.json" <<'PY'
+          import json, sys
+          from harbor.models.trajectories.trajectory import Trajectory
+          with open(sys.argv[1]) as f:
+              for doc in json.load(f):
+                  Trajectory.model_validate(doc)
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: ollupi-linux-${{ matrix.arch }}
@@ -124,4 +156,4 @@ jobs:
           args=()
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease --latest=false); fi
           gh release create "$VERSION" release/* --verify-tag --title "Ollupi $VERSION" "${args[@]}" \
-            --notes "Linux Docker image for amd64 and arm64: \`$IMAGE:$VERSION\`. Download the matching \`.docker.tar.gz\` below for an offline install with \`docker load -i\`. See the [NAS deployment guide](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/docs/serve.md#nas-docker)."
+            --notes "Linux Docker image for amd64 and arm64: \`$IMAGE:$VERSION\`. Download the matching \`.docker.tar.gz\` below for an offline install with \`docker load -i\`. See the [NAS deployment guide](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/docs/serve.md#nas-docker). For isolated benchmark containers, use the separate [standalone evaluation package](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/eval/standalone.md)."

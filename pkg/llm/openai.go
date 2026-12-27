@@ -78,11 +78,17 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	}
 
 	requestOptions := []option.RequestOption{option.WithJSONSet("stream", true)}
-	if req.Model.Thinking != nil {
+	effort, _ := ctx.Value(effortKey{}).(string)
+	if effort != "" {
+		requestOptions = append(requestOptions, option.WithJSONSet("reasoning_effort", effort))
+	} else if req.Model.Thinking != nil {
 		requestOptions = append(requestOptions, option.WithJSONSet("enable_thinking", *req.Model.Thinking))
 	}
 
-	budget := info.thinkingBudget(req, maxTokens)
+	budget := 0
+	if effort == "" {
+		budget = info.thinkingBudget(req, maxTokens)
+	}
 	if budget > 0 {
 		requestOptions = append(requestOptions, option.WithJSONSet("thinking_token_budget", budget))
 	}

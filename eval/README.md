@@ -185,3 +185,14 @@ A score of ollupi's sits next to them only when it was made the way theirs were:
 [Linux Eval](sandbox_linux.go) starts a fresh runner beside the agent and binds the current task directory in place so the verifier can inspect edits. The agent contacts the model separately. By default, tool subprocesses run offline with workspace-only writes, a restricted system path and a clean environment. Scripts that install packages, start persistent servers, access paths outside the task tree or need network sockets may fail. Record this difference when comparing historical results. A missing runner or unavailable strict kernel policy fails startup. To run the real directory integration test on Linux, set `OLLUPI_LINUX_SANDBOX_BIN` to the absolute runner path before `go test -tags sqlite_fts5 ./eval`.
 
 Each Harbor trial keeps `agent/ollupi.txt` (the log), `agent/ollupi-items.json` (the turn), `agent/ollupi-prompts.jsonl` (what each model call was sent, one object a line), `verifier/test-stdout.txt` and `result.json` under `eval/jobs/<job>/<task>__<id>/`; [trials.py](trials.py) reads them for the two scripts.
+
+## Standalone Linux evaluation releases
+
+The tag workflow adds a static evaluation pair for amd64 and arm64 to each release. See [running the package](standalone.md). To build a local archive on Linux, use Go as specified in go.mod, musl-tools and Python 3.12 or later. The runner checkout must contain the revision pinned in [package_linux.py](package_linux.py). The script builds from that revision using git archive.
+
+```sh
+CC=musl-gcc python3 eval/package_linux.py --runner ../ollupi-sandbox-linux --arch amd64 --version "$(git describe --always --tags)"
+(cd eval/build/dist && sha256sum -c -- *.sha256)
+```
+
+The Harbor adapter writes `agent/trajectory.json` alongside the private Ollupi logs. For local Harbor evaluations use `OLLUPI_REASONING_EFFORT=high` or set the agent option `reasoning_effort`. An explicit agent option takes precedence. For [Terminal-Bench on Actions](terminal-bench.md) choose the workflow input. The workflows publish only filtered trial summaries.

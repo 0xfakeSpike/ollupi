@@ -20,7 +20,7 @@ import (
 // Harbor tasks can start in a plain folder with no repository or remote.
 func TestTaskDirectory(t *testing.T) {
 	if os.Getenv("OLLUPI_TEST_CHILD") == "1" {
-		os.Args = []string{os.Args[0], "-out", "items.json"}
+		os.Args = []string{os.Args[0], "-out", "items.json", "-atif-trajectory", "trajectory.json", "-reasoning-effort", "high"}
 		main()
 		return
 	}
@@ -40,6 +40,12 @@ func TestTaskDirectory(t *testing.T) {
 				http.Error(w, "unsupported operation", 422)
 			}
 			return
+		}
+		if r.Method == http.MethodPost {
+			var data map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&data); err != nil || data["reasoning_effort"] != "high" {
+				t.Error("missing requested reasoning effort")
+			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: "+`{"id":"x","object":"chat.completion.chunk","created":1,"model":"fake","choices":[{"index":0,"delta":{"content":"task completed"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":2,"total_tokens":32}}`+"\n\ndata: [DONE]\n\n")
@@ -74,6 +80,11 @@ func TestTaskDirectory(t *testing.T) {
 	}
 	if saved.Tree != (taskCost{Responses: 1, Input: 30, Output: 2, Complete: true}) {
 		t.Fatalf("saved cost: %+v", saved.Tree)
+	}
+	var trace trajectory
+	traceData, err := os.ReadFile(filepath.Join(dir, "trajectory.json"))
+	if err != nil || json.Unmarshal(traceData, &trace) != nil || trace.Schema != "ATIF-v1.7" || trace.Final.Output != 2 || trace.Steps[len(trace.Steps)-1].Effort != "high" {
+		t.Fatal("invalid ATIF export")
 	}
 	metrics, err := os.ReadFile(filepath.Join(dir, "ollupi-requests.jsonl"))
 	if err != nil {
