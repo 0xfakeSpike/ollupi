@@ -35,7 +35,7 @@ func NewOpenAI(baseURL, apiKey string, calls int, limits map[string]Limits) *Ope
 	return &OpenAI{connection: conn, client: openai.NewClient(opts...)}
 }
 
-func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (ChatResponse, error) {
+func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (resp ChatResponse, err error) {
 	maxTokens, release, err := c.begin(ctx, req)
 	if err != nil {
 		return ChatResponse{}, err
@@ -91,8 +91,29 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	sent := &capture{limit: errorBodyLimit}
 	ctx = withCapture(ctx, sent)
 	started := time.Now()
+	var metrics *RequestMetrics
+	var providerErr error
+	if obs, _ := ctx.Value(metricsKey{}).(*requestObserver); obs != nil {
+		metrics = &RequestMetrics{ID: obs.next.Add(1), StartMS: started.Sub(obs.start).Milliseconds(),
+			MaxTokens: maxTokens, ThinkingBudget: budget, EstimatedInput: req.InputTokens,
+			Recovery: req.Recovery, Outcome: "started"}
+		obs.emit(*metrics)
+		requestOptions = append(requestOptions, option.WithMiddleware(metrics.attempt))
+		defer func() {
+			metrics.DurationMS = time.Since(started).Milliseconds()
+			if providerErr == nil {
+				providerErr = err
+			}
+			metrics.Outcome = requestOutcome(resp, providerErr)
+			metrics.Input, metrics.Cached = resp.Usage.PromptTokens, resp.Usage.CachedPromptTokens
+			metrics.Output, metrics.Reasoning = resp.Usage.CompletionTokens, resp.Usage.ReasoningTokens
+			metrics.ToolCalls = len(resp.Message.ToolCalls)
+			obs.emit(*metrics)
+		}()
+	}
 	var raw *http.Response
 	if err := client.Post(ctx, "chat/completions", params, &raw, requestOptions...); err != nil {
+		providerErr = err
 		return ChatResponse{}, requestError(err, sent.report(time.Since(started)))
 	}
 	c.discovery.observe(req.Model.Name, raw.Header.Get("Server"))
@@ -100,6 +121,10 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	defer stream.Close()
 	var acc streamAccumulator
 	for stream.Next() {
+		if metrics != nil && metrics.FirstChunkMS == nil {
+			ms := time.Since(started).Milliseconds()
+			metrics.FirstChunkMS = &ms
+		}
 		delta, err := acc.add(stream.Current())
 		if err != nil {
 			return ChatResponse{Usage: acc.usage}, err
@@ -107,9 +132,10 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		Emit(onDelta, delta)
 	}
 	if err := stream.Err(); err != nil {
+		providerErr = err
 		return ChatResponse{Usage: acc.usage}, requestError(err, sent.report(time.Since(started)))
 	}
-	resp, err := acc.response()
+	resp, err = acc.response()
 	resp.RequestedOutput = maxTokens
 	resp.RequestedThinking = budget
 	return resp, err

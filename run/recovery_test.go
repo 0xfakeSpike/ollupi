@@ -433,3 +433,52 @@ func TestACutOffBatchIsToldToSaveALargeFileInSections(t *testing.T) {
 		}
 	}
 }
+
+func TestReasoningOnlyRecovery(t *testing.T) {
+	for _, success := range []bool{true, false} {
+		f := setup(t, nil)
+		n := 0
+		f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+			n++
+			if n > 3 {
+				t.Fatal("unbounded reasoning retry")
+			}
+			if req.Recovery != (n > 1) || req.ReasoningCut != (n > 1) {
+				t.Fatalf("unexpected recovery flags on call %d", n)
+			}
+			if n == 3 {
+				if req.OutputLimit != min(4096, limits.Output) || !strings.Contains(req.Messages[len(req.Messages)-1].Content, "smallest independent step") {
+					t.Fatalf("missing bounded recovery: %d", req.OutputLimit)
+				}
+				if success {
+					return answer("done")
+				}
+			}
+			resp := limited("")
+			// A provider may report usage without exposing reasoning deltas.
+			resp.Usage.ReasoningTokens = 7
+			return resp
+		}
+		f.ask("th", "go")
+		err := f.r.Run(t.Context(), "th")
+		if n != 3 || (err == nil) != success || !success && !strings.Contains(err.Error(), "no progress") {
+			t.Fatalf("calls=%d err=%v", n, err)
+		}
+	}
+}
+
+func TestShortRetryHonorsRemainingBudget(t *testing.T) {
+	b := recovery{reasoningCuts: 2, stalled: 2, remaining: 123}
+	if b.limit(32768) != 123 {
+		t.Fatal("exceeded remaining allowance")
+	}
+	b.remaining = 65536
+	if b.limit(32768) != 4096 {
+		t.Fatal("short retry was not capped")
+	}
+	b.kind = "tools"
+	b.reasoningCuts = 0
+	if b.check(t.Context(), 100) == nil {
+		t.Fatal("extended interrupted tool recovery")
+	}
+}

@@ -27,6 +27,7 @@ type recovery struct {
 	consecutive, stalled, total, calls int
 	remaining                          int64
 	guard, stoppedEmpty                bool
+	reasoningCuts                      int
 }
 
 func recoveryOf(s *step) recovery {
@@ -58,7 +59,7 @@ func recoveryOf(s *step) recovery {
 		cut := response.Truncated
 		if cut == nil {
 			b.kind, b.text, b.item, b.response = "", "", "", ""
-			b.consecutive, b.stalled, b.stoppedEmpty = 0, 0, false
+			b.consecutive, b.stalled, b.reasoningCuts, b.stoppedEmpty = 0, 0, 0, false
 			continue
 		}
 		// An empty response interrupted no call, so repeating one later, such
@@ -67,6 +68,11 @@ func recoveryOf(s *step) recovery {
 		b.guard = b.guard || !cut.StoppedEmpty
 		b.kind, b.item, b.response = cut.Kind, cut.Item, response.ID
 		b.consecutive++
+		if cut.Kind == "reasoning" && !cut.StoppedEmpty {
+			b.reasoningCuts++
+		} else {
+			b.reasoningCuts = 0
+		}
 		b.text += cut.Text
 		if cut.Kind == "text" && strings.TrimSpace(cut.Text) != "" {
 			b.stalled = 0
@@ -77,6 +83,19 @@ func recoveryOf(s *step) recovery {
 	return b
 }
 
+// After two reasoning-only length stops, allow one small action instead
+// of another full generation. Never extend empty stops or interrupted tools.
+func (b recovery) shortRetry() bool {
+	return b.reasoningCuts == 2 && b.stalled == 2 && b.text == ""
+}
+
+func (b recovery) limit(window int) int {
+	if b.shortRetry() {
+		window = min(window, 4096)
+	}
+	return int(min(int64(window), b.remaining))
+}
+
 func (b recovery) check(ctx context.Context, maxCalls int) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -85,8 +104,8 @@ func (b recovery) check(ctx context.Context, maxCalls int) error {
 	switch {
 	case b.stalled >= 2 && b.stoppedEmpty:
 		return errors.New("no progress: the model returned neither a tool call nor an answer after a retry")
-	case b.stalled >= 2:
-		return errors.New("no progress after two truncated responses")
+	case b.stalled >= 2 && !b.shortRetry():
+		return fmt.Errorf("no progress after %d truncated responses", b.stalled)
 	case b.consecutive > maxConsecutiveRecoveries:
 		return fmt.Errorf("consecutive recovery limit (%d)", maxConsecutiveRecoveries)
 	case b.total >= maxTurnRecoveries:
@@ -107,8 +126,8 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 		messages = append(messages, llm.ChatMessage{Role: llm.RoleAssistant, Content: b.text})
 	}
 	left := min(maxConsecutiveRecoveries-b.consecutive, maxTurnRecoveries-b.total-1)
-	if b.stoppedEmpty {
-		left = 0 // A second response without progress ends the recovery.
+	if b.stoppedEmpty || b.shortRetry() {
+		left = 0
 	}
 	cause := "Output limit reached."
 	if b.stoppedEmpty {
@@ -118,6 +137,10 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 	switch {
 	case b.stoppedEmpty:
 		hint += "Keep deliberation brief. "
+	case b.shortRetry():
+		hint += "Two generations ended before producing usable output. Skip planning and use the smallest independent step. "
+	case b.kind == "reasoning" && !noTools:
+		hint += "The last generation used the output budget without delivering an answer or tool call. Keep deliberation brief. Save the smallest useful result before continuing. "
 	case b.kind == "tools":
 		hint += "No call from the interrupted batch ran. Discard its arguments. Save a large file one section per call. "
 	case b.kind == "reasoning" || b.kind == "empty":
@@ -138,19 +161,6 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 		hint += fmt.Sprintf(" At most %ds left in this run. Avoid repeated setup or exploration. Reserve time to verify and deliver.", max(0, int(time.Until(deadline).Seconds())))
 	}
 	return append(messages, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
-}
-
-func cutKind(m llm.ChatMessage) string {
-	switch {
-	case len(m.ToolCalls) > 0:
-		return "tools"
-	case strings.TrimSpace(m.Content) != "":
-		return "text"
-	case m.ReasoningContent != "":
-		return "reasoning"
-	default:
-		return "empty"
-	}
 }
 
 // Remove a replayed prefix or a substantial exact seam. Never trim short

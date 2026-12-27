@@ -4,6 +4,7 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 import tb21
 
@@ -51,6 +52,51 @@ class TerminalBench21(unittest.TestCase):
             write("agent/sandbox.json", dict(status="setup-failed"))
             self.assertEqual(tb21.summarize(trial, "task", "ollupi")["status"], "ungraded")
             self.assertEqual(tb21.summarize(trial, "task", "oracle")["status"], "pass")
+
+    def test_model_profile(self):
+        for model, context, output in (("qwen4-35b-a3b", "1000000", "32768"), ("other", "131072", None)):
+            env = {"OLLUPI_CONTEXT": "131072"}
+            tb21.configure_model(env, model)
+            self.assertEqual(env["OLLUPI_CONTEXT"], context)
+            self.assertEqual(env.get("OLLUPI_OUTPUT"), output)
+            self.assertEqual(env["OLLUPI_REQUEST_METRICS"], "1")
+
+    def test_diagnostics(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(tb21, "BUILD", Path(d)):
+            trial = Path(d)
+            task = "write-compressor"
+            tests = trial / "tb21-source/tasks" / task / "tests"
+            tests.mkdir(parents=True)
+            (tests / "test_outputs.py").write_text("def test_example(): pass")
+            (trial / "agent").mkdir()
+            log = trial / "agent/ollupi-requests.jsonl"
+            rows = [dict(id=1, outcome="started"), dict(id=1, attempts=[503, 200, "PRIVATE"],
+                    outcome="cut_reasoning", output_tokens=8192, raw="PRIVATE"),
+                    dict(id=2, outcome="stop", recovery=True, input_tokens="PRIVATE"),
+                    dict(id=3, outcome="PRIVATE"), dict(id=4, outcome="started"), None]
+            log.write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"unterminated"')
+            data = tb21.summarize(trial, task, "ollupi")
+            diag = data["diagnostics"]
+            self.assertEqual(diag["verifier"], "missing")
+            self.assertEqual([r["outcome"] for r in diag["requests"]],
+                             ["cut_reasoning", "stop", "other", "started"])
+            self.assertEqual((diag["retries"], diag["truncated"], diag["recoveries"]), (1, 1, 1))
+            self.assertNotIn("PRIVATE", json.dumps(data))
+            (trial / "verifier").mkdir()
+            ctrf = trial / "verifier/ctrf.json"
+            ctrf.write_text('{"results":{"tests":[]}}')
+            self.assertEqual(tb21.summarize(trial, task, "ollupi")["diagnostics"]["verifier"], "empty")
+            ctrf.write_text(json.dumps(dict(results=dict(tests=[
+                dict(name="test_outputs.py::test_example[PRIVATE]", status="failed", message="PRIVATE"),
+                dict(name="test_PRIVATE", status="failed")]))))
+            data = tb21.summarize(trial, task, "ollupi")
+            self.assertEqual(data["diagnostics"]["failed_tests"],
+                             [dict(index=1, name="test_example"), dict(index=2, name=None)])
+            self.assertNotIn("PRIVATE", json.dumps(data))
+            (trial / (task + ".json")).write_text(json.dumps(data))
+            with redirect_stdout(StringIO()) as output, self.assertRaises(SystemExit):
+                tb21.report([task], "ollupi", trial)
+            self.assertIn("4 | 1 | 1 | 1 | started | present", output.getvalue())
 
     def test_missing_artifacts(self):
         out = StringIO()

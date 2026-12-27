@@ -49,7 +49,7 @@ func TestTaskDirectory(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTaskDirectory$")
 	cmd.Dir = dir
-	cmd.Env = []string{"OLLUPI_TEST_CHILD=1", "OLLUPI_BASE_URL=" + srv.URL, "OLLUPI_API_KEY=test", "OLLUPI_MODEL=fake", "OLLUPI_INSTRUCTION=hello", "TMPDIR=" + t.TempDir(), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
+	cmd.Env = []string{"OLLUPI_TEST_CHILD=1", "OLLUPI_REQUEST_METRICS=1", "OLLUPI_CONTEXT=1000000", "OLLUPI_OUTPUT=32768", "OLLUPI_BASE_URL=" + srv.URL, "OLLUPI_API_KEY=test", "OLLUPI_MODEL=fake", "OLLUPI_INSTRUCTION=hello", "TMPDIR=" + t.TempDir(), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
 	if runtime.GOOS == "linux" {
 		bin := os.Getenv("OLLUPI_LINUX_SANDBOX_BIN")
 		if bin == "" {
@@ -74,6 +74,14 @@ func TestTaskDirectory(t *testing.T) {
 	}
 	if saved.Tree != (taskCost{Responses: 1, Input: 30, Output: 2, Complete: true}) {
 		t.Fatalf("saved cost: %+v", saved.Tree)
+	}
+	metrics, err := os.ReadFile(filepath.Join(dir, "ollupi-requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(metrics)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], `"outcome":"started"`) || !strings.Contains(lines[1], `"outcome":"stop"`) || !strings.Contains(lines[1], `"max_tokens":32768`) || !strings.Contains(lines[1], `"output_tokens":2`) || strings.Contains(string(metrics), "task completed") {
+		t.Fatalf("unexpected request metrics: %s", metrics)
 	}
 	// Check the actual model input from an empty task directory. No checkout
 	// or user-installed skills are available to the child process.

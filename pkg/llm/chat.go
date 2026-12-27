@@ -118,6 +118,7 @@ type ChatRequest struct {
 	ToolChoice   ToolChoice
 	InputTokens  int
 	OutputLimit  int  // Optional lower ceiling for this request.
+	Recovery     bool // Resuming a truncated or empty generation.
 	ReasoningCut bool // Last generation exhausted its budget without an answer.
 }
 
@@ -145,6 +146,22 @@ func (r ChatResponse) OutputLimited() bool {
 		return true
 	}
 	return false
+}
+
+// CutKind classifies the interrupted response even when a provider only
+// reports reasoning usage and does not stream the underlying text.
+func (r ChatResponse) CutKind() string {
+	m := r.Message
+	switch {
+	case len(m.ToolCalls) > 0:
+		return "tools"
+	case strings.TrimSpace(m.Content) != "":
+		return "text"
+	case m.ReasoningContent != "" || r.Usage.ReasoningTokens > 0:
+		return "reasoning"
+	default:
+		return "empty"
+	}
 }
 
 // StoppedEmpty says the model ended its response normally and left nothing to

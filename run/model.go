@@ -45,7 +45,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		if err := b.check(ctx, s.role.MaxModelCalls); err != nil {
 			return r.modelFailure(ctx, s, b, err, nil)
 		}
-		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
+		limit = b.limit(s.window.OutputLimit())
 		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
 	} else if !a.NoTools && len(in.Tools) > 0 {
 		in.Tail = append(in.Tail, s.delegation...)
@@ -101,7 +101,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		if empty := resp.StoppedEmpty(); empty || resp.OutputLimited() {
 			// Reject the whole batch before prepare, approval or native replay. A
 			// syntactically valid prefix does not prove a streamed batch is complete.
-			record.Truncated = &conversation.Truncation{StoppedEmpty: empty, Kind: cutKind(resp.Message), Item: ans.message,
+			record.Truncated = &conversation.Truncation{StoppedEmpty: empty, Kind: resp.CutKind(), Item: ans.message,
 				RequestedOutput: resp.RequestedOutput, RequestedThinking: resp.RequestedThinking,
 				ReasoningTokens: resp.Usage.ReasoningTokens, ReasoningRunes: utf8.RuneCountInString(resp.Message.ReasoningContent)}
 		} else {
@@ -462,7 +462,7 @@ func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Requ
 	}
 	content, reasoning := redactor.Stream(), redactor.Stream()
 	resp, err := s.client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
-		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, ReasoningCut: s.reasoningCut}, func(d llm.Delta) {
+		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, Recovery: limit > 0, ReasoningCut: s.reasoningCut}, func(d llm.Delta) {
 		llm.Emit(onDelta, llm.Delta{Content: content.Write(d.Content), Reasoning: reasoning.Write(d.Reasoning)})
 	})
 	llm.Emit(onDelta, llm.Delta{Content: content.Flush(), Reasoning: reasoning.Flush()})

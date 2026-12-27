@@ -74,6 +74,18 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *out != "" && os.Getenv("OLLUPI_REQUEST_METRICS") == "1" {
+		f, err := os.OpenFile(filepath.Join(filepath.Dir(*out), "ollupi-requests.jsonl"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+		if err != nil {
+			log.Fatalf("eval: request metrics: %v", err)
+		}
+		defer f.Close()
+		ctx = llm.WithRequestMetrics(ctx, func(m llm.RequestMetrics) {
+			if err := json.NewEncoder(f).Encode(m); err != nil {
+				log.Printf("eval: request metrics: %v", err)
+			}
+		})
+	}
 	task, shutdown, err := taskSandbox(ctx, home, dir)
 	if err != nil {
 		log.Fatalf("eval: task sandbox: %v", err)

@@ -11,6 +11,7 @@ import urllib.request
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+from request_metrics import diagnostics
 from trials import when
 
 HERE = Path(__file__).resolve().parent
@@ -62,12 +63,15 @@ def summarize(trial, task, mode):
     status = "ungraded"
     if valid and reward in (0, 1):
         status = "pass" if reward == 1 else "fail"
-    items = read(trial / "agent/ollupi-items.json").get("items", [])
-    return dict(task=task, mode=mode, status=status, tests=len(tests),
+    agent = read(trial / "agent/ollupi-items.json")
+    data = dict(task=task, mode=mode, status=status, tests=len(tests),
                 passed=sum(t.get("status") == "passed" for t in tests),
                 exception=exc if not exc or re.fullmatch(r"[A-Za-z0-9_.]{1,96}", exc) else "other",
                 seconds=elapsed(run.get("started_at"), run.get("finished_at")),
-                events=list(events(items, run.get("started_at"))))
+                events=list(events(agent.get("items", []), run.get("started_at"))))
+    if task in TASKS:
+        data["diagnostics"] = diagnostics(trial, agent.get("turn") or {}, tests, BUILD / "tb21-source/tasks" / task)
+    return data
 
 
 def harbor_command(task, mode, source, jobs, model):
@@ -105,6 +109,14 @@ def model_proxy(env, model):
             proc.terminate()
 
 
+def configure_model(env, model):
+    env["OLLUPI_REQUEST_METRICS"] = "1"
+    # Use a conservative output ceiling in either thinking mode. This leaves
+    # 967232 tokens for input, below both published input limits.
+    if model == "qwen4-35b-a3b":
+        env.update(OLLUPI_CONTEXT="1000000", OLLUPI_OUTPUT="32768")
+
+
 def run(task, mode, model, out):
     if task not in TASKS or mode not in MODES or not re.fullmatch(r"[A-Za-z0-9_.-]+", model):
         raise ValueError("Invalid task, mode or model")
@@ -123,6 +135,8 @@ def run(task, mode, model, out):
     env.update(OLLUPI_EVAL_ARCH="amd64", OLLUPI_EVAL_PROFILE="container",
                PYTHONPATH=str(HERE / "harbor"), HF_HUB_DISABLE_TELEMETRY="1")
     with model_proxy(env, model) if mode == "ollupi" else nullcontext():
+        if mode == "ollupi":
+            configure_model(env, model)
         with (jobs / "harbor.log").open("w") as log:
             result = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
     trials = list((jobs / task).glob("*__*"))
@@ -133,6 +147,9 @@ def run(task, mode, model, out):
                 engine=os.environ.get("GITHUB_SHA"), dataset=os.environ["TB_REVISION"],
                 sandbox=os.environ["SANDBOX_REVISION"], arch="amd64",
                 timeout_s=config["agent"]["timeout_sec"])
+    if mode == "ollupi":
+        data["context"] = int(env["OLLUPI_CONTEXT"])
+        data["output_limit"] = int(env["OLLUPI_OUTPUT"]) if "OLLUPI_OUTPUT" in env else None
     (out / (task + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     print(f"{task}: {mode} {data['status']} ({data['passed']}/{data['tests']}), exception={data['exception']}")
     if result.returncode or data["status"] == "ungraded" or (mode == "oracle" and data["status"] != "pass"):
@@ -156,6 +173,15 @@ def report(tasks, mode, out):
     for r in rows:
         print(f"| {r['task']} | {r['status']} | {r.get('passed', 0)}/{r.get('tests', 0)} "
               f"| {r.get('seconds') or '—'} | {r.get('exception') or '—'} |")
+    if mode == "ollupi" and any("diagnostics" in row for row in rows):
+        print("\n| Task | Requests | HTTP retries | Cuts | Recoveries | Last outcome | Verifier |")
+        print("|---|---:|---:|---:|---:|---|---|")
+        for row in rows:
+            d = row.get("diagnostics", {})
+            calls = d.get("requests", [])
+            last = calls[-1]["outcome"] if calls else "—"
+            print(f"| {row['task']} | {len(calls)} | {d.get('retries', 0)} | {d.get('truncated', 0)} "
+                  f"| {d.get('recoveries', 0)} | {last} | {d.get('verifier', '—')} |")
     if graded != len(rows):
         raise SystemExit(1)
 

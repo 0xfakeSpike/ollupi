@@ -68,7 +68,8 @@ class Ollupi(BaseInstalledAgent):
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
         if not self.model_name:
             raise ValueError("ollupi: pass the model with -m")
-        forward = ("OLLUPI_API_KEY", "OLLUPI_API", "OLLUPI_BASE_URL", "OLLUPI_CONTEXT", "OLLUPI_OUTPUT")
+        forward = ("OLLUPI_API_KEY", "OLLUPI_API", "OLLUPI_BASE_URL", "OLLUPI_CONTEXT", "OLLUPI_OUTPUT",
+                   "OLLUPI_REQUEST_METRICS")
         env = {name: os.environ[name] for name in forward if name in os.environ}
         if proxy := os.environ.get("OLLUPI_EVAL_PROXY"):
             local = "127.0.0.1,localhost,host.docker.internal,host.lima.internal"
