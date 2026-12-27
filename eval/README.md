@@ -1,5 +1,7 @@
 # Eval
 
+[Archived results by benchmark](results/README.md) separate first attempts, targeted reruns and diagnostics.
+
 Measures what ollupi gets done with a real model on public benchmarks, to find what to improve and to tell whether a change helped. [bench](../bench/README.md) measures scheduling and persistence with a simulated model; the two stay apart.
 
 The local scripts use Terminal-Bench 2.0 in Docker with [Harbor](https://harborframework.com). See [Terminal-Bench 2.1 on GitHub Actions](terminal-bench.md) for native x86-64 trials and the model-free infrastructure check. ollupi is compared with its own earlier versions; how other harnesses do comes from the published leaderboards, not from running them here (see the end).
@@ -25,7 +27,7 @@ Local probes and Harbor use this same binary entry point. Changing a personal De
   | `OLLUPI_CONTEXT` | the model's context window in tokens (default 128000) |
   | `OLLUPI_OUTPUT` | optional output ceiling per response. Automatic mode uses up to a quarter of the context, capped at 8192 tokens for unknown services or 32768 when the service reports an output limit or is recognized as Splash. Smaller provider limits take precedence. |
 
-On a Linux arm64 Docker host running amd64 images, set `ARCHES="amd64 arm64"` and `OLLUPI_EVAL_ARCH=arm64` to run a native statically linked agent in the task container. By default the adapter selects the architecture reported by the container. The override selects both installed binaries. [Local Qwen4 run](results/2026-12-13-terminal-bench/README.md).
+On a Linux arm64 Docker host running amd64 images, set `ARCHES="amd64 arm64"` and `OLLUPI_EVAL_ARCH=arm64` to run a native statically linked agent in the task container. By default the adapter selects the architecture reported by the container. The override selects both installed binaries. [Local Qwen4 run](results/terminal-bench-2.0/baseline/README.md).
 
 ## Linux execution profiles
 
@@ -126,7 +128,7 @@ For repeated commands within a turn, `trace.py` compares each result with the pr
 
 ### Local offline probe on macOS
 
-[Local Qwen4 results and limitations](results/2026-12-13-qwen4/README.md) cover ten tasks. This separate runner uses the same checks with paths relative to a fresh workspace. The current runner includes 15 offline tasks and skips the web question. It requires a local OpenAI-compatible `qwen4` server on `127.0.0.1:9931/v1`, macOS with `sandbox-exec`, Homebrew Python 3, Go with cgo and a checkout with the `v0.35.1` tag. Use only the bundled synthetic tasks. The runner exports the fixture source from local Git, grants the agent write access to its temporary directory and restricts outgoing connections to the local model. The verifier runs separately without network access. The model server stays warm across trials.
+[Local Qwen4 results and limitations](results/offline-qwen4/README.md) cover ten tasks. This separate runner uses the same checks with paths relative to a fresh workspace. The current runner includes 15 offline tasks and skips the web question. It requires a local OpenAI-compatible `qwen4` server on `127.0.0.1:9931/v1`, macOS with `sandbox-exec`, Homebrew Python 3, Go with cgo and a checkout with the `v0.35.1` tag. Use only the bundled synthetic tasks. The runner exports the fixture source from local Git, grants the agent write access to its temporary directory and restricts outgoing connections to the local model. The verifier runs separately without network access. The model server stays warm across trials.
 
 ```sh
 python3 eval/probe/local.py

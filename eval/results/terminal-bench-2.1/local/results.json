@@ -1,0 +1,369 @@
+{
+  "dataset": "terminal-bench@2.1",
+  "dataset_revision": "12b7565679ce5006230b820666353673a133db93",
+  "source": "local-tb21-20261224",
+  "arch": "arm64",
+  "engine": "9d6e482ce918c01306eea35577c53a55423c5ef7",
+  "trials": [
+    {
+      "task": "multi-source-data-merger",
+      "trial": "multi-source-data-merger__BijuLnx",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 3,
+      "exception": null
+    },
+    {
+      "task": "sqlite-db-truncate",
+      "trial": "sqlite-db-truncate__h3j5EGG",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "chess-best-move",
+      "trial": "chess-best-move__zoGceVW",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "adaptive-rejection-sampler",
+      "trial": "adaptive-rejection-sampler__Drngd2i",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 9,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "build-cython-ext",
+      "trial": "build-cython-ext__n47H6UK",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 11,
+      "passed": 2,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "build-pmars",
+      "trial": "build-pmars__yCBndAZ",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 4,
+      "passed": 3,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "cancel-async-tasks",
+      "trial": "cancel-async-tasks__dDC78qG",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 6,
+      "passed": 6,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "circuit-fibsqrt",
+      "trial": "circuit-fibsqrt__fDWZUZZ",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 3,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "cobol-modernization",
+      "trial": "cobol-modernization__rAy3tgU",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 3,
+      "exception": null
+    },
+    {
+      "task": "code-from-image",
+      "trial": "code-from-image__AKTRX8Z",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 2,
+      "passed": 2,
+      "exception": null
+    },
+    {
+      "task": "configure-git-webserver",
+      "trial": "configure-git-webserver__AMtW42y",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 1,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "constraints-scheduling",
+      "trial": "constraints-scheduling__zfnYYUg",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 3,
+      "exception": null
+    },
+    {
+      "task": "count-dataset-tokens",
+      "trial": "count-dataset-tokens__Q8G7Cby",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 1,
+      "exception": "NonZeroAgentExitCodeError"
+    },
+    {
+      "task": "custom-memory-heap-crash",
+      "trial": "custom-memory-heap-crash__58ad3g7",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 6,
+      "passed": 6,
+      "exception": null
+    },
+    {
+      "task": "extract-elf",
+      "trial": "extract-elf__GVSkJUt",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 2,
+      "passed": 1,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "filter-js-from-html",
+      "trial": "filter-js-from-html__h7pq7T4",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 2,
+      "passed": 1,
+      "exception": null
+    },
+    {
+      "task": "fix-ocaml-gc",
+      "trial": "fix-ocaml-gc__4SYTrmJ",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "gcode-to-text",
+      "trial": "gcode-to-text__utsMavg",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 2,
+      "passed": 1,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "gpt2-codegolf",
+      "trial": "gpt2-codegolf__3JLNVfA",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "install-windows-3.11",
+      "trial": "install-windows-3.11__Qxw9GE8",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 4,
+      "passed": 3,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "kv-store-grpc",
+      "trial": "kv-store-grpc__i6LTDJh",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 7,
+      "passed": 7,
+      "exception": null
+    },
+    {
+      "task": "large-scale-text-editing",
+      "trial": "large-scale-text-editing__LvaZa2A",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 5,
+      "passed": 5,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "largest-eigenval",
+      "trial": "largest-eigenval__3Lg2Y7z",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 2,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "log-summary-date-ranges",
+      "trial": "log-summary-date-ranges__93BXDC8",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 2,
+      "passed": 2,
+      "exception": null
+    },
+    {
+      "task": "mailman",
+      "trial": "mailman__7YJKvqL",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 2,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "make-doom-for-mips",
+      "trial": "make-doom-for-mips__qaiJhLU",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "make-mips-interpreter",
+      "trial": "make-mips-interpreter__bcTMt4r",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "mcmc-sampling-stan",
+      "trial": "mcmc-sampling-stan__is77hiU",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 6,
+      "passed": 2,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "openssl-selfsigned-cert",
+      "trial": "openssl-selfsigned-cert__xmBPm3x",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 6,
+      "passed": 6,
+      "exception": null
+    },
+    {
+      "task": "path-tracing",
+      "trial": "path-tracing__CvmgLZQ",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 5,
+      "passed": 0,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "path-tracing-reverse",
+      "trial": "path-tracing-reverse__dmgiYNL",
+      "status": "fail",
+      "model": "local/qwen4",
+      "tests": 3,
+      "passed": 1,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "polyglot-c-py",
+      "trial": "polyglot-c-py__nEyi6do",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 1,
+      "exception": null
+    },
+    {
+      "task": "polyglot-rust-c",
+      "trial": "polyglot-rust-c__HuKT7fW",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 1,
+      "passed": 1,
+      "exception": null
+    },
+    {
+      "task": "pytorch-model-cli",
+      "trial": "pytorch-model-cli__u8AMKTF",
+      "status": "pass",
+      "model": "local/qwen4",
+      "tests": 6,
+      "passed": 6,
+      "exception": null
+    },
+    {
+      "task": "qemu-alpine-ssh",
+      "trial": "qemu-alpine-ssh__TqJ5zxc",
+      "status": "ungraded",
+      "model": "local/qwen4",
+      "tests": 0,
+      "passed": null,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "qemu-startup",
+      "trial": "qemu-startup__gjrbXds",
+      "status": "ungraded",
+      "model": "local/qwen4",
+      "tests": 0,
+      "passed": null,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "query-optimize",
+      "trial": "query-optimize__BhUcUXJ",
+      "status": "ungraded",
+      "model": "local/qwen4",
+      "tests": 0,
+      "passed": null,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "write-compressor",
+      "trial": "write-compressor__nNzw3xb",
+      "status": "fail",
+      "model": "qwen4-35b-a3b",
+      "tests": 3,
+      "passed": 0,
+      "exception": "NonZeroAgentExitCodeError"
+    },
+    {
+      "task": "winning-avg-corewars",
+      "trial": "winning-avg-corewars__k4DRrja",
+      "status": "fail",
+      "model": "qwen4-35b-a3b",
+      "tests": 3,
+      "passed": 2,
+      "exception": null
+    },
+    {
+      "task": "video-processing",
+      "trial": "video-processing__KhWqhzS",
+      "status": "fail",
+      "model": "qwen4-35b-a3b",
+      "tests": 5,
+      "passed": 2,
+      "exception": "NonZeroAgentExitCodeError"
+    }
+  ]
+}

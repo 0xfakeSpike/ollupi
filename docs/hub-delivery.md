@@ -149,7 +149,7 @@ ORDER BY p.ended_seq,d.id LIMIT 128;
 
 ## 三、P0-B　先核验证据，再判断交付
 
-[run/acceptance.go](../run/acceptance.go) 是执行中的提醒，能发现失败命令等线索。它只针对 Full 和 Compact，发起 Verify 后也会停止提醒。继续保留这套提醒。交卷后的验收单独读指定 turn 的真实结果。[本地 16 题记录](../eval/results/2026-12-24-terminal-bench-2.1/README.md)中有 3 题超时和 1 题遇到 502 后仍通过外部判分，也有正常结束但未通过的题。生产环境没有同等验证器时必须允许「无法确认」。
+[run/acceptance.go](../run/acceptance.go) 是执行中的提醒，能发现失败命令等线索。它只针对 Full 和 Compact，发起 Verify 后也会停止提醒。继续保留这套提醒。交卷后的验收单独读指定 turn 的真实结果。[本地 16 题记录](../eval/results/terminal-bench-2.1/local/README.md)中有 3 题超时和 1 题遇到 502 后仍通过外部判分，也有正常结束但未通过的题。生产环境没有同等验证器时必须允许「无法确认」。
 
 ### 1. 派发时说清如何判定
 

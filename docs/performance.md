@@ -34,8 +34,8 @@
 
 ```sh
 go test -tags sqlite_fts5 ./bench
-python3 eval/efficiency.py eval/results/2026-12-13-qwen4/offline.json
-python3 eval/efficiency.py eval/results/2026-12-13-terminal-bench/progress.json
+python3 eval/efficiency.py eval/results/offline-qwen4/offline.json
+python3 eval/efficiency.py eval/results/terminal-bench-2.0/baseline/progress.json
 ```
 
 新任务按 [eval 运行说明](../eval/README.md) 完成后，用 `python3 eval/report.py --job JOB_NAME --export metrics.json` 导出，再运行 `python3 eval/efficiency.py metrics.json`。同一任务多次尝试按次计数。多份文件独立报告，比较前核对任务集合和每题尝试次数。
@@ -46,7 +46,7 @@ python3 eval/efficiency.py eval/results/2026-12-13-terminal-bench/progress.json
 
 - 缺少验证的尝试单列数量和可见消耗。通过数为零、已验证尝试的成本不全或统计范围混用时，每次通过的消耗显示为 `n/a`。
 - 新版 eval 在任务结束时沿工具启动记录汇总主线程和子线程，单独保存到 `cost.tree`，包含压缩响应。未结束的子线程、读取失败或有响应但缺少输入用量均标为不完整。原有 `cost` 字段保留主线程口径，旧版响应数按可见条目的响应 ID 去重。两种口径不能直接比较。
-- [12 月 13 日 Terminal-Bench 快照](../eval/results/2026-12-13-terminal-bench/progress.json) 的主线程记录中，68 次已验证尝试通过 27 次，共 26,879,876 token，失败占 19,249,432（71.6%）。另有 11 次未验证。应结合轨迹检查失败原因，不能把所有失败消耗都视为可节省的开销。
+- [12 月 13 日 Terminal-Bench 快照](../eval/results/terminal-bench-2.0/baseline/progress.json) 的主线程记录中，68 次已验证尝试通过 27 次，共 26,879,876 token，失败占 19,249,432（71.6%）。另有 11 次未验证。应结合轨迹检查失败原因，不能把所有失败消耗都视为可节省的开销。
 
 ## 工具披露与缓存
 
