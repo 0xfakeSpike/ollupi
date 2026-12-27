@@ -1,0 +1,39 @@
+{
+  "task": "regex-chess",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 4,
+  "passed": 0,
+  "exception": "NonZeroAgentExitCodeError",
+  "seconds": 174.45,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 2.64,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "glob",
+      "start_s": 2.64,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 4.35,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "de33975c543862af20e61f85f24814437532c09d",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 3600.0
+}

@@ -1,0 +1,312 @@
+{
+  "task": "adaptive-rejection-sampler",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 9,
+  "passed": 8,
+  "exception": "AgentTimeoutError",
+  "seconds": 900.26,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 2.46,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 4.0,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 5.58,
+      "duration_s": 34.31,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 150.96,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 240.02,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 245.16,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 246.74,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 254.82,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 258.92,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 275.47,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 291.54,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 293.42,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 309.14,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 324.62,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 327.08,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 2
+    },
+    {
+      "tool": "run_command",
+      "start_s": 329.17,
+      "duration_s": 0.16,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 334.13,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 336.26,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 340.3,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 342.7,
+      "duration_s": 0.18,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 403.18,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 408.96,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 412.28,
+      "duration_s": 0.19,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 430.46,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 434.28,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 436.56,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 440.4,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 442.34,
+      "duration_s": 0.24,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 468.54,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 471.02,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 475.16,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 476.85,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "load_tools",
+      "start_s": 479.99,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "update_plan",
+      "start_s": 484.22,
+      "duration_s": 0.02,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "update_plan",
+      "start_s": 486.63,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "verify-sub-agent",
+      "start_s": 493.63,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "agentReport",
+      "start_s": 613.79,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 749.69,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 886.76,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 891.99,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 894.32,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 897.51,
+      "duration_s": 2.53,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "a4618f2adf08632ce8838f54c249575de5f00753",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 900.0
+}

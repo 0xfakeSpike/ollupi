@@ -1,0 +1,130 @@
+{
+  "task": "extract-elf",
+  "mode": "ollupi",
+  "status": "pass",
+  "tests": 2,
+  "passed": 2,
+  "exception": null,
+  "seconds": 142.95,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 1.98,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1.98,
+      "duration_s": 0.01,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 3.66,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 127
+    },
+    {
+      "tool": "run_command",
+      "start_s": 5.13,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 17.57,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 27.57,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 67.71,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 96.14,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 99.31,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 102.24,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 107.9,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 116.18,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 121.89,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 127.72,
+      "duration_s": 0.22,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 132.7,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 134.99,
+      "duration_s": 0.17,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "a4618f2adf08632ce8838f54c249575de5f00753",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 900.0
+}

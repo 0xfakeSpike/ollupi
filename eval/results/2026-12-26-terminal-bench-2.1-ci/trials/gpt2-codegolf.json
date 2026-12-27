@@ -1,0 +1,1447 @@
+{
+  "task": "gpt2-codegolf",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 1,
+  "passed": 0,
+  "exception": null,
+  "seconds": 674.16,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 18.71,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 18.71,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 24.05,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 24.05,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 24.05,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 37.36,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 37.36,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 37.36,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 86.28,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 86.28,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "write_file",
+      "start_s": 101.23,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 104.12,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 105.68,
+      "duration_s": 0.16,
+      "status": "completed",
+      "exit_code": 255
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 111.06,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 112.62,
+      "duration_s": 5.45,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 134.42,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 135.97,
+      "duration_s": 14.63,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 184.66,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 186.08,
+      "duration_s": 9.99,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 208.13,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 208.13,
+      "duration_s": 0.28,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 208.13,
+      "duration_s": 0.55,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "write_file",
+      "start_s": 295.85,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 297.61,
+      "duration_s": 9.56,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 332.27,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 360.57,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 368.71,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 368.71,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 368.71,
+      "duration_s": 0.06,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 368.71,
+      "duration_s": 0.08,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 396.88,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 399.26,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 399.26,
+      "duration_s": 0.21,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 404.64,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 409.38,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 410.85,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 412.12,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 415.16,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 139
+    },
+    {
+      "tool": "run_command",
+      "start_s": 415.16,
+      "duration_s": 0.18,
+      "status": "completed",
+      "exit_code": 139
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 428.71,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 430.58,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 430.58,
+      "duration_s": 0.22,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 432.35,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 434.43,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 139
+    },
+    {
+      "tool": "run_command",
+      "start_s": 434.43,
+      "duration_s": 0.18,
+      "status": "completed",
+      "exit_code": 139
+    },
+    {
+      "tool": "write_file",
+      "start_s": 447.99,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 449.34,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 450.7,
+      "duration_s": 0.07,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 452.11,
+      "duration_s": 0.09,
+      "status": "completed",
+      "exit_code": 139
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 455.56,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 457.14,
+      "duration_s": 0.21,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 457.14,
+      "duration_s": 0.23,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 458.67,
+      "duration_s": 0.07,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 460.13,
+      "duration_s": 21.32,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 493.57,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 495.64,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 495.64,
+      "duration_s": 0.23,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 498.03,
+      "duration_s": 0.07,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 500.08,
+      "duration_s": 18.59,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 500.08,
+      "duration_s": 45.72,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 500.08,
+      "duration_s": 45.75,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 560.26,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 561.94,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 564.21,
+      "duration_s": 0.08,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 566.07,
+      "duration_s": 18.83,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 600.55,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 602.6,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 604.14,
+      "duration_s": 0.08,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 606.17,
+      "duration_s": 21.05,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 606.17,
+      "duration_s": 51.8,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "diagnostics": {
+    "verifier": "present",
+    "failed_tests": [
+      {
+        "index": 1,
+        "name": "test_gpt2_implementation"
+      }
+    ],
+    "output_recovery_failed": false,
+    "requests": [
+      {
+        "id": 1,
+        "start_ms": 442,
+        "duration_ms": 18188,
+        "first_chunk_ms": 915,
+        "max_tokens": 32768,
+        "estimated_input": 6922,
+        "input_tokens": 5888,
+        "cached_tokens": 5632,
+        "output_tokens": 1612,
+        "reasoning_tokens": 1501,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 2,
+        "start_ms": 18657,
+        "duration_ms": 5310,
+        "first_chunk_ms": 881,
+        "max_tokens": 32768,
+        "estimated_input": 8736,
+        "input_tokens": 7762,
+        "cached_tokens": 5888,
+        "output_tokens": 592,
+        "reasoning_tokens": 390,
+        "tool_calls": 3,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 3,
+        "start_ms": 24078,
+        "duration_ms": 13206,
+        "first_chunk_ms": 815,
+        "max_tokens": 32768,
+        "estimated_input": 9554,
+        "input_tokens": 8754,
+        "cached_tokens": 7680,
+        "output_tokens": 1727,
+        "reasoning_tokens": 1528,
+        "tool_calls": 3,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 4,
+        "start_ms": 37316,
+        "duration_ms": 48883,
+        "first_chunk_ms": 931,
+        "max_tokens": 32768,
+        "estimated_input": 10951,
+        "input_tokens": 10682,
+        "cached_tokens": 8704,
+        "output_tokens": 5531,
+        "reasoning_tokens": 5413,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 5,
+        "start_ms": 86239,
+        "duration_ms": 14908,
+        "first_chunk_ms": 1861,
+        "max_tokens": 32768,
+        "estimated_input": 16878,
+        "input_tokens": 18193,
+        "cached_tokens": 5888,
+        "output_tokens": 1640,
+        "reasoning_tokens": 1125,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 6,
+        "start_ms": 101182,
+        "duration_ms": 2860,
+        "first_chunk_ms": 1202,
+        "max_tokens": 32768,
+        "estimated_input": 19488,
+        "input_tokens": 19879,
+        "cached_tokens": 18176,
+        "output_tokens": 290,
+        "reasoning_tokens": 118,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 7,
+        "start_ms": 104079,
+        "duration_ms": 1522,
+        "first_chunk_ms": 1286,
+        "max_tokens": 32768,
+        "estimated_input": 20350,
+        "input_tokens": 20592,
+        "cached_tokens": 19712,
+        "output_tokens": 72,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 8,
+        "start_ms": 105784,
+        "duration_ms": 5199,
+        "first_chunk_ms": 884,
+        "max_tokens": 32768,
+        "estimated_input": 20729,
+        "input_tokens": 20732,
+        "cached_tokens": 20480,
+        "output_tokens": 575,
+        "reasoning_tokens": 484,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 9,
+        "start_ms": 111019,
+        "duration_ms": 1518,
+        "first_chunk_ms": 1336,
+        "max_tokens": 32768,
+        "estimated_input": 21355,
+        "input_tokens": 21557,
+        "cached_tokens": 20480,
+        "output_tokens": 72,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 10,
+        "start_ms": 118018,
+        "duration_ms": 16326,
+        "first_chunk_ms": 1557,
+        "max_tokens": 32768,
+        "estimated_input": 25493,
+        "input_tokens": 32203,
+        "cached_tokens": 21504,
+        "output_tokens": 1844,
+        "reasoning_tokens": 1193,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 11,
+        "start_ms": 134389,
+        "duration_ms": 1499,
+        "first_chunk_ms": 1325,
+        "max_tokens": 32768,
+        "estimated_input": 33804,
+        "input_tokens": 34127,
+        "cached_tokens": 32000,
+        "output_tokens": 74,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 12,
+        "start_ms": 150561,
+        "duration_ms": 34016,
+        "first_chunk_ms": 1213,
+        "max_tokens": 32768,
+        "estimated_input": 34404,
+        "input_tokens": 34581,
+        "cached_tokens": 34048,
+        "output_tokens": 4222,
+        "reasoning_tokens": 3294,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 13,
+        "start_ms": 184628,
+        "duration_ms": 1377,
+        "first_chunk_ms": 1204,
+        "max_tokens": 32768,
+        "estimated_input": 38033,
+        "input_tokens": 38766,
+        "cached_tokens": 34304,
+        "output_tokens": 75,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 14,
+        "start_ms": 196035,
+        "duration_ms": 12014,
+        "first_chunk_ms": 1557,
+        "max_tokens": 32768,
+        "estimated_input": 39219,
+        "input_tokens": 39802,
+        "cached_tokens": 38656,
+        "output_tokens": 1448,
+        "reasoning_tokens": 1222,
+        "tool_calls": 3,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 15,
+        "start_ms": 208645,
+        "duration_ms": 87127,
+        "first_chunk_ms": 1468,
+        "max_tokens": 32768,
+        "estimated_input": 41246,
+        "input_tokens": 41649,
+        "cached_tokens": 39680,
+        "output_tokens": 11407,
+        "reasoning_tokens": 10593,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 16,
+        "start_ms": 295839,
+        "duration_ms": 1689,
+        "first_chunk_ms": 1448,
+        "max_tokens": 32768,
+        "estimated_input": 49830,
+        "input_tokens": 53040,
+        "cached_tokens": 41472,
+        "output_tokens": 75,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 17,
+        "start_ms": 307147,
+        "duration_ms": 25043,
+        "first_chunk_ms": 1379,
+        "max_tokens": 32768,
+        "estimated_input": 53227,
+        "input_tokens": 53339,
+        "cached_tokens": 52992,
+        "output_tokens": 3600,
+        "reasoning_tokens": 2054,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 18,
+        "start_ms": 332261,
+        "duration_ms": 28231,
+        "first_chunk_ms": 1290,
+        "max_tokens": 32768,
+        "estimated_input": 56046,
+        "input_tokens": 56987,
+        "cached_tokens": 53248,
+        "output_tokens": 4587,
+        "reasoning_tokens": 2804,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 19,
+        "start_ms": 360565,
+        "duration_ms": 8060,
+        "first_chunk_ms": 1161,
+        "max_tokens": 32768,
+        "estimated_input": 59880,
+        "input_tokens": 61616,
+        "cached_tokens": 56832,
+        "output_tokens": 1081,
+        "reasoning_tokens": 850,
+        "tool_calls": 4,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 20,
+        "start_ms": 368794,
+        "duration_ms": 28001,
+        "first_chunk_ms": 1056,
+        "max_tokens": 32768,
+        "estimated_input": 63155,
+        "input_tokens": 63614,
+        "cached_tokens": 61440,
+        "output_tokens": 3633,
+        "reasoning_tokens": 3133,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 21,
+        "start_ms": 396875,
+        "duration_ms": 2301,
+        "first_chunk_ms": 1650,
+        "max_tokens": 32768,
+        "estimated_input": 66937,
+        "input_tokens": 68991,
+        "cached_tokens": 63488,
+        "output_tokens": 135,
+        "reasoning_tokens": 27,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 22,
+        "start_ms": 399468,
+        "duration_ms": 5094,
+        "first_chunk_ms": 1295,
+        "max_tokens": 32768,
+        "estimated_input": 69193,
+        "input_tokens": 69184,
+        "cached_tokens": 68864,
+        "output_tokens": 535,
+        "reasoning_tokens": 376,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 23,
+        "start_ms": 404648,
+        "duration_ms": 4655,
+        "first_chunk_ms": 1281,
+        "max_tokens": 32768,
+        "estimated_input": 70657,
+        "input_tokens": 71884,
+        "cached_tokens": 69120,
+        "output_tokens": 525,
+        "reasoning_tokens": 314,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 24,
+        "start_ms": 409388,
+        "duration_ms": 1379,
+        "first_chunk_ms": 1218,
+        "max_tokens": 32768,
+        "estimated_input": 72408,
+        "input_tokens": 72454,
+        "cached_tokens": 71680,
+        "output_tokens": 52,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 25,
+        "start_ms": 410850,
+        "duration_ms": 1185,
+        "first_chunk_ms": 1006,
+        "max_tokens": 32768,
+        "estimated_input": 72569,
+        "input_tokens": 72557,
+        "cached_tokens": 72448,
+        "output_tokens": 60,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 26,
+        "start_ms": 412302,
+        "duration_ms": 2781,
+        "first_chunk_ms": 995,
+        "max_tokens": 32768,
+        "estimated_input": 72673,
+        "input_tokens": 72661,
+        "cached_tokens": 72448,
+        "output_tokens": 335,
+        "reasoning_tokens": 177,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 27,
+        "start_ms": 415374,
+        "duration_ms": 13251,
+        "first_chunk_ms": 991,
+        "max_tokens": 32768,
+        "estimated_input": 73057,
+        "input_tokens": 73103,
+        "cached_tokens": 72448,
+        "output_tokens": 2012,
+        "reasoning_tokens": 1698,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 28,
+        "start_ms": 428712,
+        "duration_ms": 1784,
+        "first_chunk_ms": 1400,
+        "max_tokens": 32768,
+        "estimated_input": 74760,
+        "input_tokens": 75883,
+        "cached_tokens": 72960,
+        "output_tokens": 111,
+        "reasoning_tokens": 0,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 29,
+        "start_ms": 430800,
+        "duration_ms": 1468,
+        "first_chunk_ms": 1291,
+        "max_tokens": 32768,
+        "estimated_input": 76100,
+        "input_tokens": 76084,
+        "cached_tokens": 75776,
+        "output_tokens": 60,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 30,
+        "start_ms": 432545,
+        "duration_ms": 1802,
+        "first_chunk_ms": 1232,
+        "max_tokens": 32768,
+        "estimated_input": 76200,
+        "input_tokens": 76188,
+        "cached_tokens": 76032,
+        "output_tokens": 158,
+        "reasoning_tokens": 0,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 31,
+        "start_ms": 434653,
+        "duration_ms": 13257,
+        "first_chunk_ms": 898,
+        "max_tokens": 32768,
+        "estimated_input": 76436,
+        "input_tokens": 76453,
+        "cached_tokens": 76032,
+        "output_tokens": 1945,
+        "reasoning_tokens": 1544,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 32,
+        "start_ms": 448002,
+        "duration_ms": 1255,
+        "first_chunk_ms": 1180,
+        "max_tokens": 32768,
+        "estimated_input": 77937,
+        "input_tokens": 78444,
+        "cached_tokens": 76288,
+        "output_tokens": 53,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 33,
+        "start_ms": 449359,
+        "duration_ms": 1259,
+        "first_chunk_ms": 1181,
+        "max_tokens": 32768,
+        "estimated_input": 78557,
+        "input_tokens": 78547,
+        "cached_tokens": 78336,
+        "output_tokens": 63,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 34,
+        "start_ms": 450768,
+        "duration_ms": 1264,
+        "first_chunk_ms": 999,
+        "max_tokens": 32768,
+        "estimated_input": 78665,
+        "input_tokens": 78654,
+        "cached_tokens": 78336,
+        "output_tokens": 80,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 35,
+        "start_ms": 452198,
+        "duration_ms": 3282,
+        "first_chunk_ms": 941,
+        "max_tokens": 32768,
+        "estimated_input": 78788,
+        "input_tokens": 78794,
+        "cached_tokens": 78592,
+        "output_tokens": 401,
+        "reasoning_tokens": 272,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 36,
+        "start_ms": 455574,
+        "duration_ms": 1483,
+        "first_chunk_ms": 1060,
+        "max_tokens": 32768,
+        "estimated_input": 79311,
+        "input_tokens": 79464,
+        "cached_tokens": 78592,
+        "output_tokens": 112,
+        "reasoning_tokens": 0,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 37,
+        "start_ms": 457386,
+        "duration_ms": 1203,
+        "first_chunk_ms": 1023,
+        "max_tokens": 32768,
+        "estimated_input": 79679,
+        "input_tokens": 79665,
+        "cached_tokens": 79360,
+        "output_tokens": 63,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 38,
+        "start_ms": 458732,
+        "duration_ms": 1313,
+        "first_chunk_ms": 1061,
+        "max_tokens": 32768,
+        "estimated_input": 79783,
+        "input_tokens": 79772,
+        "cached_tokens": 79616,
+        "output_tokens": 80,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 39,
+        "start_ms": 481453,
+        "duration_ms": 12035,
+        "first_chunk_ms": 1742,
+        "max_tokens": 32768,
+        "estimated_input": 79956,
+        "input_tokens": 79977,
+        "cached_tokens": 79616,
+        "output_tokens": 1602,
+        "reasoning_tokens": 1423,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 40,
+        "start_ms": 493588,
+        "duration_ms": 1973,
+        "first_chunk_ms": 1607,
+        "max_tokens": 32768,
+        "estimated_input": 81303,
+        "input_tokens": 81973,
+        "cached_tokens": 79872,
+        "output_tokens": 112,
+        "reasoning_tokens": 0,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 41,
+        "start_ms": 495894,
+        "duration_ms": 2058,
+        "first_chunk_ms": 1207,
+        "max_tokens": 32768,
+        "estimated_input": 82235,
+        "input_tokens": 82211,
+        "cached_tokens": 81920,
+        "output_tokens": 150,
+        "reasoning_tokens": 87,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 42,
+        "start_ms": 498110,
+        "duration_ms": 1890,
+        "first_chunk_ms": 1144,
+        "max_tokens": 32768,
+        "estimated_input": 82384,
+        "input_tokens": 82368,
+        "cached_tokens": 81920,
+        "output_tokens": 211,
+        "reasoning_tokens": 0,
+        "tool_calls": 3,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 43,
+        "start_ms": 545849,
+        "duration_ms": 14326,
+        "first_chunk_ms": 1802,
+        "max_tokens": 32768,
+        "estimated_input": 82840,
+        "input_tokens": 82940,
+        "cached_tokens": 82176,
+        "output_tokens": 1957,
+        "reasoning_tokens": 1625,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 44,
+        "start_ms": 560277,
+        "duration_ms": 1577,
+        "first_chunk_ms": 1504,
+        "max_tokens": 32768,
+        "estimated_input": 84434,
+        "input_tokens": 84943,
+        "cached_tokens": 82688,
+        "output_tokens": 53,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 45,
+        "start_ms": 561986,
+        "duration_ms": 2141,
+        "first_chunk_ms": 1926,
+        "max_tokens": 32768,
+        "estimated_input": 85056,
+        "input_tokens": 85046,
+        "cached_tokens": 84736,
+        "output_tokens": 65,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 46,
+        "start_ms": 564304,
+        "duration_ms": 1680,
+        "first_chunk_ms": 1547,
+        "max_tokens": 32768,
+        "estimated_input": 85165,
+        "input_tokens": 85155,
+        "cached_tokens": 84992,
+        "output_tokens": 81,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 47,
+        "start_ms": 584908,
+        "duration_ms": 15558,
+        "first_chunk_ms": 1897,
+        "max_tokens": 32768,
+        "estimated_input": 85481,
+        "input_tokens": 85791,
+        "cached_tokens": 84992,
+        "output_tokens": 2030,
+        "reasoning_tokens": 1790,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 48,
+        "start_ms": 600582,
+        "duration_ms": 1939,
+        "first_chunk_ms": 1862,
+        "max_tokens": 32768,
+        "estimated_input": 87366,
+        "input_tokens": 87867,
+        "cached_tokens": 85760,
+        "output_tokens": 53,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 49,
+        "start_ms": 602624,
+        "duration_ms": 1438,
+        "first_chunk_ms": 1257,
+        "max_tokens": 32768,
+        "estimated_input": 87980,
+        "input_tokens": 87970,
+        "cached_tokens": 87808,
+        "output_tokens": 65,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 50,
+        "start_ms": 604226,
+        "duration_ms": 1859,
+        "first_chunk_ms": 1440,
+        "max_tokens": 32768,
+        "estimated_input": 88089,
+        "input_tokens": 88079,
+        "cached_tokens": 87808,
+        "output_tokens": 166,
+        "reasoning_tokens": 0,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 51,
+        "start_ms": 657983,
+        "duration_ms": 16054,
+        "first_chunk_ms": 1718,
+        "max_tokens": 32768,
+        "estimated_input": 88407,
+        "input_tokens": 88432,
+        "cached_tokens": 88064,
+        "output_tokens": 2262,
+        "reasoning_tokens": 1210,
+        "tool_calls": 0,
+        "outcome": "stop",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      }
+    ],
+    "outcomes": {
+      "tool_calls": 50,
+      "stop": 1
+    },
+    "retries": 0,
+    "recoveries": 0,
+    "truncated": 0
+  },
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 900.0,
+  "context": 1000000,
+  "output_limit": 32768
+}

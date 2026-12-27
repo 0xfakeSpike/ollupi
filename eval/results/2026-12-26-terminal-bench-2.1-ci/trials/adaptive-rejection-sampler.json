@@ -1,0 +1,480 @@
+{
+  "task": "adaptive-rejection-sampler",
+  "mode": "ollupi",
+  "status": "pass",
+  "tests": 9,
+  "passed": 9,
+  "exception": null,
+  "seconds": 781.2,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 1.92,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 3.08,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 4.72,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 5.98,
+      "duration_s": 15.3,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 126.56,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 165.43,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 168.76,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 180.53,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 182.18,
+      "duration_s": 0.26,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 183.99,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 185.48,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 186.96,
+      "duration_s": 0.33,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 204.86,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 206.52,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 207.98,
+      "duration_s": 0.89,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 226.62,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 229.75,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 231.58,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 2
+    },
+    {
+      "tool": "run_command",
+      "start_s": 233.92,
+      "duration_s": 1.19,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 284.67,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 289.75,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 291.45,
+      "duration_s": 0.87,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "read_file",
+      "start_s": 402.02,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 404.01,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 409.25,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 412.12,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 414.27,
+      "duration_s": 0.96,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "grep",
+      "start_s": 527.99,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 532.06,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 536.56,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 555.73,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 578.77,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 583.38,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 586.22,
+      "duration_s": 0.34,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 604.51,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 606.38,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 608.23,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 610.47,
+      "duration_s": 0.27,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 626.1,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 628.27,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 630.68,
+      "duration_s": 0.32,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "read_file",
+      "start_s": 637.11,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 641.87,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 655.53,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 658.12,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 660.2,
+      "duration_s": 0.24,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 662.96,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 665.14,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 667.23,
+      "duration_s": 0.28,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "grep",
+      "start_s": 676.98,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 688.57,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 690.93,
+      "duration_s": 0.69,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 704.17,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 707.85,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 710.69,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 713.25,
+      "duration_s": 1.19,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 721.4,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 724.73,
+      "duration_s": 1.18,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 739.19,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 741.59,
+      "duration_s": 0.25,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "edit_file",
+      "start_s": 747.81,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 750.22,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 752.57,
+      "duration_s": 1.21,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 759.38,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "write_file",
+      "start_s": 765.11,
+      "duration_s": 0.06,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 767.31,
+      "duration_s": 1.81,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "de33975c543862af20e61f85f24814437532c09d",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 900.0
+}

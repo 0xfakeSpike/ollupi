@@ -1,0 +1,270 @@
+{
+  "task": "mteb-leaderboard",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 2,
+  "passed": 1,
+  "exception": null,
+  "seconds": 190.13,
+  "events": [
+    {
+      "tool": "load_tools",
+      "start_s": 2.38,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 4.07,
+      "duration_s": 0.2,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 4.07,
+      "duration_s": 0.38,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 8.52,
+      "duration_s": 0.17,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 8.52,
+      "duration_s": 0.3,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 12.0,
+      "duration_s": 0.19,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 14.5,
+      "duration_s": 0.08,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 18.83,
+      "duration_s": 0.58,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 27.77,
+      "duration_s": 0.57,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 31.44,
+      "duration_s": 0.16,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 33.14,
+      "duration_s": 0.08,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 35.7,
+      "duration_s": 0.06,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 38.29,
+      "duration_s": 0.06,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 40.46,
+      "duration_s": 0.58,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 47.55,
+      "duration_s": 0.2,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 50.96,
+      "duration_s": 0.12,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 52.56,
+      "duration_s": 0.49,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 55.21,
+      "duration_s": 0.25,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 57.32,
+      "duration_s": 0.13,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 62.57,
+      "duration_s": 0.13,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 65.74,
+      "duration_s": 0.18,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 65.74,
+      "duration_s": 0.26,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 67.48,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 73.69,
+      "duration_s": 0.0,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 76.93,
+      "duration_s": 0.34,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 80.57,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 84.85,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 91.55,
+      "duration_s": 0.28,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 111.94,
+      "duration_s": 0.38,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 115.19,
+      "duration_s": 0.26,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 123.62,
+      "duration_s": 15.35,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 148.51,
+      "duration_s": 0.34,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 157.01,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 168.58,
+      "duration_s": 0.35,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 178.27,
+      "duration_s": 0.05,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "write_file",
+      "start_s": 181.98,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "de33975c543862af20e61f85f24814437532c09d",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 3600.0
+}

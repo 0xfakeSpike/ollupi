@@ -1,0 +1,214 @@
+{
+  "task": "build-pov-ray",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 3,
+  "passed": 0,
+  "exception": "NonZeroAgentExitCodeError",
+  "seconds": 107.15,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 3.21,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "glob",
+      "start_s": 3.21,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 14.19,
+      "duration_s": 0.1,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "load_tools",
+      "start_s": 14.19,
+      "duration_s": 0.1,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 16.96,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "load_tools",
+      "start_s": 16.96,
+      "duration_s": 0.01,
+      "status": "failed",
+      "exit_code": null
+    },
+    {
+      "tool": "load_tools",
+      "start_s": 19.05,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 19.05,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 23.81,
+      "duration_s": 0.16,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "web_search",
+      "start_s": 23.81,
+      "duration_s": 0.26,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "agentReport",
+      "start_s": 27.44,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 31.92,
+      "duration_s": 0.33,
+      "status": "completed",
+      "exit_code": 127
+    },
+    {
+      "tool": "run_command",
+      "start_s": 31.92,
+      "duration_s": 0.76,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 35.05,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 35.05,
+      "duration_s": 0.42,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "agentReport",
+      "start_s": 38.91,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 41.73,
+      "duration_s": 0.71,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 41.73,
+      "duration_s": 5.87,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 57.08,
+      "duration_s": 5.23,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 57.08,
+      "duration_s": 5.27,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 65.06,
+      "duration_s": 11.76,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 65.06,
+      "duration_s": 13.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 86.33,
+      "duration_s": 2.13,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 86.33,
+      "duration_s": 4.34,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 98.04,
+      "duration_s": 0.1,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 98.04,
+      "duration_s": 0.35,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 104.49,
+      "duration_s": 0.56,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "web_fetch",
+      "start_s": 104.49,
+      "duration_s": 0.66,
+      "status": "completed",
+      "exit_code": null
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "a4618f2adf08632ce8838f54c249575de5f00753",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 12000.0
+}

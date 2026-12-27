@@ -1,0 +1,95 @@
+{
+  "task": "freecad-spring-clip",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 2,
+  "passed": 0,
+  "exception": "NonZeroAgentExitCodeError",
+  "seconds": 347.51,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 79.59,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 82.33,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 85.57,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 87.82,
+      "duration_s": 0.54,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 94.08,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 99.6,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 2
+    },
+    {
+      "tool": "run_command",
+      "start_s": 109.09,
+      "duration_s": 1.37,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 115.16,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "agentReport",
+      "start_s": 115.18,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": 126
+    },
+    {
+      "tool": "run_command",
+      "start_s": 192.71,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "agentReport",
+      "start_s": 254.31,
+      "duration_s": 0.0,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "de33975c543862af20e61f85f24814437532c09d",
+  "dataset": "terminal-bench/terminal-bench@4.1.0",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 14400.0
+}

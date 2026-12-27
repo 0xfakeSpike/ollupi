@@ -1,0 +1,155 @@
+{
+  "task": "regex-chess",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 4,
+  "passed": 0,
+  "exception": "NonZeroAgentExitCodeError",
+  "seconds": 774.03,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 1.62,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "read_file",
+      "start_s": 2.39,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    }
+  ],
+  "diagnostics": {
+    "verifier": "present",
+    "failed_tests": [
+      {
+        "index": 1,
+        "name": "test_immortal_game"
+      },
+      {
+        "index": 2,
+        "name": "test_game_of_century"
+      },
+      {
+        "index": 3,
+        "name": "test_naroditsky_ivanchuk"
+      },
+      {
+        "index": 4,
+        "name": "test_not_long"
+      }
+    ],
+    "output_recovery_failed": true,
+    "requests": [
+      {
+        "id": 1,
+        "start_ms": 392,
+        "duration_ms": 1125,
+        "first_chunk_ms": 953,
+        "max_tokens": 32768,
+        "estimated_input": 7225,
+        "input_tokens": 6295,
+        "cached_tokens": 5632,
+        "output_tokens": 43,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 2,
+        "start_ms": 1541,
+        "duration_ms": 750,
+        "first_chunk_ms": 688,
+        "max_tokens": 32768,
+        "estimated_input": 7346,
+        "input_tokens": 6386,
+        "cached_tokens": 6144,
+        "output_tokens": 28,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 3,
+        "start_ms": 2317,
+        "duration_ms": 371334,
+        "first_chunk_ms": 1035,
+        "max_tokens": 32768,
+        "estimated_input": 9077,
+        "input_tokens": 8464,
+        "cached_tokens": 5888,
+        "output_tokens": 32768,
+        "reasoning_tokens": 32768,
+        "tool_calls": 0,
+        "outcome": "cut_reasoning",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 4,
+        "start_ms": 373670,
+        "duration_ms": 349553,
+        "first_chunk_ms": 1299,
+        "max_tokens": 32768,
+        "estimated_input": 9229,
+        "input_tokens": 8589,
+        "cached_tokens": 8448,
+        "output_tokens": 32768,
+        "reasoning_tokens": 32768,
+        "tool_calls": 0,
+        "outcome": "cut_reasoning",
+        "recovery": true,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 5,
+        "start_ms": 723241,
+        "duration_ms": 50669,
+        "first_chunk_ms": 750,
+        "max_tokens": 4096,
+        "estimated_input": 9215,
+        "input_tokens": 8577,
+        "cached_tokens": 8448,
+        "output_tokens": 4096,
+        "reasoning_tokens": 4096,
+        "tool_calls": 0,
+        "outcome": "cut_reasoning",
+        "recovery": true,
+        "attempts": [
+          200
+        ]
+      }
+    ],
+    "outcomes": {
+      "tool_calls": 2,
+      "cut_reasoning": 3
+    },
+    "retries": 0,
+    "recoveries": 2,
+    "truncated": 3
+  },
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 3600.0,
+  "context": 1000000,
+  "output_limit": 32768
+}

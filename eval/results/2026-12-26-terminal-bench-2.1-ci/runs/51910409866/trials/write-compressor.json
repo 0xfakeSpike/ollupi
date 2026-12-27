@@ -1,0 +1,32 @@
+{
+  "task": "write-compressor",
+  "mode": "ollupi",
+  "status": "fail",
+  "tests": 3,
+  "passed": 0,
+  "exception": "NonZeroAgentExitCodeError",
+  "seconds": 185.22,
+  "events": [
+    {
+      "tool": "read_file",
+      "start_s": 2.13,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 2.13,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 2
+    }
+  ],
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "a4618f2adf08632ce8838f54c249575de5f00753",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 900.0
+}

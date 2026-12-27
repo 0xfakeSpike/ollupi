@@ -1,0 +1,379 @@
+{
+  "dataset": "terminal-bench@2.1",
+  "dataset_revision": "12b7565679ce5006230b820666353673a133db93",
+  "harbor": "0.25.0",
+  "model": "qwen4-35b-a3b",
+  "arch": "amd64",
+  "profile": "container",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "run_id": 52040020145,
+  "run_url": "https://github.com/0xfakeSpike/ollupi/actions/runs/52040020145",
+  "started_at": "2026-12-27T01:46:27Z",
+  "updated_at": "2026-12-27T05:54:33Z",
+  "conclusion": "success",
+  "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+  "context": 1000000,
+  "output_limit": 32768,
+  "total": 9,
+  "passed": 2,
+  "failed": 7,
+  "ungraded": 0,
+  "tests_passed": 13,
+  "tests_total": 29,
+  "graded": 9,
+  "pass_rate_graded": 22.22,
+  "pass_rate_covered": 22.22,
+  "trials": [
+    {
+      "task": "write-compressor",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 3,
+      "passed": 1,
+      "exception": "AgentTimeoutError",
+      "seconds": 900.28,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 900.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 2,
+            "name": "test_decompression_produces_original"
+          },
+          {
+            "index": 3,
+            "name": "test_compression_size"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 21,
+          "cut_reasoning": 1,
+          "cancelled": 1
+        },
+        "retries": 0,
+        "recoveries": 1,
+        "truncated": 1,
+        "request_count": 23
+      }
+    },
+    {
+      "task": "regex-chess",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 4,
+      "passed": 0,
+      "exception": "NonZeroAgentExitCodeError",
+      "seconds": 774.03,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 3600.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_immortal_game"
+          },
+          {
+            "index": 2,
+            "name": "test_game_of_century"
+          },
+          {
+            "index": 3,
+            "name": "test_naroditsky_ivanchuk"
+          },
+          {
+            "index": 4,
+            "name": "test_not_long"
+          }
+        ],
+        "output_recovery_failed": true,
+        "outcomes": {
+          "tool_calls": 2,
+          "cut_reasoning": 3
+        },
+        "retries": 0,
+        "recoveries": 2,
+        "truncated": 3,
+        "request_count": 5
+      }
+    },
+    {
+      "task": "gpt2-codegolf",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 1,
+      "passed": 0,
+      "exception": null,
+      "seconds": 674.16,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 900.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_gpt2_implementation"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 50,
+          "stop": 1
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 51
+      }
+    },
+    {
+      "task": "make-mips-interpreter",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 3,
+      "passed": 0,
+      "exception": "AgentTimeoutError",
+      "seconds": 1800.31,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 1800.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_vm_execution"
+          },
+          {
+            "index": 2,
+            "name": "test_frame_bmp_exists"
+          },
+          {
+            "index": 3,
+            "name": "test_frame_bmp_similar_to_reference"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 65,
+          "cancelled": 1
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 66
+      }
+    },
+    {
+      "task": "path-tracing",
+      "mode": "ollupi",
+      "status": "pass",
+      "tests": 5,
+      "passed": 5,
+      "exception": "AgentTimeoutError",
+      "seconds": 1800.31,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 1800.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 22,
+          "cut_reasoning": 1,
+          "cancelled": 1
+        },
+        "retries": 0,
+        "recoveries": 1,
+        "truncated": 1,
+        "request_count": 24
+      }
+    },
+    {
+      "task": "extract-moves-from-video",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 2,
+      "passed": 0,
+      "exception": "AgentTimeoutError",
+      "seconds": 1800.41,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 1800.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_solution_file_exists"
+          },
+          {
+            "index": 2,
+            "name": "test_solution_content_similarity"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 62,
+          "stop": 2
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 64
+      }
+    },
+    {
+      "task": "make-doom-for-mips",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 3,
+      "passed": 0,
+      "exception": "AgentTimeoutError",
+      "seconds": 900.3,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 900.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_vm_execution"
+          },
+          {
+            "index": 2,
+            "name": "test_frame_bmp_exists"
+          },
+          {
+            "index": 3,
+            "name": "test_frame_bmp_similar_to_reference"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 41,
+          "cancelled": 1
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 42
+      }
+    },
+    {
+      "task": "mcmc-sampling-stan",
+      "mode": "ollupi",
+      "status": "pass",
+      "tests": 6,
+      "passed": 6,
+      "exception": null,
+      "seconds": 1302.01,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 1800.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 30,
+          "stop": 1
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 31
+      }
+    },
+    {
+      "task": "train-fasttext",
+      "mode": "ollupi",
+      "status": "fail",
+      "tests": 2,
+      "passed": 1,
+      "exception": "AgentTimeoutError",
+      "seconds": 3600.27,
+      "model": "qwen4-35b-a3b",
+      "harbor_exit": 0,
+      "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+      "dataset": "12b7565679ce5006230b820666353673a133db93",
+      "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+      "arch": "amd64",
+      "timeout_s": 3600.0,
+      "context": 1000000,
+      "output_limit": 32768,
+      "diagnostics": {
+        "verifier": "present",
+        "failed_tests": [
+          {
+            "index": 1,
+            "name": "test_accuracy"
+          }
+        ],
+        "output_recovery_failed": false,
+        "outcomes": {
+          "tool_calls": 40
+        },
+        "retries": 0,
+        "recoveries": 0,
+        "truncated": 0,
+        "request_count": 40
+      }
+    }
+  ]
+}

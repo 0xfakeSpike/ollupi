@@ -1,0 +1,628 @@
+{
+  "task": "path-tracing",
+  "mode": "ollupi",
+  "status": "pass",
+  "tests": 5,
+  "passed": 5,
+  "exception": "AgentTimeoutError",
+  "seconds": 1800.31,
+  "events": [
+    {
+      "tool": "run_command",
+      "start_s": 2.32,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 3.86,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 6.49,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 127
+    },
+    {
+      "tool": "run_command",
+      "start_s": 8.08,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 11.96,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 16.54,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 18.43,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "read_file",
+      "start_s": 22.45,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 25.7,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_tool_output",
+      "start_s": 50.6,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "read_file",
+      "start_s": 50.6,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 80.81,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 85.05,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "read_tool_output",
+      "start_s": 114.62,
+      "duration_s": 0.01,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 411.2,
+      "duration_s": 1.73,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "grep",
+      "start_s": 683.61,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "write_file",
+      "start_s": 1215.51,
+      "duration_s": 0.02,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1366.41,
+      "duration_s": 1.31,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1407.2,
+      "duration_s": 2.16,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1497.06,
+      "duration_s": 0.04,
+      "status": "completed",
+      "exit_code": 1
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1503.11,
+      "duration_s": 3.52,
+      "status": "completed",
+      "exit_code": 0
+    },
+    {
+      "tool": "read_file",
+      "start_s": 1616.06,
+      "duration_s": 0.03,
+      "status": "completed",
+      "exit_code": null
+    },
+    {
+      "tool": "run_command",
+      "start_s": 1674.04,
+      "duration_s": 3.65,
+      "status": "completed",
+      "exit_code": 0
+    }
+  ],
+  "diagnostics": {
+    "verifier": "present",
+    "failed_tests": [],
+    "output_recovery_failed": false,
+    "requests": [
+      {
+        "id": 1,
+        "start_ms": 409,
+        "duration_ms": 1818,
+        "first_chunk_ms": 1060,
+        "max_tokens": 32768,
+        "estimated_input": 7014,
+        "input_tokens": 5957,
+        "cached_tokens": 5120,
+        "output_tokens": 76,
+        "reasoning_tokens": 9,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 2,
+        "start_ms": 2248,
+        "duration_ms": 1515,
+        "first_chunk_ms": 1299,
+        "max_tokens": 32768,
+        "estimated_input": 7219,
+        "input_tokens": 6223,
+        "cached_tokens": 5888,
+        "output_tokens": 72,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 3,
+        "start_ms": 3783,
+        "duration_ms": 2614,
+        "first_chunk_ms": 1015,
+        "max_tokens": 32768,
+        "estimated_input": 7430,
+        "input_tokens": 6556,
+        "cached_tokens": 6144,
+        "output_tokens": 142,
+        "reasoning_tokens": 84,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 4,
+        "start_ms": 6418,
+        "duration_ms": 1561,
+        "first_chunk_ms": 1006,
+        "max_tokens": 32768,
+        "estimated_input": 7652,
+        "input_tokens": 6759,
+        "cached_tokens": 6400,
+        "output_tokens": 69,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 5,
+        "start_ms": 8001,
+        "duration_ms": 3858,
+        "first_chunk_ms": 944,
+        "max_tokens": 32768,
+        "estimated_input": 8130,
+        "input_tokens": 7422,
+        "cached_tokens": 6656,
+        "output_tokens": 240,
+        "reasoning_tokens": 162,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 6,
+        "start_ms": 11884,
+        "duration_ms": 4555,
+        "first_chunk_ms": 1255,
+        "max_tokens": 32768,
+        "estimated_input": 8846,
+        "input_tokens": 8255,
+        "cached_tokens": 7168,
+        "output_tokens": 244,
+        "reasoning_tokens": 147,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 7,
+        "start_ms": 16466,
+        "duration_ms": 1870,
+        "first_chunk_ms": 1016,
+        "max_tokens": 32768,
+        "estimated_input": 9209,
+        "input_tokens": 8599,
+        "cached_tokens": 8192,
+        "output_tokens": 85,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 8,
+        "start_ms": 18364,
+        "duration_ms": 3987,
+        "first_chunk_ms": 1181,
+        "max_tokens": 32768,
+        "estimated_input": 9775,
+        "input_tokens": 10007,
+        "cached_tokens": 8448,
+        "output_tokens": 243,
+        "reasoning_tokens": 181,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 9,
+        "start_ms": 22385,
+        "duration_ms": 3221,
+        "first_chunk_ms": 2170,
+        "max_tokens": 32768,
+        "estimated_input": 17045,
+        "input_tokens": 25582,
+        "cached_tokens": 5888,
+        "output_tokens": 107,
+        "reasoning_tokens": 39,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 10,
+        "start_ms": 25658,
+        "duration_ms": 24841,
+        "first_chunk_ms": 1756,
+        "max_tokens": 32768,
+        "estimated_input": 32158,
+        "input_tokens": 40698,
+        "cached_tokens": 25344,
+        "output_tokens": 2024,
+        "reasoning_tokens": 1861,
+        "tool_calls": 2,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 11,
+        "start_ms": 50563,
+        "duration_ms": 30143,
+        "first_chunk_ms": 2211,
+        "max_tokens": 32768,
+        "estimated_input": 49477,
+        "input_tokens": 60157,
+        "cached_tokens": 40448,
+        "output_tokens": 2589,
+        "reasoning_tokens": 2446,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 12,
+        "start_ms": 80788,
+        "duration_ms": 4168,
+        "first_chunk_ms": 3970,
+        "max_tokens": 32768,
+        "estimated_input": 61651,
+        "input_tokens": 62881,
+        "cached_tokens": 59904,
+        "output_tokens": 153,
+        "reasoning_tokens": 0,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 13,
+        "start_ms": 85033,
+        "duration_ms": 29489,
+        "first_chunk_ms": 1421,
+        "max_tokens": 32768,
+        "estimated_input": 63205,
+        "input_tokens": 63592,
+        "cached_tokens": 62720,
+        "output_tokens": 3199,
+        "reasoning_tokens": 3096,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 14,
+        "start_ms": 114597,
+        "duration_ms": 296507,
+        "first_chunk_ms": 1744,
+        "max_tokens": 32768,
+        "estimated_input": 66809,
+        "input_tokens": 69333,
+        "cached_tokens": 63488,
+        "output_tokens": 29669,
+        "reasoning_tokens": 29572,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 15,
+        "start_ms": 412947,
+        "duration_ms": 270567,
+        "first_chunk_ms": 4775,
+        "max_tokens": 32768,
+        "estimated_input": 93757,
+        "input_tokens": 111569,
+        "cached_tokens": 69120,
+        "output_tokens": 26565,
+        "reasoning_tokens": 26468,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 16,
+        "start_ms": 683652,
+        "duration_ms": 342798,
+        "first_chunk_ms": 4296,
+        "max_tokens": 32768,
+        "estimated_input": 130957,
+        "input_tokens": 143790,
+        "cached_tokens": 111360,
+        "output_tokens": 32768,
+        "reasoning_tokens": 32768,
+        "tool_calls": 0,
+        "outcome": "cut_reasoning",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 17,
+        "start_ms": 1026578,
+        "duration_ms": 188828,
+        "first_chunk_ms": 3377,
+        "max_tokens": 32768,
+        "estimated_input": 143941,
+        "input_tokens": 143915,
+        "cached_tokens": 143616,
+        "output_tokens": 18038,
+        "reasoning_tokens": 16259,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": true,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 18,
+        "start_ms": 1215555,
+        "duration_ms": 150757,
+        "first_chunk_ms": 4022,
+        "max_tokens": 32768,
+        "estimated_input": 154911,
+        "input_tokens": 161875,
+        "cached_tokens": 143616,
+        "output_tokens": 15680,
+        "reasoning_tokens": 15574,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 19,
+        "start_ms": 1367772,
+        "duration_ms": 39331,
+        "first_chunk_ms": 4354,
+        "max_tokens": 32768,
+        "estimated_input": 170950,
+        "input_tokens": 177621,
+        "cached_tokens": 161792,
+        "output_tokens": 3869,
+        "reasoning_tokens": 3507,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 20,
+        "start_ms": 1409411,
+        "duration_ms": 87548,
+        "first_chunk_ms": 2653,
+        "max_tokens": 32768,
+        "estimated_input": 179976,
+        "input_tokens": 182116,
+        "cached_tokens": 177408,
+        "output_tokens": 10484,
+        "reasoning_tokens": 9862,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 21,
+        "start_ms": 1497179,
+        "duration_ms": 5835,
+        "first_chunk_ms": 2417,
+        "max_tokens": 32768,
+        "estimated_input": 187817,
+        "input_tokens": 192734,
+        "cached_tokens": 182016,
+        "output_tokens": 372,
+        "reasoning_tokens": 96,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 22,
+        "start_ms": 1506696,
+        "duration_ms": 109259,
+        "first_chunk_ms": 1984,
+        "max_tokens": 32768,
+        "estimated_input": 193409,
+        "input_tokens": 194189,
+        "cached_tokens": 192512,
+        "output_tokens": 11679,
+        "reasoning_tokens": 11592,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 23,
+        "start_ms": 1616159,
+        "duration_ms": 57777,
+        "first_chunk_ms": 2977,
+        "max_tokens": 32768,
+        "estimated_input": 201784,
+        "input_tokens": 208008,
+        "cached_tokens": 194048,
+        "output_tokens": 6826,
+        "reasoning_tokens": 6329,
+        "tool_calls": 1,
+        "outcome": "tool_calls",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      },
+      {
+        "id": 24,
+        "start_ms": 1677762,
+        "duration_ms": 122344,
+        "first_chunk_ms": 3596,
+        "max_tokens": 32768,
+        "estimated_input": 211903,
+        "input_tokens": 0,
+        "cached_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "tool_calls": 0,
+        "outcome": "cancelled",
+        "recovery": false,
+        "attempts": [
+          200
+        ]
+      }
+    ],
+    "outcomes": {
+      "tool_calls": 22,
+      "cut_reasoning": 1,
+      "cancelled": 1
+    },
+    "retries": 0,
+    "recoveries": 1,
+    "truncated": 1
+  },
+  "model": "qwen4-35b-a3b",
+  "harbor_exit": 0,
+  "engine": "2980e898151d7f499163523b383a8c9c0ec50006",
+  "dataset": "12b7565679ce5006230b820666353673a133db93",
+  "sandbox": "a0caabd1e1f56038f81897c713276549031d7f94",
+  "arch": "amd64",
+  "timeout_s": 1800.0,
+  "context": 1000000,
+  "output_limit": 32768
+}
