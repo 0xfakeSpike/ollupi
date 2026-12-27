@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "ollupi",
+  "display": "Ollupi",
+  "vendor": "0xfakeSpike",
+  "homepage": "https://github.com/0xfakeSpike/ollupi",
+  "license": "MIT",
+  "logo": "logo.png",
+  "version": "0.35.57",
+  "install": {
+    "release": {
+      "url": "https://github.com/0xfakeSpike/ollupi/releases/download/v<version>/ollupi-eval-v<version>-linux-amd64.tar.gz",
+      "sha256": "e96467258c99b6e1d088203d0c27013002c455be124f94093e124b1b1273a8b7"
+    },
+    "system_packages": ["curl", "coreutils", "tar"]
+  },
+  "version_command": "<install>/ollupi-eval --version",
+  "wire_api": "openai-chat-reasoning-content",
+  "key_env": "OLLUPI_API_KEY",
+  "env": {
+    "OLLUPI_EVAL_PROFILE": "container",
+    "OLLUPI_API": "openai",
+    "OLLUPI_MODEL": "<model>",
+    "OLLUPI_BASE_URL": "<base_url>",
+    "OLLUPI_CONTEXT": "<context_window>",
+    "OLLUPI_OUTPUT": "<max_output_tokens>",
+    "OLLUPI_EVAL_SKILLS_DIR": ""
+  },
+  "run": "<install>/ollupi-eval --task-file <task_file> --reasoning-effort <effort> --atif-trajectory <logs>/trajectory.json > <logs>/ollupi-stdout.txt 2> <logs>/ollupi-stderr.txt",
+  "trajectory": "atif",
+  "notes": [
+    "The release pairs a static Linux x86-64 evaluator with its sibling sandbox runner. The container profile relies on the task container for isolation. Each invocation creates a fresh local store.",
+    "The same 60 general-purpose starter skills ship with the CLI and evaluator. The initial prompt lists names and descriptions. Full instructions load on activation. Role-specific subsets are available to subagents. No external skill directory is supplied.",
+    "The evaluator writes ATIF v1.7 snapshots with embedded subagent trajectories. Private reasoning text and raw provider responses are omitted. The client may query the configured endpoint for model metadata."
+  ],
+  "settings": {
+    "context_window": {
+      "given": true,
+      "path": ["env", "OLLUPI_CONTEXT"],
+      "assumes": "The route context window, with the smaller of the output limit and one quarter of the window reserved for a reply.",
+      "source": "eval/main.go (provider), pkg/llm/limits.go (Limits.Input)"
+    },
+    "output_limit": {
+      "given": true,
+      "path": ["env", "OLLUPI_OUTPUT"],
+      "sends": "Chat Completions max_tokens uses the route output limit and available context room, subject to the reserved reply allowance.",
+      "source": "eval/main.go (provider), pkg/llm/limits.go (Limits.Answer), pkg/llm/openai.go (Chat)"
+    },
+    "input_modalities": {
+      "given": false,
+      "behavior": "The evaluator configures a text-only model even on routes accepting images.",
+      "source": "eval/main.go (ProviderModel), account/models.go (Images)"
+    },
+    "compaction": {
+      "behavior": "Automatic compaction threshold at 80% of the input budget after reserving reply space.",
+      "source": "prompt/window.go (autoCompactPercent, CompactAtTokens), pkg/llm/limits.go (Limits.Input)"
+    },
+    "effort": {
+      "path": ["run"],
+      "sends": "The --reasoning-effort flag sets reasoning_effort on Chat Completions requests. The literal default omits the field. An explicit effort takes precedence over model-specific thinking options.",
+      "source": "eval/main.go, pkg/llm/effort.go, pkg/llm/openai.go (Chat)"
+    },
+    "sampling": {
+      "sends": "Leaves temperature, top_p and top_k unset.",
+      "source": "pkg/llm/openai.go (Chat)"
+    },
+    "disabled": [],
+    "tools": {
+      "default": "Seven initial tools (load_tools, run_command, read_file, edit_file, write_file, grep, glob) with additional tools loaded on demand, including skills and subagents. Tool availability follows the shipped role policies and sandbox capabilities.",
+      "source": "agent/agent.go (coreTools, roles), internal/starters/catalog.json and a first-request probe with a mock meter"
+    },
+    "instructions": {
+      "files": "Shipped agent instructions and starter skill catalog. The task file is read as one user message. No extra task-specific skills or benchmark prompts are supplied by this manifest.",
+      "source": "eval/main.go (taskFile, SetStarterSkills), internal/starters/starters.go (Packages), eval/main_test.go (TestTaskDirectory)"
+    },
+    "permissions": {
+      "mode": "Unattended container profile with approval policy never. Commands run inside the task container. Requests for user input receive a fixed message that nobody is available.",
+      "source": "eval/main.go (host.New, answer), eval/standalone.md"
+    },
+    "loop": {
+      "limits": "Shipped per-turn limits of 200 model calls and 400 tool calls for the main and verification roles, 400 and 1200 for general and exploration subagents. The guard checks for 10 consecutive tool failures. Recovery allows up to 3 consecutive attempts and 6 per turn.",
+      "source": "agent/agent.go (standard, deep, roles), run/recovery.go (maxConsecutiveRecoveries, maxTurnRecoveries)"
+    }
+  },
+  "board": {
+    "command": "ollupi-eval --task-file <task> --reasoning-effort <effort> --atif-trajectory trajectory.json",
+    "wire_api": "Streams OpenAI-compatible Chat Completions through the meter and replays prior assistant reasoning_content across tool calls.",
+    "deviations": "Runs the released evaluation CLI unattended with a fresh profile in the task container. The proxy supplies the model route, context window, maximum output and effort. Text input only. The standard 60 starter skills, role policies, loop limits and compaction remain in place. No extra skill directory is used. Writes native ATIF v1.7."
+  }
+}
