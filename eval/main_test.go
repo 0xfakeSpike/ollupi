@@ -107,3 +107,27 @@ func TestTaskDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestHarborTaskSkills(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".agents", "skills")
+	if pkgs, err := taskSkills(dir); err != nil || len(pkgs) != 0 {
+		t.Fatalf("empty injection destination: %v %v", pkgs, err)
+	}
+	folder := filepath.Join(dir, "local-check")
+	if err := os.MkdirAll(folder, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "SKILL.md"), []byte("---\nname: local-check\ndescription: Check local outputs\n---\nRead the guide."), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "guide.txt"), []byte("data"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(folder, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	pkgs, err := taskSkills(dir)
+	if err != nil || len(pkgs) != 1 || pkgs[0].Name != "local-check" || len(pkgs[0].Files) != 1 || len(pkgs[0].Roles) != 2 {
+		t.Fatalf("loaded packages: %v %v", pkgs, err)
+	}
+}

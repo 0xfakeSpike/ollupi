@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from typing import override
 
+from harbor.agents.capabilities import AgentCapabilities
 from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_template
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
@@ -18,6 +19,8 @@ ARCHES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm
 
 
 class Ollupi(BaseInstalledAgent):
+    capabilities = AgentCapabilities(skills=True)
+
     @staticmethod
     @override
     def name() -> str:
@@ -55,6 +58,7 @@ class Ollupi(BaseInstalledAgent):
                 raise RuntimeError(f"ollupi: {binary} is missing; run eval/build.sh for a {machine} container")
             await environment.upload_file(binary, destination)
         await self.exec_as_root(environment, command=f"chmod 755 {BINARY} {RUNNER}")
+        record("preflight")
         await self.exec_as_agent(environment, command=f"{BINARY} -check-sandbox",
                                  env={"OLLUPI_EVAL_PROFILE": self.profile}, timeout_sec=35)
         record("ready")
@@ -71,6 +75,8 @@ class Ollupi(BaseInstalledAgent):
         forward = ("OLLUPI_API_KEY", "OLLUPI_API", "OLLUPI_BASE_URL", "OLLUPI_CONTEXT", "OLLUPI_OUTPUT",
                    "OLLUPI_REQUEST_METRICS")
         env = {name: os.environ[name] for name in forward if name in os.environ}
+        if self.skills_dir:
+            env["OLLUPI_EVAL_SKILLS_DIR"] = self.skills_dir
         if proxy := os.environ.get("OLLUPI_EVAL_PROXY"):
             local = "127.0.0.1,localhost,host.docker.internal,host.lima.internal"
             env.update(http_proxy=proxy, https_proxy=proxy, HTTP_PROXY=proxy, HTTPS_PROXY=proxy,

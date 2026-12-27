@@ -113,6 +113,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("eval: read starter skills: %v", err)
 	}
+	if dir := os.Getenv("OLLUPI_EVAL_SKILLS_DIR"); dir != "" {
+		extra, err := taskSkills(dir)
+		if err != nil {
+			log.Fatalf("eval: read task skills: %v", err)
+		}
+		pkgs = append(pkgs, extra...)
+	}
 	if err := h.App.SetStarterSkills(ctx, user, pkgs); err != nil {
 		log.Fatalf("eval: install starter skills: %v", err)
 	}
@@ -453,7 +460,20 @@ func checkSandbox() error {
 		return err
 	}
 	defer b.Close()
-	res, err := b.Run(ctx, sandbox.Command{Program: "/bin/sh", Args: []string{"-c", "test -w . && printf ready"}, Cwd: dir, Timeout: 5 * time.Second})
+	probe := "test -w . && printf ready"
+	if os.Getenv("OLLUPI_EVAL_PROFILE") == "container" {
+		// A task may reserve its root for immutable inputs and grant the
+		// image user write access only to specific output directories.
+		probe = `if test -w .; then printf ready; exit 0; fi
+for d in ./*; do
+    if test -d "$d" && ! test -L "$d" && test -x "$d" && test -w "$d"; then
+        printf ready
+        exit 0
+    fi
+done
+exit 1`
+	}
+	res, err := b.Run(ctx, sandbox.Command{Program: "/bin/sh", Args: []string{"-c", probe}, Cwd: dir, Timeout: 5 * time.Second})
 	if err != nil {
 		return err
 	}

@@ -52,7 +52,7 @@ def events(items, start):
                    exit_code=code if type(code) is int else None)
 
 
-def summarize(trial, task, mode):
+def summarize(trial, task, mode, *, source=None):
     result = read(trial / "result.json")
     run = result.get("agent_execution") or {}
     sandbox = read(trial / "agent/sandbox.json")
@@ -69,8 +69,15 @@ def summarize(trial, task, mode):
                 exception=exc if not exc or re.fullmatch(r"[A-Za-z0-9_.]{1,96}", exc) else "other",
                 seconds=elapsed(run.get("started_at"), run.get("finished_at")),
                 events=list(events(agent.get("items", []), run.get("started_at"))))
-    if task in TASKS:
-        data["diagnostics"] = diagnostics(trial, agent.get("turn") or {}, tests, BUILD / "tb21-source/tasks" / task)
+    if source is None and task in TASKS:
+        source = BUILD / "tb21-source/tasks" / task
+    if source is not None:
+        diag = diagnostics(trial, agent.get("turn") or {}, tests, source)
+        if mode == "ollupi":
+            state = sandbox.get("status")
+            diag["sandbox"] = state if state in ("ready", "incompatible", "setup-failed", "preflight") else "unknown"
+            diag["agent_started"] = bool(run.get("started_at"))
+        data["diagnostics"] = diag
     return data
 
 
@@ -156,7 +163,7 @@ def run(task, mode, model, out):
         raise SystemExit(1)
 
 
-def report(tasks, mode, out):
+def report(tasks, mode, out, *, version="2.1"):
     rows = []
     for task in tasks:
         data = read(out / (task + ".json"))
@@ -166,7 +173,7 @@ def report(tasks, mode, out):
     passed = sum(r["status"] == "pass" for r in rows)
     graded = sum(r["status"] in ("pass", "fail") for r in rows)
     title = "Oracle infrastructure check (no Ollupi score)" if mode == "oracle" else "Ollupi"
-    print(f"## Terminal-Bench 2.1 · {title}\n")
+    print(f"## Terminal-Bench {version} · {title}\n")
     print(f"{passed} passed, {graded - passed} failed, {len(rows) - graded} ungraded.\n")
     print("| Task | Verdict | Tests passed | Agent seconds | Exception |")
     print("|---|---|---:|---:|---|")

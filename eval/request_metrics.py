@@ -48,6 +48,10 @@ def diagnostics(trial, turn, tests, source):
     known = set()
     for path in (source / "tests").glob("test*.py"):
         known.update(re.findall(r"^\s*def (test_[A-Za-z0-9_]+)\(", path.read_text(errors="replace"), re.M))
+    # RewardKit criteria need not have pytest's test_ prefix.
+    checks = source / "tests/checks.py"
+    if checks.is_file():
+        known.update(re.findall(r"^@criterion\s*\n(?:@\w+\n)*def (\w+)\(", checks.read_text(errors="replace"), re.M))
     failed = []
     for i, test in enumerate(tests, 1):
         if test.get("status") == "failed":
@@ -55,7 +59,7 @@ def diagnostics(trial, turn, tests, source):
             failed.append(dict(index=i, name=name if name in known else None))
     report = trial / "verifier/ctrf.json"
     error = str(turn.get("error", ""))
-    return dict(
+    data = dict(
         verifier="present" if tests else ("empty" if report.is_file() else "missing"),
         failed_tests=failed,
         output_recovery_failed=error.startswith("run: output recovery ("),
@@ -64,3 +68,21 @@ def diagnostics(trial, turn, tests, source):
         recoveries=sum(r["recovery"] for r in requests),
         truncated=sum(n for key, n in outcomes.items() if key.startswith("cut_")),
     )
+
+    # Some verifiers expose only a single wrapper test in CTRF. Keep counts
+    # and iteration numbers, never trace IDs, free text or submitted data.
+    traces = trial / "verifier/trace_summary.json"
+    if traces.is_file():
+        try:
+            summary = json.loads(traces.read_bytes())
+        except (ValueError, RecursionError):
+            summary = None
+        if isinstance(summary, dict):
+            passed, total = summary.get("passed_traces"), summary.get("total_traces")
+            if type(passed) is int and type(total) is int and 0 <= passed <= total < 2**31:
+                data["traces"] = dict(passed=passed, total=total)
+    rounds = [int(p.stem[5:]) for p in report.parent.glob("ctrf_*.json")
+              if re.fullmatch(r"ctrf_[0-9]{1,5}", p.stem)]
+    if rounds:
+        data["last_verifier_round"] = max(rounds)
+    return data

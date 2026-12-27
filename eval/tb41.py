@@ -54,12 +54,14 @@ def run(task, mode, model, out):
         HF_HUB_DISABLE_TELEMETRY="1",
     )
     with tb21.model_proxy(env, model) if mode == "ollupi" else nullcontext():
+        if mode == "ollupi":
+            tb21.configure_model(env, model)
         with (jobs / "harbor.log").open("w") as log:
             result = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
     trials = list((jobs / task).glob("*__*"))
     if len(trials) != 1:
         raise RuntimeError(f"Harbor exited {result.returncode}, expected one trial, got {len(trials)}")
-    data = tb21.summarize(trials[0], task, mode)
+    data = tb21.summarize(trials[0], task, mode, source=source / task)
     data.update(
         model=model if mode == "ollupi" else None,
         harbor_exit=result.returncode,
@@ -71,6 +73,9 @@ def run(task, mode, model, out):
         if mode == "ollupi"
         else config["agent"]["timeout_sec"],
     )
+    if mode == "ollupi":
+        data["context"] = int(env["OLLUPI_CONTEXT"])
+        data["output_limit"] = int(env["OLLUPI_OUTPUT"]) if "OLLUPI_OUTPUT" in env else None
     (out / (task + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     print(f"{task}: {mode} {data['status']} ({data['passed']}/{data['tests']}), exception={data['exception']}")
     if result.returncode or data["status"] == "ungraded" or (mode == "oracle" and data["status"] != "pass"):
@@ -78,26 +83,7 @@ def run(task, mode, model, out):
 
 
 def report(tasks, mode, out):
-    rows = []
-    for task in tasks:
-        data = tb21.read(out / (task + ".json"))
-        if data and (data["task"] != task or data["mode"] != mode):
-            raise ValueError("Mismatched artifact")
-        rows.append(data or dict(task=task, status="ungraded"))
-    passed = sum(r["status"] == "pass" for r in rows)
-    graded = sum(r["status"] in ("pass", "fail") for r in rows)
-    title = "Oracle infrastructure check (no Ollupi score)" if mode == "oracle" else "Ollupi"
-    print(f"## Terminal-Bench 4.1.0 · {title}\n")
-    print(f"{passed} passed, {graded - passed} failed, {len(rows) - graded} ungraded.\n")
-    print("| Task | Verdict | Tests passed | Agent seconds | Exception |")
-    print("|---|---|---:|---:|---|")
-    for r in rows:
-        print(
-            f"| {r['task']} | {r['status']} | {r.get('passed', 0)}/{r.get('tests', 0)} "
-            f"| {r.get('seconds') or '—'} | {r.get('exception') or '—'} |"
-        )
-    if graded != len(rows):
-        raise SystemExit(1)
+    tb21.report(tasks, mode, out, version="4.1.0")
 
 
 if __name__ == "__main__":
