@@ -9,9 +9,9 @@ import (
 
 func TestDeviceResultImagePolicy(t *testing.T) {
 	for _, tc := range []struct {
-		role            agent.Name
-		provider, tool  string
-		image           bool
+		role           agent.Name
+		provider, tool string
+		image          bool
 	}{
 		{agent.FullMain, agent.BrowserProvider, "browser_x_feed", false},
 		{HubMain, agent.BrowserProvider, "browser_x_feed", false},

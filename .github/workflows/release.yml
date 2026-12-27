@@ -95,7 +95,7 @@ jobs:
       - name: Build and smoke-test the standalone evaluation harness
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends musl-tools
+          sudo apt-get install -y --no-install-recommends musl-tools python3-venv
           CC=musl-gcc python3 eval/package_linux.py --runner eval/build/linux-source --out release \
             --version "$VERSION" --arch "$ARCH"
           archive="ollupi-eval-${VERSION}-linux-${ARCH}.tar.gz"
