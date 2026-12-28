@@ -21,7 +21,7 @@
 
 ## WebSocket 长连接压测
 
-![单分片在线连接增至 85,000 后连续 180 秒零掉线，90,000 档累计掉线 143 次](docs/images/bench-connections-zh.svg)
+![单分片在线连接增至 85,000 后连续 180 秒零掉线，90,000 档累计掉线 143 次](https://ollupi.app/images/bench-connections-zh.svg)
 
 一台 Apple M6（32 GiB）同时运行客户端和网关。每个测试用户经本机回环直连，完成 JSON-RPC `initialize` 后计为在线。每档驻留 180 秒，保留每 30 秒一次的 Ping/Pong 心跳。测试未启用 TLS，驻留期间未提交对话或模拟流式输出。
 
@@ -39,7 +39,7 @@
 
 在 Apple M6 上直接调用 Host，固定 32 个 Agent 槽位和 32 路模拟模型。512 个会话各执行两轮，吞吐为 **38.0 轮/秒**，整轮 P99 为 **14.5 秒**。每轮包含 3 次模拟模型请求和 2 次前台工具调用。
 
-![32 至 512 个并发会话的吞吐与整轮 P99 耗时](docs/images/bench-scheduling-capacity-zh.svg)
+![32 至 512 个并发会话的吞吐与整轮 P99 耗时](https://ollupi.app/images/bench-scheduling-capacity-zh.svg)
 
 [调度算法](https://ollupi.app/zh/engine/scheduling) · [多用户隔离](https://ollupi.app/zh/runtime#cohorts) · [2026-12-28 测量条件与复现](bench/results/scheduling-2026-12-28/README.md)
 
@@ -58,9 +58,9 @@
 3. **等待**。审批、回答、设备调用和后台报告都能让出会话槽位。浏览器由连接的设备提供，文件和命令交给会话环境的沙箱。
 4. **恢复**。重启后重新扫描可运行的工作。已开始却缺失结果的工具可能已经改变外部状态，引擎报告中断，不自动重放。重试前先检查实际结果。
 
-![单分片架构图。网关通过 app 提交消息，Feed 唤醒会话和工具调度器。模型和工具分别申请名额，结果写回 SQLite。](docs/images/message-path-zh.svg)
+![单分片架构图。网关通过 app 提交消息，Feed 唤醒会话和工具调度器。模型和工具分别申请名额，结果写回 SQLite。](https://ollupi.app/images/message-path-zh.svg)
 
-[查看各组件与订阅关系](docs/images/architecture.svg) · [逐步跟踪一轮对话](https://ollupi.app/zh/engine/event-flow#turn)
+[查看各组件与订阅关系](https://ollupi.app/images/architecture.svg) · [逐步跟踪一轮对话](https://ollupi.app/zh/engine/event-flow#turn)
 
 ## 从源码验证
 

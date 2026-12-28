@@ -16,6 +16,6 @@
 
 ## 修改后检查
 
-在引擎根目录执行 `go test -tags sqlite_fts5 ./...`。修改网关时核对 [schema](../gateway/protocol.schema.json) 和客户端生成类型。基准命令、原始结果及共享图片随引擎版本保存，运行 `python3 docs/images/figures.py` 可重新生成基准图表。
+在引擎根目录执行 `go test -tags sqlite_fts5 ./...`。修改网关时核对 [schema](../gateway/protocol.schema.json) 和客户端生成类型。压测命令和[原始结果](../bench/results/)随引擎版本保存。共享图片由 [ollupi-docs](https://github.com/ollupi/ollupi-docs#figures) 生成并发布，更新图表时请在文档仓库运行 `pnpm figures:engine`。
 
 公开说明在 [ollupi-docs](https://github.com/ollupi/ollupi-docs) 的 `docs/zh` 与 `docs/en` 同步更新。[设计评审与实验草案](https://github.com/ollupi/ollupi-docs/tree/main/notes/design)单独维护。

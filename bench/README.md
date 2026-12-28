@@ -4,11 +4,13 @@ For task success and work per verified pass with a real model, see [eval](../eva
 
 These experiments exercise the real Host, SQLite and scheduler with simulated models and tools. Gateway coverage depends on the workload. The simulated provider is reached through the OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s when run alone.
 
+Raw measurements live in [results](results/). [ollupi-docs](https://github.com/ollupi/ollupi-docs/blob/main/scripts/figures/engine.py) renders and publishes the charts. See [figure generation](https://github.com/ollupi/ollupi-docs#figures) to reproduce them.
+
 ## WebSocket connection capacity
 
 On 18 December 2026, one shard held **85,000 idle WebSocket connections for 180 seconds with zero observed disconnects**. The driver and shard shared an Apple M6 (32 GiB) with default gateway settings and no TLS or model inference.
 
-![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](../docs/images/bench-connections.svg)
+![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](https://ollupi.app/images/bench-connections.svg)
 
 Each test user connected over loopback. The driver counted a socket as live only after the WebSocket handshake and a successful JSON-RPC `initialize` exchange. During each hold the client kept reading and answered gateway Pings every 30 seconds. The driver submitted no turns or sustained application messages. A reconnect repeated initialization.
 
@@ -55,13 +57,13 @@ On 28 December 2026, revision `fc82499` ran ten workloads on an Apple M6 with 32
 
 One user ran two turns per session with 32 agent slots, 32 model permits and 100 tool slots. Each turn made three simulated model calls (250 ± 20 ms each) and two foreground tool calls (100 ms each). Turn time runs from `App.Send` to `TurnEnded`. [Commands and output](results/scheduling-2026-12-28/steady.log)
 
-![Throughput and turn P99 with 32 model permits](../docs/images/bench-scheduling-capacity.svg)
+![Throughput and turn P99 with 32 model permits](https://ollupi.app/images/bench-scheduling-capacity.svg)
 
 ### Shared session limit
 
 Four heavy users started three seconds before eight other users with four sessions each. All users then submitted for eight seconds. Each turn made one simulated model call (150 ± 20 ms). The chart counts completions for the eight regular users during those eight seconds. Wait runs from submission to arrival at the provider and includes turns that finished during drain.
 
-![Wait and completions with separate quotas and one shared pool](../docs/images/bench-scheduling-users.svg)
+![Wait and completions with separate quotas and one shared pool](https://ollupi.app/images/bench-scheduling-users.svg)
 
 The default Host holds up to 1,024 ready and 1,280 owned sessions. A session waiting for a model retains ownership and releases its agent slot. With a shared model client the scheduler rotates among users. At 512 sessions per heavy user, the regular users waited 55.2 ms at the median and 2,775.1 ms at P99. [All cohorts](results/scheduling-2026-12-28/cohorts.csv)
 
@@ -86,7 +88,7 @@ The runner builds the Go benchmark once and runs one process at a time. Each pai
 
 On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M1 with 16 GiB RAM and Go 1.27.0, once per workload. In the capacity sweep, each session ran three consecutive turns. Three simulated model calls and two tools give a nominal 17 s per turn. Across six concurrency levels, 36,864 turns ended with 0 failures.
 
-![Median turn duration and peak RSS at six concurrency levels](../docs/images/bench-capacity-v0.35.19.svg)
+![Median turn duration and peak RSS at six concurrency levels](https://ollupi.app/images/bench-capacity-v0.35.19.svg)
 
 | Sessions | Turn p50 (s) | p99 (s) | Turns/s | Peak RSS (MiB) |
 | --- | --- | --- | --- | --- |
@@ -115,7 +117,7 @@ On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M
 
 ## v0.18.0 baseline and harness comparison
 
-The following baseline was measured on Ollupi v0.18.0 on 2026-11-19, one run each, on an Apple M1 (8 cores, 8 GB) with one SQLite database. Raw output is in [results](results); the comparison with other harnesses is in [compare](compare/README.md). The figures are drawn by [docs/images/figures.py](../docs/images/figures.py).
+The following baseline was measured on Ollupi v0.18.0 on 2026-11-19, one run each, on an Apple M1 (8 cores, 8 GB) with one SQLite database. Raw output is in [results](results); the comparison with other harnesses is in [compare](compare/README.md).
 
 ### Baseline results
 
@@ -135,7 +137,7 @@ The following baseline was measured on Ollupi v0.18.0 on 2026-11-19, one run eac
 
 ### Comparison
 
-![Comparison with pi and DeepSeek Harness](../docs/images/bench-compare.svg)
+![Comparison with pi and DeepSeek Harness](https://ollupi.app/images/bench-compare.svg)
 
 Same simulated provider and the same driver for all four; Ollupi runs as a process of its own, reached over its protocol. Memory is phys_footprint of the process that hosts the sessions.
 
@@ -152,7 +154,7 @@ Ollupi takes the least memory and is the only one to complete every turn of a bu
 
 ### Capacity
 
-![Capacity](../docs/images/bench-capacity.svg)
+![Capacity](https://ollupi.app/images/bench-capacity.svg)
 
 Closed loop: each session starts its next turn as soon as the last ends, 3 turns each. Slots and model calls equal the sessions.
 
@@ -177,13 +179,13 @@ The bottleneck is the database: the store keeps one SQLite connection (`pkg/sqli
 
 ### Background calls
 
-![Background calls](../docs/images/bench-background.svg)
+![Background calls](https://ollupi.app/images/bench-background.svg)
 
 256 sessions, spread over 64 users, each run one turn whose tool call takes 30 s; 32 slots, and 32 commands at a time either way. Every second, a new session sends a 5 s turn. With the commands in the background, a new session's first model request waits 10 ms at p50 and its turn takes 5.1 s; with the commands in their turns, they hold all 32 slots, and the new session waits 144 s and its turn takes 149 s. The commands finish in about the same time either way: 243 s and 257 s, where 32 at a time allow 240 s.
 
 ### Recovery
 
-![Recovery](../docs/images/bench-recovery.svg)
+![Recovery](https://ollupi.app/images/bench-recovery.svg)
 
 500 sessions run tool calls, questions to the user, subagents and background calls, with model calls of 200 ms and tool calls of 300 ms, and the process is killed with `kill -9` 30 times at random: all 600 turns complete, no tool call runs twice, and of 110 calls cut off, none is run again. All 100 background calls report back; 58 report that they were cut off. A restart takes 29 ms at p50. With a 1.5 s lease and a standby waiting on the shard, 8 kills: all 480 turns complete and the standby takes over in 1.3 s at p50.
 
@@ -191,7 +193,7 @@ A restart with 10,000 sessions waiting and 500 running is ready in 8 ms and has 
 
 ### Users
 
-![Users](../docs/images/bench-users.svg)
+![Users](https://ollupi.app/images/bench-users.svg)
 
 One shard with 512 slots; 32 users keep 8 sessions busy each, and one user keeps 1024 busy, each user on a key of their own. With no per-user limit, the heavy user takes every slot and the others' turns wait 206 s at p50. With `UserSlots` at 64, the others wait 8 ms and their turns take 17.1 s, as alone. When the heavy user's key is over its quota at the provider, its 7,389 429s and 148 failed turns stay its own: the others get no 429.
 
@@ -225,7 +227,7 @@ An earlier run of the same experiment (`shards-previous.txt`, without the CPU to
 
 ### Long run
 
-![Long run](../docs/images/bench-soak.svg)
+![Long run](https://ollupi.app/images/bench-soak.svg)
 
 256 sessions send turns back to back for 8 minutes, with 1 s model calls and 0.2 s tool calls (3.4 s alone). After 10 turns a session is replaced by a new one, so each turn's work stays the same and only time goes by. Over 32,982 turns, turn p50 stays between 3.5 s and 3.8 s, resident memory between 100 and 124 MB, goroutines between 854 and 1060, the WAL at 4.1 MB, and GC pause p99 within 0.16 ms.
 

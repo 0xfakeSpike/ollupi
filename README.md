@@ -21,7 +21,7 @@
 
 ## WebSocket connection capacity
 
-![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](docs/images/bench-connections.svg)
+![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](https://ollupi.app/images/bench-connections.svg)
 
 The driver and gateway shared one Apple M6 (32 GiB). Each user connected over loopback and completed JSON-RPC `initialize`. Each 180-second hold included Ping/Pong heartbeats every 30 seconds. The test excluded TLS, agent turns and streaming output.
 
@@ -39,7 +39,7 @@ At 90,000 connections the gateway recorded 143 heartbeat timeout closures. Most 
 
 With 32 agent slots and 32 concurrent simulated model calls, 512 sessions running two turns each reached **38.0 turns/s** with a **14.5 s turn P99**. Each turn made three simulated model requests and two foreground tool calls. The driver called the Host directly on an Apple M6.
 
-![Throughput and turn P99 at 32 to 512 concurrent sessions](docs/images/bench-scheduling-capacity.svg)
+![Throughput and turn P99 at 32 to 512 concurrent sessions](https://ollupi.app/images/bench-scheduling-capacity.svg)
 
 [Scheduling and isolation](https://ollupi.app/engine/scheduling) · [Multi-user results](bench/README.md#shared-session-limit) · [28 December 2026 run log](bench/results/scheduling-2026-12-28/steady.log)
 
@@ -58,9 +58,9 @@ With 32 agent slots and 32 concurrent simulated model calls, 512 sessions runnin
 3. **Wait.** Approvals, questions, device calls and background reports can release conversation slots. A connected device supplies the browser. The selected environment’s sandbox handles files and commands.
 4. **Recover.** After restart the runtime scans for runnable work. A started tool with no recorded result may already have changed external state. Ollupi reports the interruption and skips automatic replay. Inspect effects before retrying.
 
-![Single-shard architecture. The gateway submits commands through app. The feed wakes the agent and tool schedulers. Model and tool results return to SQLite.](docs/images/message-path.svg)
+![Single-shard architecture. The gateway submits commands through app. The feed wakes the agent and tool schedulers. Model and tool results return to SQLite.](https://ollupi.app/images/message-path.svg)
 
-[View components and feed subscribers](docs/images/architecture.svg) · [Trace a turn](https://ollupi.app/engine/event-flow#turn)
+[View components and feed subscribers](https://ollupi.app/images/architecture.svg) · [Trace a turn](https://ollupi.app/engine/event-flow#turn)
 
 ## Verify from source
 

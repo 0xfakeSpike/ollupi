@@ -6,7 +6,7 @@ The host was an 8-core Apple M1 with 16 GiB RAM, macOS 27.2.1 and Go 1.27.0. The
 
 ## Concurrent sessions
 
-![Median turn duration and peak RSS](../../../docs/images/bench-capacity-v0.35.19.svg)
+![Median turn duration and peak RSS](https://ollupi.app/images/bench-capacity-v0.35.19.svg)
 
 Each session immediately starts the next of three turns when its previous turn ends. Slots and provider concurrency equal the session count. The simulated turn takes a nominal 17 s (three model calls at 5 s ± 2 s and two 1 s tools).
 
