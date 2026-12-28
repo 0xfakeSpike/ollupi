@@ -1,5 +1,6 @@
 ---
 name: thesis-tracker
+short_description: 跟踪投资假设的支持与反驳证据
 description: Maintain an evidence log for a company or investment hypothesis.
 ---
 

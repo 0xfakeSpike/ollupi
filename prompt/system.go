@@ -24,6 +24,7 @@ The user may come back later: leave files, names, and notes that make the work e
 type Skill = skill.Summary
 
 type System struct {
+	inline       bool
 	Role         agent.Role
 	Agent        string
 	Prompt       string
@@ -64,7 +65,7 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 		parts = append(parts, listed)
 	}
 	if len(deferred) > 0 {
-		parts = append(parts, listDeferred(deferred))
+		parts = append(parts, listDeferred(deferred, s.inline))
 	}
 	if s.Environment != "" {
 		parts = append(parts, environmentSection+s.Environment)
@@ -108,31 +109,30 @@ func (w Window) listSkills(catalog []Skill, canList bool) string {
 		return partial(firstOver - 1)
 	}
 
-	descriptions := make([][]rune, len(catalog))
-	for i, s := range catalog {
-		descriptions[i] = []rune(strings.Join(strings.Fields(s.Description), " "))
-	}
-	// With discovery available, keep long descriptions out of the permanent
-	// prompt even on large models. Otherwise try the complete text first.
-	limits := []int{96, 48, 24, 12}
-	if !canList {
-		limits = append([]int{0}, limits...)
-	}
+	// Keep descriptions whole. If necessary, drop the full descriptions
+	// of older skills before giving up the authored summaries.
 	lines := make([]string, len(catalog))
-	for _, limit := range limits {
-		abbreviated := false
-		for i, d := range descriptions {
-			suffix := ""
-			if limit > 0 && len(d) > limit {
-				d, suffix = d[:limit], "…"
-				abbreviated = true
-			}
-			lines[i] = "- " + names[i] + ": " + string(d) + suffix
+	var legacy []int
+	for i, s := range catalog {
+		words := strings.Fields(s.ShortDescription)
+		if len(words) == 0 {
+			words = strings.Fields(s.Description)
+			legacy = append(legacy, i)
 		}
-		summary := header + strings.Join(lines, "\n")
-		if abbreviated {
-			summary += hint
+		lines[i] = "- " + s.Name
+		if len(words) > 0 {
+			lines[i] += ": " + strings.Join(words, " ")
 		}
+	}
+	summary := header + strings.Join(lines, "\n") + hint
+	if llm.EstimateTokens(summary) <= budget {
+		return summary
+	}
+	if len(legacy) > 0 {
+		for _, i := range legacy {
+			lines[i] = "- " + names[i]
+		}
+		summary = header + strings.Join(lines, "\n") + hint
 		if llm.EstimateTokens(summary) <= budget {
 			return summary
 		}
@@ -140,9 +140,13 @@ func (w Window) listSkills(catalog []Skill, canList bool) string {
 	return compact
 }
 
-func listDeferred(deferred []Tool) string {
+func listDeferred(deferred []Tool, inline bool) string {
+	hint := "Reload if listed again."
+	if inline {
+		hint = "This directory stays fixed. Call tools with declared signatures directly. Load only undeclared tools."
+	}
 	text := "# DEFERRED TOOLS\nCall " + agent.LoadToolsTool +
-		" with names or a short query before using deferred tools. Reload if listed again. Search by intent if a name is omitted."
+		" with names or a short query before using deferred tools. " + hint + " Search by intent if a name is omitted."
 	// Group related tools, but list only strings the loader accepts. A
 	// provider id beside a tool name is easily mistaken for another tool.
 	var names []string

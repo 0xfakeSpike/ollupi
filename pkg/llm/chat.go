@@ -22,6 +22,8 @@ const (
 )
 
 type ChatMessage struct {
+	// Tools are structured declarations on a later system message.
+	Tools            []ToolSpec    `json:"tools,omitempty"`
 	Role             Role          `json:"role"`
 	Content          string        `json:"content,omitempty"`
 	Parts            []ContentPart `json:"parts,omitempty"`

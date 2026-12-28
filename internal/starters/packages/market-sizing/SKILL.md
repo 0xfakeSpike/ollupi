@@ -1,5 +1,6 @@
 ---
 name: market-sizing
+short_description: 估算市场规模与可触达份额
 description: Estimate market size from population, spend and reachable segments.
 ---
 

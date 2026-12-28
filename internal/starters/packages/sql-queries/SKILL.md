@@ -1,5 +1,6 @@
 ---
 name: sql-queries
+short_description: 编写、优化和转换 SQL 查询
 description: Write correct, performant SQL across all major data warehouse dialects (Snowflake, BigQuery, Databricks, PostgreSQL, etc.). Use when writing queries, optimizing slow SQL, translating between dialects, or building complex analytical queries with CTEs, window functions, or aggregations.
 user-invocable: false
 ---

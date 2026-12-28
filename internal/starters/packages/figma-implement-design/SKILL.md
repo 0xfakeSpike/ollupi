@@ -1,5 +1,6 @@
 ---
 name: figma-implement-design
+short_description: 将 Figma 设计稿实现为代码
 description: Implement a supplied Figma frame using project components and design tokens.
 ---
 

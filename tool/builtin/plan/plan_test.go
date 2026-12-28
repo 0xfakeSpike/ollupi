@@ -27,8 +27,16 @@ func TestAPlanHasAtMostOneStepInProgress(t *testing.T) {
 	if res := update(step("read", Completed), step("write", InProgress), step("test", Pending)); res.Error != "" {
 		t.Fatalf("a plan in order: %v", res.Error)
 	}
+	steps := make([]map[string]any, 24)
+	for i := range steps {
+		steps[i] = step("check", Pending)
+	}
+	if res := update(steps...); res.Error != "" {
+		t.Fatalf("24 steps: %v", res.Error)
+	}
 	for name, res := range map[string]tool.Result{
 		"no steps":          update(),
+		"25 steps":          update(append(steps, step("extra", Pending))...),
 		"two in progress":   update(step("a", InProgress), step("b", InProgress)),
 		"a blank step":      update(step(" ", Pending)),
 		"an unknown status": update(step("a", "done")),

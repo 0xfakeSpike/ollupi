@@ -98,7 +98,9 @@ func (p *Provider) list(ctx context.Context, c tool.Call) (kit.Result, error) {
 	page := make([]skill.Summary, 0, args.Limit)
 	total, remaining := 0, pageTokens
 	for _, s := range catalog {
-		if query != "" && !strings.Contains(s.Name, query) && !strings.Contains(strings.ToLower(s.Description), query) {
+		if query != "" && !strings.Contains(s.Name, query) &&
+			!strings.Contains(strings.ToLower(s.ShortDescription), query) &&
+			!strings.Contains(strings.ToLower(s.Description), query) {
 			continue
 		}
 		total++

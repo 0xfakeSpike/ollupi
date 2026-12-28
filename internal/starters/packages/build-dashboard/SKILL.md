@@ -1,5 +1,6 @@
 ---
 name: build-dashboard
+short_description: 制作交互式指标看板
 description: Build a dashboard with reconciled metrics, filters and interactive states.
 ---
 

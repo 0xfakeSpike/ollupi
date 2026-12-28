@@ -1,5 +1,6 @@
 ---
 name: pdf-proof
+short_description: 检查 PDF 排版和文本提取
 description: 验收 PDF 排版、分页与文字提取
 metadata:
   version: "0.1.0"

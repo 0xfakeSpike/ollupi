@@ -1,5 +1,6 @@
 ---
 name: using-git-worktrees
+short_description: 用 Git 工作树隔离开发
 description: Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback
 ---
 

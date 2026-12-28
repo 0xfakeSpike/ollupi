@@ -101,6 +101,13 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 	if err != nil {
 		return end(err.Error())
 	}
+	if spec.Provider == agent.PlanProvider && call.Name == agent.PlanTool && normalizeDelegatedProgress(args) {
+		encoded, err := json.Marshal(args)
+		if err != nil {
+			return end(err.Error())
+		}
+		tc.Arguments = string(encoded)
+	}
 	if seen != nil {
 		key := callKey(call.Name, args)
 		if seen[key] {
@@ -212,7 +219,10 @@ func (r *Runner) toolBatch(s *step, calls []conversation.Item) *ToolBatch {
 	}
 	caller := s.caller("")
 	for _, it := range calls[:n] {
-		if it.Call.Tool == agent.LoadToolsTool {
+		if it.Call.Tool == agent.LoadToolsTool && caller.DeferredInfo == nil {
+			for _, t := range s.sent {
+				caller.Offered = append(caller.Offered, t.Name)
+			}
 			caller.DeferredInfo = make(map[string]string, len(s.deferred))
 			for _, t := range s.deferred {
 				caller.DeferredInfo[t.Name] = t.Provider + " " + t.Description
@@ -264,6 +274,7 @@ func (b *ToolBatch) Invoke(ctx context.Context, i int) error {
 	}
 	caller := b.caller
 	caller.Item = it.ID
+	caller.Offered = slices.Clone(caller.Offered)
 	caller.Deferred = slices.Clone(caller.Deferred)
 	caller.ActiveSkills = slices.Clone(caller.ActiveSkills)
 	c := tool.Call{Caller: caller, Tool: it.Call.Tool, Arguments: args, Prepared: it.Call.Prepared}

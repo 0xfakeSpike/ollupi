@@ -1,12 +1,13 @@
 ---
 name: write-spec
+short_description: 将功能想法写成产品需求文档
 description: Write a feature spec or PRD from a problem statement or feature idea. Use when turning a vague idea or user request into a structured document, scoping a feature with goals and non-goals, defining success metrics and acceptance criteria, or breaking a big ask into a phased spec.
 argument-hint: "<feature or problem statement>"
 ---
 
 # Write Spec
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Write a feature specification or product requirements document (PRD).
 

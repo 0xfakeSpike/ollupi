@@ -1,5 +1,6 @@
 ---
 name: memory-leak-debugging
+short_description: 定位并修复 JS 内存泄漏
 description: Diagnoses and resolves memory leaks in JavaScript/Node.js applications. Use when a user reports high memory usage, OOM errors, or wants to capture, compare, or inspect heap snapshots with Chrome DevTools MCP memory tools.
 ---
 

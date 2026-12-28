@@ -110,3 +110,41 @@ func TestARestartDoesNotForgetAnEmptyResponse(t *testing.T) {
 		t.Fatalf("%d calls after the restart, %v", n, err)
 	}
 }
+
+func TestNewTurnAfterEmptyCompaction(t *testing.T) {
+	f := setup(t, nil)
+	f.r.models = localWindowModels{models{f.m}}
+	f.ask("th", "review the remaining notes")
+	for i := range 12 {
+		f.append("th", conversation.Entry{Turn: "t1", Item: fmt.Sprintf("note-%d", i), Body: conversation.UserMessage{Text: strings.Repeat("乙", 3500)}})
+	}
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		if !strings.Contains(req.Messages[0].Content, "handoff summaries") {
+			t.Fatal("expected compaction")
+		}
+		return stoppedEmpty("")
+	}
+	err := f.r.Run(t.Context(), "th")
+	if err == nil || !strings.Contains(err.Error(), "compaction: the model returned neither") {
+		t.Fatalf("expected a failed summary, got %v", err)
+	}
+	// The scheduler records the failure before a user can start a new turn.
+	f.update(func(tx store.Tx) error { return EndTurn(tx, "th", "t1", conversation.Failed, err.Error()) })
+	f.append("th",
+		conversation.Entry{Turn: "t2", Body: conversation.TurnQueued{Model: llm.Model{Name: "m"}, Role: string(agent.FullMain)}},
+		conversation.Entry{Turn: "t2", Item: "m2", Body: conversation.UserMessage{Text: "continue the unfinished task"}})
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		if strings.Contains(req.Messages[0].Content, "handoff summaries") {
+			return answer("notes reviewed so far")
+		}
+		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "continue the unfinished task") || len(req.Tools) == 0 {
+			t.Fatalf("tools %d, last message %.250s", len(req.Tools), req.Messages[len(req.Messages)-1].Content)
+		}
+		return answer("done")
+	}
+	f.run("th")
+	v := f.view("th")
+	if len(v.Turns) != 2 || v.Turns[0].Ended == nil || v.Turns[1].Ended == nil || v.Turns[0].Ended.Status != conversation.Failed || v.Turns[1].Ended.Status != conversation.Completed {
+		t.Fatalf("turns %+v", v.Turns)
+	}
+}

@@ -1,12 +1,13 @@
 ---
 name: incident-response
+short_description: 线上事故分级、处置与复盘
 description: Run an incident response workflow — triage, communicate, and write postmortem. Trigger with "we have an incident", "production is down", an alert that needs severity assessment, a status update mid-incident, or when writing a blameless postmortem after resolution.
 argument-hint: "<incident description or alert>"
 ---
 
 # /incident-response
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Manage an incident from detection through postmortem.
 

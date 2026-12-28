@@ -11,8 +11,10 @@ import (
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/pkg/llm"
 	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/builtin/loader"
 	"github.com/ollupi/ollupi/tool/builtin/plan"
 	"github.com/ollupi/ollupi/tool/builtin/subagent"
+	"github.com/ollupi/ollupi/tool/builtin/workspace"
 	"github.com/ollupi/ollupi/tool/kit"
 )
 
@@ -127,7 +129,7 @@ func TestDelegationSurvivesCheckpointAndOutOfOrderReports(t *testing.T) {
 		last := req.Messages[len(req.Messages)-1].Content
 		switch n {
 		case 1:
-			return reply("", llm.ToolCall{ID: "plan", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"integration","status":"in_progress"},{"step":"release","status":"pending"},{"step":"parser","id":"parser","owner":"general","status":"pending"},{"step":"renderer","id":"renderer","owner":"general","status":"pending"}]}`}, call("parser"), call("renderer"))
+			return reply("", llm.ToolCall{ID: "plan", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"integration","status":"in_progress"},{"step":"release","status":"pending"},{"step":"parser","id":"parser","owner":"general","status":"in_progress"},{"step":"renderer","id":"renderer","owner":"general","status":"in_progress"}]}`}, call("parser"), call("renderer"))
 		case 2:
 			if !strings.Contains(last, "pending 2") || !strings.Contains(req.Messages[len(req.Messages)-2].Content, "integration") {
 				t.Fatalf("missing parallel assignments: %s", last)
@@ -157,6 +159,10 @@ func TestDelegationSurvivesCheckpointAndOutOfOrderReports(t *testing.T) {
 	v := f.view("th")
 	if v.Waiting() != conversation.WaitReports || len(v.Items) != 5 {
 		t.Fatalf("first wait: %s", kinds(v))
+	}
+	steps := planSteps(v.Items[1].Call.Arguments)
+	if len(steps) != 4 || steps[0].Status != plan.InProgress || steps[2].Status != plan.Pending || steps[3].Status != plan.Pending {
+		t.Fatalf("unexpected recorded plan: %+v", steps)
 	}
 	first, second := v.Items[2], v.Items[3]
 	f.append("th", conversation.Entry{Turn: "t1", Item: "summary", Body: conversation.Compacted{ThroughSeq: v.Items[4].Seq, Summary: "both started"}})
@@ -244,13 +250,17 @@ func TestPlanGatesOrderedLaunchesAndAcceptance(t *testing.T) {
 		n++
 		switch n {
 		case 1:
-			return reply("", launch("early", "a", agent.GeneralSub), update("initial", "general", "pending"),
+			return reply("", launch("early", "a", agent.GeneralSub),
+				update("bad-owner", "other", "in_progress"),
+				llm.ToolCall{ID: "no-id", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"source","owner":"explore","status":"in_progress"}]}`},
+				update("initial", "general", "pending"),
 				launch("wrong", "a", agent.VerifySub), launch("unknown", "b", agent.GeneralSub))
 		case 2:
 			return reply("", update("premature", "general", "completed"), launch("stale", "a", agent.GeneralSub))
 		case 3:
 			return reply("", launch("ok", "a", agent.GeneralSub), launch("duplicate", "a", agent.GeneralSub),
-				update("reassign", "explore", "pending"), update("early-done", "general", "completed"),
+				update("refresh", "general", "in_progress"), update("reassign", "explore", "in_progress"),
+				update("early-done", "general", "completed"),
 				llm.ToolCall{ID: "remove", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"new","status":"pending"}]}`})
 		case 4:
 			return answer("waiting")
@@ -276,7 +286,7 @@ func TestPlanGatesOrderedLaunchesAndAcceptance(t *testing.T) {
 		}
 		want := conversation.Errored
 		switch it.Call.Call {
-		case "initial":
+		case "initial", "refresh":
 			want = conversation.Done
 		case "ok":
 			want = conversation.Done
@@ -317,5 +327,106 @@ func TestFailedReportAllowsRetryButNotAcceptance(t *testing.T) {
 	v.Items = append(v.Items, conversation.Item{Turn: "t", Seq: 4, Kind: conversation.ItemUserMessage})
 	if err := checkPlan(v, retry, true); err == nil {
 		t.Fatal("launched from a plan superseded by a steer")
+	}
+}
+
+func TestRewordReportedStep(t *testing.T) {
+	update := func(seq int64, owner, text, status string) conversation.Item {
+		args := fmt.Sprintf(`{"plan":[{"id":"a","owner":%q,"step":%q,"status":%q}]}`, owner, text, status)
+		return conversation.Item{Turn: "t", Seq: seq, Kind: conversation.ItemToolCall, Status: conversation.Done,
+			Call: &conversation.ToolCall{Server: agent.PlanProvider, Tool: agent.PlanTool, Arguments: args}}
+	}
+	v := conversation.View{Items: []conversation.Item{
+		update(1, "verify", "Read build.txt and check its contents", "pending"),
+		{Turn: "t", Seq: 2, ID: "launch", Kind: conversation.ItemToolCall, Child: "child", Status: conversation.Done,
+			Call: &conversation.ToolCall{Server: agent.SubagentsProvider, Tool: string(agent.VerifySub), Arguments: `{"step_id":"a"}`}},
+	}}
+	accept := update(4, "verify", "Check build.txt", "completed")
+	if err := checkPlan(v, accept, false); err == nil {
+		t.Fatal("accepted a reworded step before its report")
+	}
+	v.Items = append(v.Items, conversation.Item{Turn: "t", Seq: 3, Kind: conversation.ItemReport, Child: "child", Launch: "launch", Status: conversation.Done})
+	if err := checkPlan(v, accept, false); err != nil {
+		t.Fatalf("rewording a reported step: %v", err)
+	}
+	if err := checkPlan(v, update(4, "explore", "Check build.txt", "completed"), false); err == nil {
+		t.Fatal("reassigned a reported step to another role")
+	}
+}
+
+// A contextual tool may already be visible when the parent asks to load a
+// whole group. That must not prevent access to its authorized deferred peers.
+func TestLoadAlreadyOfferedPlanWithDeferredVerifier(t *testing.T) {
+	reg, err := kit.New(t.Context(), nil, loader.Provider{}, plan.Provider{}, subagent.Provider{}, &workspace.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t, nil)
+	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
+	f.ask("th", "plan a review")
+	n := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		n++
+		has := func(name string) bool {
+			for _, spec := range req.Tools {
+				if spec.Name == name {
+					return true
+				}
+			}
+			return false
+		}
+		if !has(agent.PlanTool) || has(string(agent.VerifySub)) != (n == 2) {
+			t.Fatalf("request %d: unexpected visibility for plan or verifier", n)
+		}
+		if n == 1 {
+			return reply("", llm.ToolCall{ID: "load", Name: agent.LoadToolsTool, Arguments: `{"names":["update_plan","verify-sub-agent"]}`})
+		}
+		return answer("ready")
+	}
+	f.run("th")
+	if v := f.view("th"); n != 2 || v.Items[1].Status != conversation.Done {
+		t.Fatalf("mixed load required a retry: %s", kinds(v))
+	}
+}
+
+func TestPendingPlanAfterLastReport(t *testing.T) {
+	turn := conversation.Turn{ID: "t", Role: string(agent.FullMain)}
+	start := conversation.Item{ID: "launch", Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done,
+		Call:  &conversation.ToolCall{Server: agent.SubagentsProvider, Tool: string(agent.ExploreSub), Arguments: `{"step_id":"old"}`},
+		Child: "child", Reported: true}
+	report := conversation.Item{ID: "report", Turn: "t", Kind: conversation.ItemReport, Status: conversation.Done, Child: "child", Launch: start.ID}
+	planCall := func(id, status string) conversation.Item {
+		return conversation.Item{ID: id, Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done,
+			Call: &conversation.ToolCall{Server: agent.PlanProvider, Tool: agent.PlanTool, Arguments: fmt.Sprintf(`{"plan":[{"id":"old","owner":"explore","step":"private","status":%q}]}`, status)}}
+	}
+	update := planCall("p", "pending")
+	steer := conversation.Item{ID: "s", Turn: "t", Kind: conversation.ItemUserMessage}
+	queued := conversation.Item{ID: "q", Turn: "next", Kind: conversation.ItemUserMessage}
+	failed, unrelated := report, report
+	failed.Status = conversation.Errored
+	unrelated.Launch = "elsewhere"
+	for _, tc := range []struct {
+		name  string
+		items []conversation.Item
+		want  bool
+	}{
+		{"behind plan", []conversation.Item{start, report, update}, true},
+		{"failed report", []conversation.Item{start, failed, update}, true},
+		{"unrelated report", []conversation.Item{start, unrelated, update}, false},
+		{"queued turn", []conversation.Item{start, report, update, queued}, true},
+		{"report on top", []conversation.Item{start, update, report}, false},
+		{"accepted", []conversation.Item{start, report, planCall("a", "completed")}, false},
+		{"after steer", []conversation.Item{start, report, steer, update}, false},
+		{"one shot", []conversation.Item{start, report, update, planCall("b", "pending")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := delegationTail(conversation.View{Items: tc.items}, turn)
+			if !tc.want && len(got) == 0 {
+				return
+			}
+			if !tc.want || len(got) != 1 || !strings.Contains(got[0].Content, "no outstanding subagent") || strings.Contains(got[0].Content, "private") {
+				t.Fatalf("unexpected reminder %v", got)
+			}
+		})
 	}
 }

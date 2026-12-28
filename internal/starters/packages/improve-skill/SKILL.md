@@ -1,5 +1,6 @@
 ---
 name: improve-skill
+short_description: 改进误触发或低效的技能
 description: Revise a skill after misrouting, repeated failures or unnecessary context use.
 ---
 

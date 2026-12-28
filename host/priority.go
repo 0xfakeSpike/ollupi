@@ -61,6 +61,10 @@ type scheduledClient struct {
 	background bool
 }
 
+func (c scheduledClient) InlineTools(model string) bool {
+	return llm.InlineTools(c.Client, model)
+}
+
 func (c scheduledClient) ResolveLimits(ctx context.Context, model string, declared llm.Limits) llm.Limits {
 	return llm.ResolveLimits(ctx, c.Client, model, declared)
 }

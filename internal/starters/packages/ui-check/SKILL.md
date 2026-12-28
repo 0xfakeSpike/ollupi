@@ -1,5 +1,6 @@
 ---
 name: ui-check
+short_description: 实测界面交互与视觉变化
 description: 实测界面交互与视觉回归
 metadata:
   version: "0.1.0"

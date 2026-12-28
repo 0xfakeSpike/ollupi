@@ -1,5 +1,6 @@
 ---
 name: catalyst-calendar
+short_description: 整理公司事件和财报日历
 description: Build a sourced calendar of company events and reporting milestones.
 ---
 

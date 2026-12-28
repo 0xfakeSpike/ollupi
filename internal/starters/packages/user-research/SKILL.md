@@ -1,5 +1,6 @@
 ---
 name: user-research
+short_description: 设计访谈、问卷与可用性测试
 description: Plan, conduct, and synthesize user research. Trigger with "user research plan", "interview guide", "usability test", "survey design", "research questions", or when the user needs help with any aspect of understanding their users through research.
 ---
 

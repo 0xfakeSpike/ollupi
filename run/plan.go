@@ -9,6 +9,23 @@ import (
 	"github.com/ollupi/ollupi/tool/builtin/plan"
 )
 
+// Only launch and report events establish delegated progress. Keep the
+// recorded plan pending until acceptance, even if the model anticipates a
+// launch in the same batch. Leave all other fields for schema validation.
+func normalizeDelegatedProgress(args map[string]any) bool {
+	steps, _ := args["plan"].([]any)
+	changed := false
+	for _, raw := range steps {
+		step, _ := raw.(map[string]any)
+		owner, _ := step["owner"].(string)
+		if (plan.Step{Owner: owner}).Delegated() && step["status"] == string(plan.InProgress) {
+			step["status"] = string(plan.Pending)
+			changed = true
+		}
+	}
+	return changed
+}
+
 func planSteps(args string) []plan.Step {
 	var p plan.Plan
 	if json.Unmarshal([]byte(args), &p) != nil {

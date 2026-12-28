@@ -1,5 +1,6 @@
 ---
 name: evaluate-skill
+short_description: 测试技能触发和任务收益
 description: Test when a skill activates and whether it improves task outcomes.
 ---
 

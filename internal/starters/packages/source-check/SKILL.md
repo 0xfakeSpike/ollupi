@@ -1,5 +1,6 @@
 ---
 name: source-check
+short_description: 追溯原始出处并核查冲突
 description: 核查多源冲突、追溯原始出处
 metadata:
   version: "0.1.1"

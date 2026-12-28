@@ -395,10 +395,16 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	if inProject {
 		system.Project = s.workspace.Root
 	}
-	return prompt.Context{
+	in := prompt.Context{
 		Connection: s.turn.Model.Connection, OmitMemory: !s.role.Recalls || !s.settings.Memory,
-		Items: s.items, Responses: s.v.Responses, Parts: s.window.SystemParts(system, s.deferred), Tools: prompt.Specs(s.sent),
-	}, nil
+		Items: s.items, Responses: s.v.Responses,
+	}
+	if len(s.visible) > 0 && s.window.Inline(&in, system, s.visible, s.role.Core) {
+		return in, nil
+	}
+	in.Parts = s.window.SystemParts(system, s.deferred)
+	in.Tools = prompt.Specs(s.sent)
+	return in, nil
 }
 
 func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error {

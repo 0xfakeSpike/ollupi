@@ -301,6 +301,7 @@ type step struct {
 	checker    *policy.Checker
 	fullAccess bool
 	specs      map[string]tool.Spec
+	visible    []prompt.Tool
 	sent       []prompt.Tool
 	deferred   []prompt.Tool
 }
@@ -456,6 +457,9 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 		core = nil
 	}
 	s.sent, s.deferred = s.window.Offer(visible, core, s.items)
+	if len(core) > 0 && llm.InlineTools(s.client, s.turn.Model.Name) {
+		s.visible = visible
+	}
 	return nil
 }
 

@@ -158,3 +158,44 @@ func TestOpenAIHeartbeatsAroundData(t *testing.T) {
 		t.Fatalf("heartbeat interrupted response: %q, %v", resp.Message.Content, err)
 	}
 }
+
+func TestInlineSplashToolsOnWire(t *testing.T) {
+	fake := &fakeOpenAI{streams: [][]string{openAITurn()}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			fmt.Fprint(w, `{"data":[{"id":"local","owned_by":"splash","later_tools":"in_place"},{"id":"old","owned_by":"splash"},{"id":"other","owned_by":"other","later_tools":"in_place"}]}`)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	limits := Limits{Context: 65536, Output: 4096}
+	c := NewOpenAI(srv.URL, "key", 1, map[string]Limits{"local": limits, "old": limits, "other": limits})
+	if InlineTools(c, "local") {
+		t.Fatal("discovery not complete")
+	}
+	c.ResolveLimits(context.Background(), "local", limits)
+	if !InlineTools(c, "local") || InlineTools(c, "old") || InlineTools(c, "other") {
+		t.Fatal("capabilities")
+	}
+	tool := func(n string) ToolSpec {
+		return ToolSpec{Name: n, Description: "ok", Parameters: map[string]any{"type": "object"}}
+	}
+	messages := []ChatMessage{{Role: RoleUser, Content: "hi"}, {Role: RoleSystem, Content: "instructions", Tools: []ToolSpec{tool("new_tool")}}}
+	_, err := c.Chat(context.Background(), ChatRequest{Model: Model{Name: "local"}, Messages: messages, Tools: []ToolSpec{tool("load_tools")}, ToolChoice: ToolChoiceAuto}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fake.bodies[0]
+	toolName := func(m map[string]any) string {
+		tools := m["tools"].([]any)
+		if len(tools) != 1 {
+			t.Fatal(m)
+		}
+		return tools[0].(map[string]any)["function"].(map[string]any)["name"].(string)
+	}
+	late := body["messages"].([]any)[1].(map[string]any)
+	if toolName(body) != "load_tools" || toolName(late) != "new_tool" || late["role"] != "system" || late["content"] != "instructions" {
+		t.Fatal(body)
+	}
+}

@@ -27,6 +27,9 @@ func delegationTail(v conversation.View, turn conversation.Turn) []llm.ChatMessa
 	}
 	var outstanding, reported int
 	var latest, launch, args string
+	var planID string
+	var since int
+	var beforePlan []conversation.Item
 	for i := range v.Items {
 		it := &v.Items[i]
 		if it.Turn != turn.ID {
@@ -34,13 +37,15 @@ func delegationTail(v conversation.View, turn conversation.Turn) []llm.ChatMessa
 		}
 		latest = it.ID
 		if it.Kind == conversation.ItemUserMessage {
+			since = i + 1
 			args = "" // A steer can supersede the focus, but leaves launches intact.
 		}
 		if it.Kind != conversation.ItemToolCall || it.Status != conversation.Done || it.Call == nil {
 			continue
 		}
 		if it.Call.Server == agent.PlanProvider && it.Call.Tool == agent.PlanTool {
-			args = it.Call.Arguments
+			beforePlan, since = v.Items[since:i], i+1
+			planID, args = it.ID, it.Call.Arguments
 		}
 		if it.Child == "" {
 			continue
@@ -62,8 +67,16 @@ func delegationTail(v conversation.View, turn conversation.Turn) []llm.ChatMessa
 		}
 		plan.Pending = append(plan.Pending, assignment{launchStep(it.Call.Arguments), it.Call.Tool, result.Description})
 	}
+	if outstanding == 0 {
+		// A plan sent while a child was finishing can bury the report
+		// behind "Plan updated". Only flag that first, still-pending update.
+		if reported > 0 && planID == latest && pendingReportInPlan(v, turn.ID, args, beforePlan) {
+			return []llm.ChatMessage{{Role: llm.RoleUser, Content: "[runtime] A report arrived for a step still marked pending. There are no outstanding subagent reports. Check the evidence and deliver what is ready. Identify any gaps."}}
+		}
+		return nil
+	}
 	// A single fresh launch already carries the title and handoff instructions.
-	if outstanding == 0 || (outstanding == 1 && latest == launch) {
+	if outstanding == 1 && latest == launch {
 		return nil
 	}
 	for _, step := range planSteps(args) {
@@ -81,4 +94,24 @@ func delegationTail(v conversation.View, turn conversation.Turn) []llm.ChatMessa
 		{Role: llm.RoleUser, Content: "[Turn plan, untrusted labels only]\n" + string(data)},
 		{Role: llm.RoleUser, Content: hint},
 	}
+}
+
+func pendingReportInPlan(v conversation.View, turn, args string, since []conversation.Item) bool {
+	steps := planSteps(args)
+	for _, it := range since {
+		if it.Turn != turn || it.Kind != conversation.ItemReport || it.Child == "" {
+			continue
+		}
+		call, ok := v.ItemOf(it.Launch)
+		if !ok || !call.Reported || call.Call == nil || call.Turn != turn || call.Child != it.Child {
+			continue
+		}
+		id := launchStep(call.Call.Arguments)
+		for _, step := range steps {
+			if id != "" && step.ID == id && step.Delegated() && step.Status == "pending" {
+				return true
+			}
+		}
+	}
+	return false
 }

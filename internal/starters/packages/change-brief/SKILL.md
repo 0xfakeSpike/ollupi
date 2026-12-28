@@ -1,5 +1,6 @@
 ---
 name: change-brief
+short_description: 汇总课题进展与判断变化
 description: 跟踪课题进展与判断变化
 metadata:
   version: "0.1.0"

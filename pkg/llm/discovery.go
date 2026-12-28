@@ -27,7 +27,19 @@ type reportedLimits struct {
 	Output int `json:"max_output_tokens"`
 }
 
+// InlineTools is opt-in. Do not send vendor extensions based on a model name.
+func InlineTools(c Client, model string) bool {
+	d, ok := c.(interface{ InlineTools(string) bool })
+	return ok && d.InlineTools(model)
+}
+
+func (c *OpenAI) InlineTools(model string) bool {
+	info := c.discovery.info(model)
+	return strings.EqualFold(info.Owner, "splash") && info.LaterTools == "in_place"
+}
+
 type modelInfo struct {
+	LaterTools string `json:"later_tools"`
 	reportedLimits
 	Nested   reportedLimits `json:"model_info"`
 	ID       string         `json:"id"`

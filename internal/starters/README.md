@@ -2,7 +2,11 @@
 
 The Ollupi CLI seeds new profiles from these offline packages. Main agents can use all 60. The last column lists additional roles. Installing the catalog runs no scripts, grants no tools and configures no external accounts. Check integration requirements when using a skill. Existing profiles keep their choices.
 
+Each bundled `SKILL.md` includes a hand-written `short_description` for the initial directory. Keep it focused on the task and what distinguishes the skill from its neighbors. Keep the full `description` for search and the instructions for activation.
+
 The source column links to a pinned snapshot. Ollupi entries are independent workflows inspired by the indicated task or written for Ollupi. Upstream entries retain the accompanying licenses in their package directories. Grok Build denotes a marketplace with third-party authors. Four entries use a short Ollupi guide alongside the unmodified upstream.md for portable paths or progressive reading. The executable list in [catalog.json](catalog.json) preserves source file modes that Go embedding drops.
+
+Nine Anthropic skills include a copy of their plugin’s `CONNECTORS.md` from the same pinned revision as the skill. Each entry points to its own copy so the installed package is self-contained. The example servers in the guide do not configure integrations in Ollupi.
 
 | Skill | Implementation | Source or inspiration | Subagents |
 |---|---|---|---|

@@ -1,5 +1,6 @@
 ---
 name: scenario-sensitivity-generator
+short_description: 分析模型情景与参数敏感性
 description: Test how uncertain inputs and linked assumptions affect a model.
 ---
 

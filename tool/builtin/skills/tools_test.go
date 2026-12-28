@@ -134,7 +134,7 @@ func TestSkillSearchPagesOnlyVisibleDescriptions(t *testing.T) {
 	ts, st, _ := setup(t)
 	long := strings.Repeat("资料", 490)
 	for _, name := range []string{"a", "b", "docs", "other"} {
-		put(t, st, "u", skill.Package{Name: name, Description: "Office " + long, Roles: []string{"main"}, Instructions: "secret",
+		put(t, st, "u", skill.Package{Name: name, Description: "Office " + long, ShortDescription: "编辑文档", Roles: []string{"main"}, Instructions: "secret",
 			Files: []skill.File{{Path: "schemas/word.xsd", Body: []byte("schema")}}})
 	}
 	put(t, st, "v", skill.Package{Name: "a", Description: "Office", Roles: []string{"main"}})
@@ -146,7 +146,7 @@ func TestSkillSearchPagesOnlyVisibleDescriptions(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw, _ := json.Marshal(res.Output)
-		for _, field := range []string{"resources", "secret", "schema", "version", "digest", "private"} {
+		for _, field := range []string{"resources", "secret", "schema", "version", "digest", "private", "编辑文档"} {
 			if strings.Contains(string(raw), field) {
 				t.Fatal("leaked", field)
 			}
@@ -162,6 +162,9 @@ func TestSkillSearchPagesOnlyVisibleDescriptions(t *testing.T) {
 		if i < 3 && out["next_offset"] != i+1 || i == 3 && out["next_offset"] != nil {
 			t.Fatal("invalid continuation", out)
 		}
+	}
+	if out := search(map[string]any{"query": "文档"}); out["total"] != 4 || out["skills"].([]skill.Summary)[0].Description != "Office "+long {
+		t.Fatal("short-description search should return the full description")
 	}
 	if out := search(map[string]any{"query": "DOCS"}); out["total"] != 1 || out["next_offset"] != nil {
 		t.Fatal(out)

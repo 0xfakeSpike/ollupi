@@ -1,12 +1,13 @@
 ---
 name: accessibility-review
+short_description: 按 WCAG 审查界面无障碍
 description: Run a WCAG 2.1 AA accessibility audit on a design or page. Trigger with "audit accessibility", "check a11y", "is this accessible?", or when reviewing a design for color contrast, keyboard navigation, touch target size, or screen reader behavior before handoff.
 argument-hint: "<Figma URL, URL, or description>"
 ---
 
 # /accessibility-review
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Audit a design or page for WCAG 2.1 AA accessibility compliance.
 

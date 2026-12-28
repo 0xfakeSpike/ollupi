@@ -2,8 +2,11 @@ package starters
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -39,6 +42,9 @@ func TestOfflineCatalog(t *testing.T) {
 		if err := p.Check(roles); err != nil {
 			t.Fatal(err)
 		}
+		if p.ShortDescription == "" {
+			t.Errorf("%s has no short_description", p.Name)
+		}
 		if len(p.Roles) > 2 {
 			shared++
 		}
@@ -65,7 +71,7 @@ func TestOfflineCatalog(t *testing.T) {
 			t.Errorf("%s has %d skills, want %d", role, counts[role], want)
 		}
 	}
-	if shared != 28 || files != 252 {
+	if shared != 28 || files != 261 {
 		t.Errorf("%d shared, %d resources", shared, files)
 	}
 	for r, names := range cfg.Subagents {
@@ -84,6 +90,34 @@ func TestOfflineCatalog(t *testing.T) {
 		for r, names := range cfg.Subagents {
 			if !slices.Contains(names, n) {
 				t.Errorf("%s missing %s", r, n)
+			}
+		}
+	}
+}
+
+// Each installed skill must resolve its local links using its own files.
+func TestInstructionLinks(t *testing.T) {
+	pkgs, err := Packages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := regexp.MustCompile(`\[[^\]\n]*\]\(([^\s)]+)\)`)
+	for _, pkg := range pkgs {
+		files := map[string]bool{"SKILL.md": true}
+		for _, f := range pkg.Files {
+			files[f.Path] = true
+		}
+		for _, m := range link.FindAllStringSubmatch(pkg.Instructions, -1) {
+			ref, err := url.Parse(m[1])
+			if err != nil {
+				t.Errorf("%s: %v", pkg.Name, err)
+				continue
+			}
+			if ref.IsAbs() || ref.Host != "" || ref.Path == "" {
+				continue
+			}
+			if !files[path.Clean(ref.Path)] {
+				t.Errorf("%s: file link %q is outside the package or missing", pkg.Name, m[1])
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 ---
 name: metric-audit
+short_description: 复核指标、回测和跑分口径
 description: 复核指标口径、回测或跑分
 metadata:
   version: "0.1.1"

@@ -1,5 +1,6 @@
 ---
 name: financials-normalizer
+short_description: 统一跨期财务报表口径
 description: Align financial statements across periods, units and reporting changes.
 ---
 

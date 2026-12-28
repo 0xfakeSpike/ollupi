@@ -14,6 +14,7 @@ import (
 // only the event log used to hold. Other old-schema fixtures use this too.
 func downgradeToV46(t *testing.T, s *Store) {
 	t.Helper()
+	downgradeToV48(t, s)
 	if err := s.g.Exec(`
 ALTER TABLE threads ADD COLUMN hub_current INTEGER CHECK(hub_current IN (0,1));
 CREATE UNIQUE INDEX threads_current_hub ON threads(workspace_id) WHERE hub_current=1;

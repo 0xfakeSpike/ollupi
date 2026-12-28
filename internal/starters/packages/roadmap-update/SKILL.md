@@ -1,12 +1,13 @@
 ---
 name: roadmap-update
+short_description: 制订产品路线图并调整优先级
 description: Update, create, or reprioritize your product roadmap. Use when adding a new initiative and deciding what moves to make room, shifting priorities after new information comes in, moving timelines due to a dependency slip, or building a Now/Next/Later view from scratch.
 argument-hint: "<update description>"
 ---
 
 # Roadmap Update
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Update, create, or reprioritize a product roadmap.
 

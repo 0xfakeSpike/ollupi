@@ -63,16 +63,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		params.Messages = append(params.Messages, converted)
 	}
 	if len(req.Tools) > 0 {
-		params.Tools = make([]openai.ChatCompletionToolParam, 0, len(req.Tools))
-		for _, tool := range req.Tools {
-			params.Tools = append(params.Tools, openai.ChatCompletionToolParam{
-				Function: shared.FunctionDefinitionParam{
-					Name:        tool.Name,
-					Description: openai.String(tool.Description),
-					Parameters:  shared.FunctionParameters(tool.Parameters),
-				},
-			})
-		}
+		params.Tools = openAITools(req.Tools)
 		params.ToolChoice = openai.ChatCompletionToolChoiceOptionUnionParam{OfAuto: openai.String(string(req.ToolChoice))}
 		params.ParallelToolCalls = openai.Bool(true)
 	}
@@ -252,10 +243,28 @@ func extraString(fields map[string]respjson.Field, name string) (string, error) 
 	return text, nil
 }
 
+func openAITools(specs []ToolSpec) []openai.ChatCompletionToolParam {
+	tools := make([]openai.ChatCompletionToolParam, 0, len(specs))
+	for _, tool := range specs {
+		tools = append(tools, openai.ChatCompletionToolParam{
+			Function: shared.FunctionDefinitionParam{
+				Name:        tool.Name,
+				Description: openai.String(tool.Description),
+				Parameters:  shared.FunctionParameters(tool.Parameters),
+			},
+		})
+	}
+	return tools
+}
+
 func toMessageParam(message ChatMessage) (openai.ChatCompletionMessageParamUnion, error) {
 	switch message.Role {
 	case RoleSystem:
-		return openai.SystemMessage(message.Content), nil
+		system := openai.SystemMessage(message.Content)
+		if len(message.Tools) > 0 {
+			system.OfSystem.SetExtraFields(map[string]any{"tools": openAITools(message.Tools)})
+		}
+		return system, nil
 	case RoleUser:
 		if len(message.Parts) == 0 {
 			return openai.UserMessage(message.Content), nil

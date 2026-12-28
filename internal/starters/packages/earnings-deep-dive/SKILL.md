@@ -1,5 +1,6 @@
 ---
 name: earnings-deep-dive
+short_description: 对照预期和历史分析财报
 description: Analyze a reported earnings period against prior results and dated expectations.
 ---
 

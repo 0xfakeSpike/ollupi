@@ -7,7 +7,6 @@ import (
 
 	"github.com/ollupi/ollupi/agent"
 	"github.com/ollupi/ollupi/conversation"
-	"github.com/ollupi/ollupi/prompt"
 )
 
 // Keep the first pre-edit plan as a reference even if a subsequent update
@@ -70,23 +69,26 @@ func (s *step) acceptanceReminder() string {
 	}
 	var plan reviewPlan
 	var firstFile, prepare, failure, review, latest string
+	verifiers := make(map[string]bool)
+	var verificationFailed bool
 	for _, it := range items {
 		if it.Kind == conversation.ItemReport {
 			latest = ""
+			if it.Status == conversation.Errored && verifiers[it.Launch] {
+				verificationFailed = true
+			}
 		}
 		if it.Kind != conversation.ItemToolCall {
 			continue
 		}
-		latest = it.Response
+		latest, verificationFailed = it.Response, false
 		c := it.Call
-		if review != "" && failure != "" && latest != review && latest != failure {
-			return ""
-		}
 		if c == nil {
 			continue
 		}
 		if c.Server == agent.SubagentsProvider && c.Tool == string(agent.VerifySub) && it.Child != "" {
-			return ""
+			verifiers[it.ID] = true
+			continue
 		}
 		if it.Status != conversation.Done || it.Result == nil {
 			continue
@@ -119,14 +121,20 @@ func (s *step) acceptanceReminder() string {
 			}
 		}
 	}
+	if verificationFailed {
+		return "[runtime] Independent verification is incomplete. Check affected requirements directly if possible and identify any remaining gaps."
+	}
 	if latest == "" {
 		return ""
 	}
 	if failure == latest {
-		return "[runtime] A command exited unsuccessfully, timed out or received a signal. Check the actual exit status and assertions before claiming success. If interruption is expected, use a separate caller to trigger it and verify the effects, including completed cleanup while other work is queued. Rerun affected checks."
+		return "[runtime] A command exited unsuccessfully, timed out or received a signal. Check the actual exit status and assertions before claiming success. Rerun affected checks."
+	}
+	if len(verifiers) > 0 {
+		return "" // Avoid duplicating an independent review.
 	}
 	if review == latest {
-		return s.reviewHint(plan)
+		return reviewHint(plan)
 	}
 	if prepare == latest {
 		return "[runtime] Test the requested interface as an external caller. Derive expected results from the user's requirements before adapting any tests to the implementation."
@@ -134,19 +142,13 @@ func (s *step) acceptanceReminder() string {
 	return ""
 }
 
-func (s *step) reviewHint(plan reviewPlan) string {
+func reviewHint(plan reviewPlan) string {
 	hint := "[runtime] Compare the result with the original request, criterion by criterion. Check the caller's exact interface and an interaction your own tests might miss. Recheck any fixes and report remaining gaps."
 	if plan.open > 0 {
 		hint += fmt.Sprintf(" Open plan steps: %d.", plan.open)
 	}
 	if plan.missing > 0 {
 		hint += " Some original plan steps were renamed or removed. Check their requirements are still covered."
-	}
-	available := func(t prompt.Tool) bool {
-		return t.Provider == agent.SubagentsProvider && t.Name == string(agent.VerifySub)
-	}
-	if slices.ContainsFunc(s.sent, available) || slices.ContainsFunc(s.deferred, available) {
-		hint += " For complex code with interacting constraints, if delegation is allowed and useful, use " + string(agent.VerifySub) + " once before finishing. Give it the original requirements and paths. Ask for a focused check of the riskiest interaction."
 	}
 	return hint
 }

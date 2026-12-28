@@ -19,21 +19,22 @@ func TestCheckRefusesASkillOfNoRoleAndAFileOutsideIt(t *testing.T) {
 		t.Fatalf("a valid skill: %v", err)
 	}
 	cases := map[string]func(*Package){
-		"no role":         func(p *Package) { p.Roles = nil },
-		"unknown role":    func(p *Package) { p.Roles = []string{"main-agent"} },
-		"role twice":      func(p *Package) { p.Roles = []string{"code-sub-agent", "code-sub-agent"} },
-		"bad name":        func(p *Package) { p.Name = "Deploy" },
-		"blank":           func(p *Package) { p.Instructions = " \n" },
-		"parent":          func(p *Package) { p.Files[0].Path = "../secret.md" },
-		"absolute":        func(p *Package) { p.Files[0].Path = "/etc/passwd.txt" },
-		"unclean":         func(p *Package) { p.Files[0].Path = "docs/../guide.md" },
-		"instructions":    func(p *Package) { p.Files[0].Path = "SKILL.md" },
-		"root":            func(p *Package) { p.Files[0].Path = "." },
-		"cache":           func(p *Package) { p.Files[0].Path = ".digest" },
-		"cache directory": func(p *Package) { p.Files[0].Path = ".DIGEST/file" },
-		"nul path":        func(p *Package) { p.Files[0].Path = "bad\x00path" },
-		"twice":           func(p *Package) { p.Files = append(p.Files, p.Files[0]) },
-		"too large":       func(p *Package) { p.Files[0].Body = []byte(strings.Repeat("a", MaxBytes)) },
+		"oversized summary": func(p *Package) { p.ShortDescription = strings.Repeat("字", maxDescriptionRunes+1) },
+		"no role":           func(p *Package) { p.Roles = nil },
+		"unknown role":      func(p *Package) { p.Roles = []string{"main-agent"} },
+		"role twice":        func(p *Package) { p.Roles = []string{"code-sub-agent", "code-sub-agent"} },
+		"bad name":          func(p *Package) { p.Name = "Deploy" },
+		"blank":             func(p *Package) { p.Instructions = " \n" },
+		"parent":            func(p *Package) { p.Files[0].Path = "../secret.md" },
+		"absolute":          func(p *Package) { p.Files[0].Path = "/etc/passwd.txt" },
+		"unclean":           func(p *Package) { p.Files[0].Path = "docs/../guide.md" },
+		"instructions":      func(p *Package) { p.Files[0].Path = "SKILL.md" },
+		"root":              func(p *Package) { p.Files[0].Path = "." },
+		"cache":             func(p *Package) { p.Files[0].Path = ".digest" },
+		"cache directory":   func(p *Package) { p.Files[0].Path = ".DIGEST/file" },
+		"nul path":          func(p *Package) { p.Files[0].Path = "bad\x00path" },
+		"twice":             func(p *Package) { p.Files = append(p.Files, p.Files[0]) },
+		"too large":         func(p *Package) { p.Files[0].Body = []byte(strings.Repeat("a", MaxBytes)) },
 	}
 	for name, change := range cases {
 		p := valid()
@@ -44,9 +45,14 @@ func TestCheckRefusesASkillOfNoRoleAndAFileOutsideIt(t *testing.T) {
 	}
 }
 
-func TestTheDigestCoversTheFiles(t *testing.T) {
+func TestDigestCoversShortDescriptionAndFiles(t *testing.T) {
 	p := Package{Name: "deploy", Description: "d", Instructions: "body", Files: []File{{Path: "a.md", Body: []byte("a")}}}
 	before := p.Skill().Digest
+	p.ShortDescription = "Deploy"
+	if p.Skill().Digest == before {
+		t.Error("changing short_description should change the digest")
+	}
+	p.ShortDescription = ""
 	p.Files[0].Body = []byte("b")
 	if p.Skill().Digest == before {
 		t.Error("a changed file left the digest")

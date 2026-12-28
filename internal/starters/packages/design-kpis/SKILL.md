@@ -1,5 +1,6 @@
 ---
 name: design-kpis
+short_description: 设计产品主指标与护栏指标
 description: Design measurable indicators and guardrails for a product decision.
 ---
 

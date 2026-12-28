@@ -1,5 +1,6 @@
 ---
 name: data-chart
+short_description: 绘制或评审数据图表
 description: 绘制或审查定量图表
 metadata:
   version: "0.1.0"

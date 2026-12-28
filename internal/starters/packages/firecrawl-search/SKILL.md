@@ -1,5 +1,6 @@
 ---
 name: firecrawl-search
+short_description: 用 Firecrawl 搜索和提取网页
 description: Search or extract public web material with a configured Firecrawl integration.
 ---
 

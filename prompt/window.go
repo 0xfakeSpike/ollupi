@@ -71,10 +71,12 @@ func (w Window) MemoryBudget() int {
 func (w Window) artifactBudget() int { return percentOf(w.inputTokens, artifactPercent) }
 
 type Context struct {
-	Connection string
-	OmitMemory bool
-	Items      []conversation.Item
-	Responses  []conversation.Response
+	// Later declarations follow a complete exchange. Summary requests omit them.
+	declarations map[string]llm.ChatMessage
+	Connection   string
+	OmitMemory   bool
+	Items        []conversation.Item
+	Responses    []conversation.Response
 	// Parts is the system prompt, as Window.SystemParts gives it: kept apart
 	// so that the parts of a request can be stored and told apart by part.
 	Parts []string
@@ -172,6 +174,9 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 			messages = append(messages, prefix...)
 			for _, e := range history {
 				messages = append(messages, e.messages...)
+				if declaration, ok := in.declarations[e.last.ID]; ok {
+					messages = append(messages, declaration)
+				}
 			}
 			return append(messages, in.Tail...)
 		}

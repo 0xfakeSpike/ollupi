@@ -1,5 +1,6 @@
 ---
 name: reproduce-bug
+short_description: 复现故障并定位根因
 description: 复现并定位原因不明的故障
 metadata:
   version: "0.1.1"

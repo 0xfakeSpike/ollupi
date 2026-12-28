@@ -1015,7 +1015,7 @@ func TestSkillDiscoveryActivationAndReadInOneTurn(t *testing.T) {
 	f.r.tools = func(ctx context.Context, _ string) (tool.Set, error) { return kit.New(ctx, nil, provider) }
 	f.ask("th", "Check a document.")
 	f.update(func(tx store.Tx) error {
-		return tx.PutSkill("u", skill.Package{Name: "word", Roles: []string{string(agent.FullMain)}, Description: "Check documents.",
+		return tx.PutSkill("u", skill.Package{Name: "word", Roles: []string{string(agent.FullMain)}, ShortDescription: "Review Word files", Description: "Check documents.",
 			Instructions: "Read the schema.", Files: []skill.File{{Path: "word.xsd", Body: []byte("示例数据")}}})
 	})
 	calls := 0
@@ -1023,9 +1023,10 @@ func TestSkillDiscoveryActivationAndReadInOneTurn(t *testing.T) {
 		calls++
 		switch calls {
 		case 1:
-			raw, _ := json.Marshal(req.Messages)
-			if !strings.Contains(string(raw), "Check documents.") || strings.Contains(string(raw), "word.xsd") || strings.Contains(string(raw), "Read the schema.") {
-				t.Error("expected only a summary at discovery")
+			system := req.Messages[0].Content
+			if !strings.Contains(system, "# AVAILABLE SKILLS\n- word: Review Word files\nSearch "+agent.ListSkillsTool) ||
+				strings.Contains(system, "Check documents.") || strings.Contains(system, "word.xsd") || strings.Contains(system, "Read the schema.") {
+				t.Error("expected the name, short description and search hint at discovery")
 			}
 			return reply("", llm.ToolCall{ID: "list", Name: agent.ListSkillsTool, Arguments: `{"query":"WORD","limit":1}`})
 		case 2:

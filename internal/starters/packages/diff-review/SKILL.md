@@ -1,5 +1,6 @@
 ---
 name: diff-review
+short_description: 审查代码变更
 description: 审查 PR 或本地代码差异
 metadata:
   version: "0.1.0"

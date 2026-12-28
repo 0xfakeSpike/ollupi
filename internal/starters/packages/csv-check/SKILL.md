@@ -1,5 +1,6 @@
 ---
 name: csv-check
+short_description: 查表格错列、缺失值和重复键
 description: 查 CSV/TSV 错列、空值与重复键
 metadata:
   version: "0.1.0"

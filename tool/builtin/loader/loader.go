@@ -16,7 +16,7 @@ import (
 type Provider struct{}
 
 type loadArgs struct {
-	Names []string `json:"names,omitempty" jsonschema:"Exact deferred names."`
+	Names []string `json:"names,omitempty" jsonschema:"Exact tool names. Already visible names are allowed."`
 	Query string   `json:"query,omitempty" jsonschema:"Short intent or keywords in English or Chinese, instead of names."`
 }
 
@@ -53,8 +53,10 @@ func (Provider) Invoke(_ context.Context, c tool.Call) (kit.Result, error) {
 	}
 	loaded := make([]string, 0, len(args.Names))
 	for _, name := range args.Names {
-		if !slices.Contains(c.Deferred, name) {
-			return kit.Result{}, fmt.Errorf("%s: %q is not a deferred tool; take names from DEFERRED TOOLS, and call a tool that is already in the tool list directly", agent.LoadToolsTool, name)
+		// Exact requests may mix tools already offered with deferred peers.
+		// Both lists come from the current policy-filtered menu.
+		if !slices.Contains(c.Deferred, name) && !slices.Contains(c.Offered, name) {
+			return kit.Result{}, fmt.Errorf("%s: %q is unavailable. Choose a name from the current tools or DEFERRED TOOLS.", agent.LoadToolsTool, name)
 		}
 		if !slices.Contains(loaded, name) {
 			loaded = append(loaded, name)

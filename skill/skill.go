@@ -30,21 +30,23 @@ var ErrInvalid = errors.New("invalid skill")
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-// Summary is all a model sees during discovery. Files and instructions
-// belong to a single activated skill.
+// Summary supplies the prompt directory and list_skills. Only list_skills
+// returns the full description when a short description is available.
 type Summary struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name             string `json:"name"`
+	Description      string `json:"description"`
+	ShortDescription string `json:"-"`
 }
 
 type Skill struct {
-	Name         string     `json:"name"`
-	Description  string     `json:"description"`
-	Version      string     `json:"version"`
-	Resources    []Resource `json:"resources"`
-	Roles        []string   `json:"-"`
-	Instructions string     `json:"-"`
-	Digest       string     `json:"-"`
+	Name             string     `json:"name"`
+	Description      string     `json:"description"`
+	ShortDescription string     `json:"short_description,omitempty"`
+	Version          string     `json:"version"`
+	Resources        []Resource `json:"resources"`
+	Roles            []string   `json:"-"`
+	Instructions     string     `json:"-"`
+	Digest           string     `json:"-"`
 }
 
 type Resource struct {
@@ -59,12 +61,13 @@ type File struct {
 }
 
 type Package struct {
-	Name         string
-	Description  string
-	Version      string
-	Instructions string
-	Roles        []string
-	Files        []File
+	Name             string
+	Description      string
+	ShortDescription string
+	Version          string
+	Instructions     string
+	Roles            []string
+	Files            []File
 }
 
 type ResourcePage struct {
@@ -94,6 +97,9 @@ func (p Package) check(roles []string) error {
 	}
 	if utf8.RuneCountInString(p.Description) > maxDescriptionRunes {
 		return fmt.Errorf("description exceeds %d runes", maxDescriptionRunes)
+	}
+	if utf8.RuneCountInString(p.ShortDescription) > maxDescriptionRunes {
+		return fmt.Errorf("short_description exceeds %d runes", maxDescriptionRunes)
 	}
 	if strings.TrimSpace(p.Instructions) == "" {
 		return errors.New("instructions are required")
@@ -166,13 +172,18 @@ func (p Package) Skill() Skill {
 	for i, f := range files {
 		resources[i] = Resource{Path: f.Path, ByteSize: int64(len(f.Body))}
 	}
+	// Omit absent summaries to preserve digests of existing packages.
 	canonical, _ := json.Marshal(struct {
 		Name, Description, Version, Instructions string
 		Files                                    []File
-	}{p.Name, p.Description, p.Version, p.Instructions, files})
+		ShortDescription                         string `json:",omitempty"`
+	}{p.Name, p.Description, p.Version, p.Instructions, files, p.ShortDescription})
 	sum := sha256.Sum256(canonical)
-	return Skill{Name: p.Name, Description: p.Description, Version: p.Version, Resources: resources,
-		Roles: slices.Sorted(slices.Values(p.Roles)), Instructions: p.Instructions, Digest: hex.EncodeToString(sum[:])}
+	return Skill{
+		Name: p.Name, Description: p.Description, ShortDescription: p.ShortDescription,
+		Version: p.Version, Resources: resources, Roles: slices.Sorted(slices.Values(p.Roles)),
+		Instructions: p.Instructions, Digest: hex.EncodeToString(sum[:]),
+	}
 }
 
 func Page(skill, resourcePath string, body []byte, offset, limit int) ResourcePage {

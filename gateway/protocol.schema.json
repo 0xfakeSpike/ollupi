@@ -3119,7 +3119,7 @@
             "$ref": "#/$defs/PlanStep"
           },
           "minItems": 1,
-          "maxItems": 12
+          "maxItems": 24
         }
       },
       "required": [
@@ -3848,6 +3848,9 @@
         "description": {
           "type": "string"
         },
+        "shortDescription": {
+          "type": "string"
+        },
         "version": {
           "type": "string"
         },
@@ -4073,6 +4076,9 @@
         "description": {
           "type": "string"
         },
+        "shortDescription": {
+          "type": "string"
+        },
         "version": {
           "type": "string"
         },
@@ -4108,6 +4114,9 @@
           "type": "string"
         },
         "description": {
+          "type": "string"
+        },
+        "shortDescription": {
           "type": "string"
         },
         "version": {

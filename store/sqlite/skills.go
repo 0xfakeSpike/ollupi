@@ -8,11 +8,12 @@ import (
 )
 
 type skillRow struct {
-	Name         string
-	Description  string
-	Version      string
-	Instructions string
-	Digest       string
+	Name             string
+	Description      string
+	ShortDescription string
+	Version          string
+	Instructions     string
+	Digest           string
 }
 
 type skillPartRow struct {
@@ -26,7 +27,7 @@ type skillPartRow struct {
 // need the files, instructions or other roles of a skill.
 func (r reader) SkillCatalog(owner, role string) ([]skill.Summary, error) {
 	var catalog []skill.Summary
-	err := r.g.Raw(`SELECT s.name, s.description FROM skills s
+	err := r.g.Raw(`SELECT s.name, s.description, s.short_description FROM skills s
         JOIN skill_roles r ON r.user_id = s.user_id AND r.name = s.name
         WHERE s.user_id = ? AND r.role = ? ORDER BY s.name`, owner, role).Scan(&catalog).Error
 	if err != nil {
@@ -37,7 +38,7 @@ func (r reader) SkillCatalog(owner, role string) ([]skill.Summary, error) {
 
 func (r reader) Skills(owner string) ([]skill.Skill, error) {
 	var rows []skillRow
-	err := r.g.Raw("SELECT name, description, version, digest FROM skills WHERE user_id = ? ORDER BY name", owner).Scan(&rows).Error
+	err := r.g.Raw("SELECT name, description, short_description, version, digest FROM skills WHERE user_id = ? ORDER BY name", owner).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("store: the skills of user %s: %w", owner, err)
 	}
@@ -73,7 +74,7 @@ func (r reader) Skill(owner, name string) (skill.Skill, error) {
 }
 
 func (row skillRow) skill(roles, files []skillPartRow) skill.Skill {
-	s := skill.Skill{Name: row.Name, Description: row.Description, Version: row.Version,
+	s := skill.Skill{Name: row.Name, Description: row.Description, ShortDescription: row.ShortDescription, Version: row.Version,
 		Instructions: row.Instructions, Digest: row.Digest, Roles: []string{}, Resources: []skill.Resource{}}
 	for _, r := range roles {
 		if r.Name == row.Name {
@@ -108,10 +109,12 @@ func (r reader) SkillFiles(owner, name string) ([]skill.File, error) {
 
 func (t *tx) PutSkill(owner string, p skill.Package) error {
 	s := p.Skill()
-	err := t.g.Exec(`INSERT INTO skills(user_id, name, description, version, instructions, digest) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description, version = excluded.version,
-			instructions = excluded.instructions, digest = excluded.digest`,
-		owner, s.Name, s.Description, s.Version, s.Instructions, s.Digest).Error
+	err := t.g.Exec(`INSERT INTO skills(user_id, name, description, short_description, version, instructions, digest)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, name) DO UPDATE SET
+			description = excluded.description, short_description = excluded.short_description,
+			version = excluded.version, instructions = excluded.instructions, digest = excluded.digest`,
+		owner, s.Name, s.Description, s.ShortDescription, s.Version, s.Instructions, s.Digest).Error
 	if err != nil {
 		return fmt.Errorf("store: skill %s: %w", s.Name, err)
 	}

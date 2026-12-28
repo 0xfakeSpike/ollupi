@@ -1,7 +1,7 @@
 package skill
 
 // A skill folder in the Agent Skills format: a SKILL.md of YAML frontmatter
-// (name, description, metadata.version) and instructions, with the skill's
+// (name, description, optional short_description, metadata.version) and instructions, with the skill's
 // files beside it. ollupi keeps each user's skills as fields, not folders;
 // a folder is how one is brought in: the skills a deployment starts every
 // user with (StarterSkills), and a folder a client sends to skill/parse.
@@ -93,10 +93,11 @@ func FromFiles(name string, files []File) (p Package, skipped []string, err erro
 		return Package{}, nil, fmt.Errorf("%w: %s: %w", ErrInvalid, Instructions, err)
 	}
 	p = Package{
-		Name:         strings.TrimSpace(fm.Name),
-		Description:  strings.TrimSpace(fm.Description),
-		Version:      version(fm.Metadata),
-		Instructions: strings.TrimSpace(instructions),
+		Name:             strings.TrimSpace(fm.Name),
+		Description:      strings.TrimSpace(fm.Description),
+		ShortDescription: strings.TrimSpace(fm.ShortDescription),
+		Version:          version(fm.Metadata),
+		Instructions:     strings.TrimSpace(instructions),
 	}
 	if p.Name != name {
 		return Package{}, nil, fmt.Errorf("%w: the folder %q must have the skill's name, %q", ErrInvalid, name, p.Name)
@@ -115,9 +116,10 @@ func FromFiles(name string, files []File) (p Package, skipped []string, err erro
 }
 
 type frontmatter struct {
-	Name        string         `yaml:"name"`
-	Description string         `yaml:"description"`
-	Metadata    map[string]any `yaml:"metadata"`
+	Name             string         `yaml:"name"`
+	Description      string         `yaml:"description"`
+	ShortDescription string         `yaml:"short_description"`
+	Metadata         map[string]any `yaml:"metadata"`
 }
 
 func parse(text string) (frontmatter, string, error) {

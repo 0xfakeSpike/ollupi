@@ -1,5 +1,6 @@
 ---
 name: doc-coauthoring
+short_description: 协作起草和修订长文档
 description: Collaborate on a substantial document through scoped drafts and reader feedback.
 ---
 

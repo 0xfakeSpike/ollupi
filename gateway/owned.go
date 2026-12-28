@@ -369,8 +369,11 @@ func (c *conn) skillRead(ctx context.Context, p SkillNameParams) (SkillReadResul
 }
 
 func (c *conn) skillSet(ctx context.Context, p SkillSetParams) (SkillResult, error) {
-	pkg := skill.Package{Name: p.Name, Description: p.Description, Version: p.Version, Instructions: p.Instructions,
-		Roles: make([]string, len(p.Roles)), Files: make([]skill.File, len(p.Files))}
+	pkg := skill.Package{
+		Name: p.Name, Description: p.Description, ShortDescription: p.ShortDescription,
+		Version: p.Version, Instructions: p.Instructions,
+		Roles: make([]string, len(p.Roles)), Files: make([]skill.File, len(p.Files)),
+	}
 	for i, r := range p.Roles {
 		pkg.Roles[i] = string(r)
 	}
@@ -407,8 +410,10 @@ func (c *conn) skillParse(_ context.Context, p SkillParseParams) (SkillParseResu
 	if err != nil {
 		return SkillParseResult{}, err
 	}
-	out := SkillParseResult{Skipped: nonNil(skipped), Skill: SkillFields{Name: pkg.Name, Description: pkg.Description, Version: pkg.Version,
-		Instructions: pkg.Instructions, Files: make([]SkillFile, len(pkg.Files))}}
+	out := SkillParseResult{Skipped: nonNil(skipped), Skill: SkillFields{
+		Name: pkg.Name, Description: pkg.Description, ShortDescription: pkg.ShortDescription,
+		Version: pkg.Version, Instructions: pkg.Instructions, Files: make([]SkillFile, len(pkg.Files)),
+	}}
 	for i, f := range pkg.Files {
 		out.Skill.Files[i] = skillFile(f)
 	}

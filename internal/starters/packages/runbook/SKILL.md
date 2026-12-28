@@ -1,12 +1,13 @@
 ---
 name: runbook
+short_description: 编写可重复执行的运维手册
 description: Create or update an operational runbook for a recurring task or procedure. Use when documenting a task that on-call or ops needs to run repeatably, turning tribal knowledge into exact step-by-step commands, adding troubleshooting and rollback steps to an existing procedure, or writing escalation paths for when things go wrong.
 argument-hint: "<process or task name>"
 ---
 
 # /runbook
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Create a step-by-step operational runbook for a recurring task or procedure.
 

@@ -372,9 +372,10 @@ func nonNil[T any](s []T) []T {
 }
 
 type SkillRow struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Version     string `json:"version,omitempty"`
+	Name             string `json:"name"`
+	Description      string `json:"description"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	Version          string `json:"version,omitempty"`
 	// Roles are the agents the skill is given to.
 	Roles  []agent.Name    `json:"roles"`
 	Files  []SkillFileInfo `json:"files"`
@@ -396,7 +397,7 @@ type SkillFile struct {
 }
 
 func skillRow(s skill.Skill) SkillRow {
-	row := SkillRow{Name: s.Name, Description: s.Description, Version: s.Version, Digest: s.Digest,
+	row := SkillRow{Name: s.Name, Description: s.Description, ShortDescription: s.ShortDescription, Version: s.Version, Digest: s.Digest,
 		Roles: make([]agent.Name, len(s.Roles)), Files: make([]SkillFileInfo, len(s.Resources))}
 	for i, r := range s.Roles {
 		row.Roles[i] = agent.Name(r)

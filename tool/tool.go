@@ -75,7 +75,8 @@ type Caller struct {
 	Subagent     bool
 	Role         string
 	Item         string
-	FullAccess   bool `json:"-"` // Trusted command default at preparation. The frozen plan records actual access.
+	FullAccess   bool     `json:"-"` // Trusted command default at preparation. The frozen plan records actual access.
+	Offered      []string `json:"-"` // Authorized names already visible when loading tools.
 	Deferred     []string
 	DeferredInfo map[string]string `json:"-"`
 	Images       bool              `json:",omitempty"`

@@ -1,5 +1,6 @@
 ---
 name: agent-eval
+short_description: 评测智能体决策和工具调用
 description: 评测 Agent 决策与工具调用轨迹
 metadata:
   version: "0.1.0"

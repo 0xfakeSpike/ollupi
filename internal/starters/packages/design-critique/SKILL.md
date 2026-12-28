@@ -1,12 +1,13 @@
 ---
 name: design-critique
+short_description: 评审设计稿的层次与易用性
 description: Get structured design feedback on usability, hierarchy, and consistency. Trigger with "review this design", "critique this mockup", "what do you think of this screen?", or when sharing a Figma link or screenshot for feedback at any stage from exploration to final polish.
 argument-hint: "<Figma URL, screenshot, or description>"
 ---
 
 # /design-critique
 
-> If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
+> Ollupi bundles [CONNECTORS.md](CONNECTORS.md) to explain tool placeholders. The listed servers are examples. Check which tools are available in this session.
 
 Get structured design feedback across multiple dimensions.
 

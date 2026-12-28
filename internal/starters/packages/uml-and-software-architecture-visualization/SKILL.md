@@ -1,5 +1,6 @@
 ---
 name: uml-and-software-architecture-visualization
+short_description: 从代码绘制架构、时序和状态图
 description: Map software architecture, message sequences and state transitions from code.
 ---
 

@@ -1,5 +1,6 @@
 ---
 name: model-audit-tieout
+short_description: 追溯财务模型数据并核对差异
 description: Trace financial model outputs back to source data and reconcile discrepancies.
 ---
 

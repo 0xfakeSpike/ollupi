@@ -21,7 +21,7 @@ const (
 
 var StatusValues = []Status{Pending, InProgress, Completed}
 
-const maxSteps = 12
+const maxSteps = 24
 
 type Step struct {
 	ID     string `json:"id,omitempty" jsonschema:"Stable ID, required for delegated steps. Reuse it as step_id."`

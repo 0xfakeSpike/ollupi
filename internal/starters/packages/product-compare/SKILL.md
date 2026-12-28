@@ -1,5 +1,6 @@
 ---
 name: product-compare
+short_description: 比较竞品并辅助选型
 description: 竞品分析与产品选型
 metadata:
   version: "0.1.0"

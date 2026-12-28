@@ -1,5 +1,6 @@
 ---
 name: "transcribe"
+short_description: 将音视频转为带说话人标记的文本
 description: "Transcribe audio files to text with optional diarization and known-speaker hints. Use when a user asks to transcribe speech from audio/video, extract text from recordings, or label speakers in interviews or meetings."
 ---
 

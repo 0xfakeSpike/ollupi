@@ -1,5 +1,6 @@
 ---
 name: tavily-monitor
+short_description: 用 Tavily 定期监测网页变化
 description: |
   Build a Tavily search or extraction that runs on a cadence, with a saved baseline. Search monitors set max_age_hours to the interval so a cached copy from before it is not returned. Use when the user wants to monitor, track, watch, or be alerted when something changes, or asks for a recurring check of a query or a page. For a deep comprehensive report use tavily-research. For a one-time lookup use tavily-search. For a one-time table use tavily-list.
 allowed-tools: Bash(tvly *)

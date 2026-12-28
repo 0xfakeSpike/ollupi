@@ -541,7 +541,7 @@ func TestCompactionRetiresIdleToolsAndKeepsRecentOnes(t *testing.T) {
 func TestBrowserInstructionsFollowCallableTools(t *testing.T) {
 	browser := []Tool{{Name: "browser_tabs", Provider: agent.BrowserProvider}}
 	s := System{Role: mustRole(agent.FullMain)}
-	if directory := listDeferred(browser); !strings.HasSuffix(directory, "\n- browser_tabs") {
+	if directory := listDeferred(browser, false); !strings.HasSuffix(directory, "\n- browser_tabs") {
 		t.Errorf("the directory should list only loadable tool names: %q", directory)
 	}
 	if text := wide.System(s, browser); strings.Contains(text, agent.BrowserRules) || !strings.Contains(text, "# Safety") {
@@ -553,22 +553,46 @@ func TestBrowserInstructionsFollowCallableTools(t *testing.T) {
 	}
 }
 
-func TestLargeSkillCatalogKeepsNamesAndOffersFullDescriptions(t *testing.T) {
-	w := NewWindow("m", llm.Limits{Context: 8192, Output: 2048})
-	catalog := []Skill{{Name: "first", Description: strings.Repeat("描述", 200)}, {Name: "last", Description: "Review code"}}
-	short := w.listSkills(catalog, true)
-	if !strings.Contains(short, "first") || !strings.Contains(short, "last") || !strings.Contains(short, agent.ListSkillsTool) ||
-		llm.EstimateTokens(short) > percentOf(w.inputTokens, skillPercent) {
-		t.Errorf("short catalog: %s", short)
+func TestSkillDirectoryUsesShortDescriptionsAndLegacyFallback(t *testing.T) {
+	catalog := []Skill{
+		{Name: "first", ShortDescription: "  审查\n指标  ", Description: "Full details. With another sentence."},
+		{Name: "last", Description: "Review code. Include tests."},
 	}
-	if strings.Contains(w.listSkills(catalog, false), agent.ListSkillsTool) {
-		t.Error("suggested an unavailable tool")
+	search := []Tool{{Name: agent.ListSkillsTool}}
+	for _, tc := range []struct {
+		name           string
+		sent, deferred []Tool
+	}{
+		{"offered", search, nil},
+		{"deferred", nil, search},
+		{"unavailable", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := System{Role: mustRole(agent.FullMain), Skills: catalog, Tools: tc.sent}
+			got := wide.System(s, tc.deferred)
+			if !strings.Contains(got, "# AVAILABLE SKILLS\n- first: 审查 指标\n- last: Review code. Include tests.") || strings.Contains(got, catalog[0].Description) {
+				t.Fatalf("unexpected directory: %s", got)
+			}
+			if strings.Contains(got, "Search "+agent.ListSkillsTool+" for details.") != (tc.sent != nil || tc.deferred != nil) {
+				t.Fatal("search hint does not match tool availability")
+			}
+		})
 	}
-	if !strings.Contains(wide.listSkills(catalog, false), catalog[0].Description) {
-		t.Error("abbreviated a catalog that fit without a way to retrieve it")
+}
+
+func TestSkillDirectoryDropsWholeDescriptionsUnderPressure(t *testing.T) {
+	w := Window{inputTokens: 4096}
+	long := strings.Repeat("资料", 200)
+	catalog := []Skill{{Name: "legacy", Description: long}, {Name: "new", ShortDescription: "Review code", Description: "Full details"}}
+	for _, search := range []bool{false, true} {
+		got := w.listSkills(catalog, search)
+		if !strings.Contains(got, "- legacy\n- new: Review code") || strings.Contains(got, "资料") || strings.Contains(got, "Full details") {
+			t.Fatalf("expected intact short description and legacy name: %q", got)
+		}
 	}
-	if got := wide.listSkills(catalog, true); strings.Contains(got, catalog[0].Description) || !strings.Contains(got, agent.ListSkillsTool) {
-		t.Error("long descriptions should stay on demand even with a wide window")
+	catalog[1].ShortDescription = long
+	if got := w.listSkills(catalog, true); got != "# AVAILABLE SKILLS\nlegacy new\nSearch "+agent.ListSkillsTool+" for details." {
+		t.Fatalf("expected names and search hint: %q", got)
 	}
 }
 

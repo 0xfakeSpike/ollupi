@@ -1,5 +1,6 @@
 ---
 name: release-check
+short_description: 发版前验证产物、兼容与回滚
 description: 发版前验收产物、兼容性与回滚
 metadata:
   version: "0.1.0"

@@ -1,5 +1,6 @@
 ---
 name: docs-changelog
+short_description: 根据已发布变更写更新日志
 description: Prepare release notes or update a project's changelog from shipped changes.
 ---
 

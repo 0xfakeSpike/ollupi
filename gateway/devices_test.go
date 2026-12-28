@@ -141,7 +141,7 @@ func TestAClientSendsASkillFolderForOllupiToRead(t *testing.T) {
 func TestSkillResourceRoundTrip(t *testing.T) {
 	_, c := connect(t)
 	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
-	files := []SkillFolderFile{{Path: "SKILL.md", Data: b64("\uFEFF---\nname: office\ndescription: Edit documents.\n---\nRead the templates.")}}
+	files := []SkillFolderFile{{Path: "SKILL.md", Data: b64("\uFEFF---\nname: office\nshort_description: 编辑文档\ndescription: Edit documents.\n---\nRead the templates.")}}
 	want := []SkillFile{
 		{Path: "templates/comments.xml", Text: new("<note>批注</note>\r\n")},
 		{Path: "schemas/office.XSD", Text: new("<schema/>")},
@@ -169,11 +169,14 @@ func TestSkillResourceRoundTrip(t *testing.T) {
 		t.Fatalf("parsed %+v", parsed)
 	}
 	s := parsed.Skill
-	set := SkillSetParams{Name: s.Name, Description: s.Description, Instructions: s.Instructions, Roles: []agent.Name{agent.FullMain}, Files: s.Files}
+	set := SkillSetParams{Name: s.Name, Description: s.Description, ShortDescription: s.ShortDescription, Instructions: s.Instructions, Roles: []agent.Name{agent.FullMain}, Files: s.Files}
 	var saved SkillResult
 	c.call("skill/set", set, &saved)
 	var read SkillReadResult
 	c.call("skill/read", SkillNameParams{Name: s.Name}, &read)
+	if s.ShortDescription != "编辑文档" || saved.Skill.ShortDescription != s.ShortDescription || read.Skill.ShortDescription != s.ShortDescription || read.Skill.Description != "Edit documents." {
+		t.Fatal("skill descriptions did not survive parse, set and read")
+	}
 	if len(read.Files) != len(want) {
 		t.Fatal(read.Files)
 	}

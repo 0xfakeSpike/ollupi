@@ -1,5 +1,6 @@
 ---
 name: packaging-notarization
+short_description: 签名、打包和公证 macOS 应用
 description: Prepare and verify macOS app signing, packaging and notarization.
 ---
 

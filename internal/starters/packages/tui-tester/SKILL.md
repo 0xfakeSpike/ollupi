@@ -1,5 +1,6 @@
 ---
 name: tui-tester
+short_description: 实测终端界面交互和重绘
 description: Exercise terminal interfaces in an isolated PTY and check focus, redraws and exit.
 ---
 

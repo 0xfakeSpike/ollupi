@@ -1,5 +1,6 @@
 ---
 name: metric-diagnostics
+short_description: 排查指标波动原因
 description: Explain a metric shift using comparable windows, segment mix and instrumentation.
 ---
 

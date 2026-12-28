@@ -34,13 +34,23 @@ func TestAcceptanceReview(t *testing.T) {
 	other := call("e", agent.WriteFileTool, `{"path":"e"}`)
 	other.Call.Server = "other"
 	declined := write
-	declined.Status = conversation.Declined
+	declined.Response, declined.Status = "declined", conversation.Declined
 	bg := check
 	bg.Task = "background"
 	steer := conversation.Item{Kind: conversation.ItemUserMessage, Turn: "t"}
 	verify := call("v", string(agent.VerifySub), `{}`)
 	verify.Call.Server = agent.SubagentsProvider
-	verify.Child = "verifier"
+	verify.ID, verify.Child = "launch", "verifier"
+	report := conversation.Item{Turn: "t", Kind: conversation.ItemReport, Launch: verify.ID, Child: verify.Child, Status: conversation.Done, Text: "secret"}
+	broken := report
+	broken.Status = conversation.Errored
+	unrelated := broken
+	unrelated.Launch = "another"
+	second := verify
+	second.ID, second.Child = "second", "other-verifier"
+	success := report
+	success.Launch, success.Child = second.ID, second.Child
+	fix := call("fix", agent.EditFileTool, `{"path":"b"}`)
 	verifier := prompt.Tool{Provider: agent.SubagentsProvider, Name: string(agent.VerifySub)}
 	for _, tc := range []struct {
 		name  string
@@ -54,12 +64,12 @@ func TestAcceptanceReview(t *testing.T) {
 		{"dropped criterion", []conversation.Item{plan, edit, shorter, check}, "renamed or removed"},
 		{"same file", []conversation.Item{edit, call("z", agent.WriteFileTool, `{"path":"secret"}`), check}, ""},
 		{"failed command", []conversation.Item{edit, write, failed}, "actual exit status"},
-		{"expected interrupt", []conversation.Item{edit, write, interrupted}, "separate caller"},
+		{"interrupted command", []conversation.Item{edit, write, interrupted}, "actual exit status"},
+		{"signal without exit code", []conversation.Item{edit, write, call("d", agent.RunCommandTool, `{"signal":"SIGTERM"}`)}, "actual exit status"},
 		{"failed only once", []conversation.Item{edit, write, interrupted, failed}, ""},
 		{"failure after success", []conversation.Item{edit, write, check, failed}, "actual exit status"},
 		{"failure and recovery only once", []conversation.Item{edit, write, failed, check, recheck}, ""},
 		{"failure in same batch", []conversation.Item{edit, write, check, call("c", agent.RunCommandTool, `{"exit_code":1}`)}, "actual exit status"},
-
 		{"failed then fixed", []conversation.Item{edit, write, failed, recheck}, "criterion"},
 		{"in progress", []conversation.Item{edit, write, bg}, ""},
 		{"missing exit", []conversation.Item{edit, write, call("d", agent.RunCommandTool, `{}`)}, ""},
@@ -69,12 +79,26 @@ func TestAcceptanceReview(t *testing.T) {
 		{"unrelated provider", []conversation.Item{edit, other, check}, ""},
 		{"declined", []conversation.Item{edit, declined, check}, ""},
 		{"already delegated", []conversation.Item{edit, write, verify, check}, ""},
+		{"successful verification", []conversation.Item{verify, report}, ""},
+		{"failed verification", []conversation.Item{verify, broken}, "incomplete"},
+		{"failure followed by another verdict", []conversation.Item{verify, second, broken, success}, "incomplete"},
+		{"unrelated failure", []conversation.Item{verify, report, unrelated}, ""},
+		{"failure already handled", []conversation.Item{verify, broken, check}, ""},
+		{"verify before steer", []conversation.Item{verify, steer, broken}, ""},
+		{"recheck after steer", []conversation.Item{verify, steer, edit, write, check}, "criterion"},
+		{"failure while verifying", []conversation.Item{edit, write, verify, failed}, "actual exit status"},
+		{"edit during verification", []conversation.Item{verify, fix}, ""},
+		{"edit after verification", []conversation.Item{verify, report, fix}, ""},
+		{"edit after check", []conversation.Item{edit, write, check, fix}, ""},
+		{"failure after edit", []conversation.Item{edit, write, check, fix, failed}, "actual exit status"},
+		{"edit after recovery", []conversation.Item{edit, write, failed, check, fix}, ""},
+		{"decline after check", []conversation.Item{edit, write, check, declined}, ""},
 		{"prior turn", []conversation.Item{{Turn: "old", Kind: edit.Kind, Call: edit.Call, Result: edit.Result, Status: edit.Status}, write, check}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := step{items: tc.items, role: agent.Role{Name: agent.FullMain}, turn: conversation.Turn{ID: "t"}}
 			got := s.acceptanceReminder()
-			if (tc.want == "" && got != "") || !strings.Contains(got, tc.want) || strings.Contains(got, "secret") || strings.Contains(got, verifier.Name) {
+			if (tc.want == "" && got != "") || !strings.Contains(got, tc.want) || strings.Contains(got, "queued") || strings.Contains(got, "secret") || strings.Contains(got, verifier.Name) {
 				t.Fatalf("wanted %q without tool data or hidden tools, got %q", tc.want, got)
 			}
 		})
@@ -89,7 +113,7 @@ func TestAcceptanceReview(t *testing.T) {
 				s.sent = []prompt.Tool{verifier}
 			}
 			want := name == agent.FullMain || name == agent.CompactMain
-			if got := s.acceptanceReminder(); strings.Contains(got, verifier.Name) != want || !want && got != "" {
+			if got := s.acceptanceReminder(); strings.Contains(got, "criterion by criterion") != want || strings.Contains(got, verifier.Name) || !want && got != "" {
 				t.Errorf("role %s deferred %v: %q", name, deferred, got)
 			}
 		}

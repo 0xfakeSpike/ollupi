@@ -595,12 +595,13 @@ type SkillReadResult struct {
 }
 
 type SkillSetParams struct {
-	Name         string       `json:"name"`
-	Description  string       `json:"description"`
-	Version      string       `json:"version,omitempty"`
-	Instructions string       `json:"instructions"`
-	Roles        []agent.Name `json:"roles"`
-	Files        []SkillFile  `json:"files,omitempty"`
+	Name             string       `json:"name"`
+	Description      string       `json:"description"`
+	ShortDescription string       `json:"shortDescription,omitempty"`
+	Version          string       `json:"version,omitempty"`
+	Instructions     string       `json:"instructions"`
+	Roles            []agent.Name `json:"roles"`
+	Files            []SkillFile  `json:"files,omitempty"`
 }
 
 // SkillParseParams is a skill folder in the Agent Skills format, as a client
@@ -626,11 +627,12 @@ type SkillParseResult struct {
 }
 
 type SkillFields struct {
-	Name         string      `json:"name"`
-	Description  string      `json:"description"`
-	Version      string      `json:"version,omitempty"`
-	Instructions string      `json:"instructions"`
-	Files        []SkillFile `json:"files"`
+	Name             string      `json:"name"`
+	Description      string      `json:"description"`
+	ShortDescription string      `json:"shortDescription,omitempty"`
+	Version          string      `json:"version,omitempty"`
+	Instructions     string      `json:"instructions"`
+	Files            []SkillFile `json:"files"`
 }
 
 type SkillResult struct {
