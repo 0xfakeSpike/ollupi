@@ -47,13 +47,15 @@ func TestCommandAccessFollowsConversation(t *testing.T) {
 
 	for _, tc := range []struct {
 		name                 string
-		mode                 policy.Policy
+		workspace, thread    policy.Policy
 		restricted, wantFull bool
 	}{
-		{"full access", policy.FullAccess, false, true},
-		{"legacy auto approval", policy.Never, false, false},
-		{"default", policy.OnRequest, false, false},
-		{"provider refuses host access", policy.FullAccess, true, false},
+		{"full access", "", policy.FullAccess, false, true},
+		{"legacy conversation", "", policy.Never, false, true},
+		{"inherited legacy workspace", policy.Never, "", false, true},
+		{"conversation overrides legacy workspace", policy.Never, policy.OnRequest, false, false},
+		{"default", "", "", false, false},
+		{"provider refuses host access", policy.Never, "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			box.commands = nil
@@ -63,14 +65,22 @@ func TestCommandAccessFollowsConversation(t *testing.T) {
 			f.r.environment = func(_ context.Context, _, _ string, full bool) (string, error) {
 				return workspace.Describe("Mac", box, full), nil
 			}
-			f.r.deployment.ApprovalPolicy = string(policy.FullAccess)
+			f.r.deployment.ApprovalPolicy = string(policy.OnRequest)
 			f.ask("th", "pull")
 			f.update(func(tx store.Tx) error {
 				th, err := tx.Thread("th")
 				if err != nil {
 					return err
 				}
-				th.Settings.ApprovalPolicy = string(tc.mode)
+				w, err := tx.Workspace(th.User, th.Workspace)
+				if err != nil {
+					return err
+				}
+				w.Settings.ApprovalPolicy = string(tc.workspace)
+				if err := tx.PutWorkspace(th.User, w); err != nil {
+					return err
+				}
+				th.Settings.ApprovalPolicy = string(tc.thread)
 				return tx.UpdateThread(th)
 			})
 			f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
@@ -86,7 +96,7 @@ func TestCommandAccessFollowsConversation(t *testing.T) {
 						continue
 					}
 					data, _ := json.Marshal(spec)
-					if strings.Contains(string(data), "require_escalated") == (tc.mode == policy.FullAccess) {
+					if strings.Contains(string(data), "require_escalated") == (tc.wantFull || tc.restricted) {
 						t.Errorf("unexpected command schema %s", data)
 					}
 				}

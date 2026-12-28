@@ -9,10 +9,9 @@ import (
 )
 
 type Checker struct {
-	policy     Policy
-	fullAccess bool
-	rules      ruleSet
-	tools      []Tool
+	policy Policy
+	rules  ruleSet
+	tools  []Tool
 }
 
 func New(layers []Layer, allowlist []string, box Toolbox) (*Checker, error) {
@@ -43,17 +42,11 @@ func New(layers []Layer, allowlist []string, box Toolbox) (*Checker, error) {
 		return (allowlist != nil && !slices.Contains(allowlist, t.Name)) || set.removes(t.Name) ||
 			!Kept(layers, t)
 	})
-	// Both modes use the same approval rules. Only an explicit full-access
-	// selection changes how ordinary commands are prepared.
-	fullAccess := policy == FullAccess
-	if fullAccess {
-		policy = Never
-	}
-	return &Checker{policy: policy, fullAccess: fullAccess, rules: set, tools: visible}, nil
+	return &Checker{policy: policy, rules: set, tools: visible}, nil
 }
 
 // FullAccess requests the environment's full command access by default.
-func (c *Checker) FullAccess() bool { return c.fullAccess }
+func (c *Checker) FullAccess() bool { return c.policy == FullAccess }
 
 func (c *Checker) Tools() []Tool {
 	return c.tools
@@ -83,14 +76,14 @@ func (c *Checker) decide(call Call, history conversation.View) Decision {
 		switch {
 		case allowedForConversation(call, history):
 			return Decision{Verdict: Run, Reason: "allowed for this conversation earlier"}
-		case c.policy == Never && rule != "":
+		case c.FullAccess() && rule != "":
 			return Decision{Verdict: Deny, Rule: rule, Reason: fmt.Sprintf("refused: this command cannot be checked against the permission rule %s, and no one is asked under this approval policy; write the command plainly so the rules can read it, or tell the user", rule)}
 		case c.needsFullAccess(call):
 			return Decision{Verdict: Ask}
 		}
 		return Decision{Verdict: Ask, Reason: "This command cannot be fully checked against your permission rules for " + call.Tool + ", so it needs your approval."}
 	}
-	if c.policy == Never {
+	if c.FullAccess() {
 		return Decision{Verdict: Run}
 	}
 	if allowedForConversation(call, history) {
@@ -103,7 +96,7 @@ func (c *Checker) decide(call Call, history conversation.View) Decision {
 }
 
 func (c *Checker) needsFullAccess(call Call) bool {
-	return c.policy != Never && call.Escalated
+	return !c.FullAccess() && call.Escalated
 }
 
 func (c *Checker) requiresApproval(call Call) bool {

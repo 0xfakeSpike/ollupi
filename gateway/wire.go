@@ -37,7 +37,7 @@ type ThreadRow struct {
 func threadRow(t store.Thread) ThreadRow {
 	return ThreadRow{
 		HubHistory: t.WorkspaceCurrent != nil && !*t.WorkspaceCurrent,
-		ID:         t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings,
+		ID:         t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings.Canonical(),
 		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.Name(t.Role), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
 		ArchivedAt: t.Archived, RepliedAt: t.Replied, ReadAt: t.Read,
 	}
@@ -202,7 +202,7 @@ type WorkspaceRow struct {
 
 func workspaceRow(w account.Workspace) WorkspaceRow {
 	return WorkspaceRow{ID: w.ID, Name: w.Name, EnvironmentID: w.Environment, RootPath: w.Root, GitHubURL: w.GitHubURL, Kind: w.Kind, Instructions: w.Instructions, Providers: w.Providers,
-		Settings: w.Settings, CreatedAt: w.Created, UpdatedAt: w.Updated, ArchivedAt: w.Archived}
+		Settings: w.Settings.Canonical(), CreatedAt: w.Created, UpdatedAt: w.Updated, ArchivedAt: w.Archived}
 }
 
 type TodoRow struct {
@@ -315,7 +315,7 @@ type SettingsRow struct {
 }
 
 func settingsRow(s account.Settings) SettingsRow {
-	return SettingsRow{Redaction: s.Redaction, Memory: s.Memory, Learn: s.Learn, Permissions: s.Permissions, Model: s.Model, LearnModel: s.LearnModel}
+	return SettingsRow{Redaction: s.Redaction, Memory: s.Memory, Learn: s.Learn, Permissions: s.Permissions.Canonical(), Model: s.Model, LearnModel: s.LearnModel}
 }
 
 type MCPServerConfig struct {

@@ -119,7 +119,7 @@ func TestEachPolicyDecidesWhatRunsWithoutAsking(t *testing.T) {
 	}
 }
 
-func TestAutomaticApprovalRespectsCommandRules(t *testing.T) {
+func TestFullAccessRespectsCommandRules(t *testing.T) {
 	for _, mode := range []Policy{Never, FullAccess} {
 		t.Run(string(mode), func(t *testing.T) {
 			testAutomaticRules(t, mode)
@@ -363,5 +363,20 @@ func TestAnEscalateRuleLetsTheCallRunEscalated(t *testing.T) {
 	again.Sandboxed, again.Escalated = true, true
 	if v := asked.Decide(again, history).Verdict; v != Run {
 		t.Errorf("another escalated ssh after one was allowed for the conversation: verdict %v", v)
+	}
+}
+
+func TestLegacyFullAccessResolvesAtEveryLayer(t *testing.T) {
+	legacy := Settings{ApprovalPolicy: string(Never), Rules: Rules{Ask: []string{"exec(git push:*)"}, Deny: []string{"exec(rm:*)"}}}
+	if legacy.Canonical().ApprovalPolicy != string(FullAccess) || (Settings{}).Canonical().ApprovalPolicy != "" {
+		t.Fatal("wrong policy or lost inheritance")
+	}
+	for i := 0; i < 4; i++ {
+		layers := make([]Settings, 4)
+		layers[i] = legacy
+		resolved := Resolve(layers...)
+		if resolved.ApprovalPolicy != string(FullAccess) || !slices.Equal(resolved.Rules.Ask, legacy.Rules.Ask) || !slices.Equal(resolved.Rules.Deny, legacy.Rules.Deny) {
+			t.Fatalf("layer %d: %+v", i, resolved)
+		}
 	}
 }

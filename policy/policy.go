@@ -27,7 +27,7 @@ type Policy string
 const (
 	Untrusted  Policy = "untrusted"
 	OnRequest  Policy = "on-request"
-	Never      Policy = "never"
+	Never      Policy = "never" // Legacy spelling of FullAccess in saved settings and older clients.
 	FullAccess Policy = "full-access"
 )
 
@@ -94,6 +94,15 @@ func (l Layer) Keeps(t Tool) bool {
 		!ruleSet{deny: deny}.removes(t.Name)
 }
 
+// Canonical maps the legacy policy at the read boundary. Preserve an
+// unset policy so that the layer still inherits its parent's choice.
+func (s Settings) Canonical() Settings {
+	if s.ApprovalPolicy == string(Never) {
+		s.ApprovalPolicy = string(FullAccess)
+	}
+	return s
+}
+
 func Resolve(layers ...Settings) Settings {
 	var out Settings
 	for _, l := range layers {
@@ -105,7 +114,7 @@ func Resolve(layers ...Settings) Settings {
 		out.Rules.Ask = appendNew(out.Rules.Ask, l.Rules.Ask)
 		out.Rules.Deny = appendNew(out.Rules.Deny, l.Rules.Deny)
 	}
-	return out
+	return out.Canonical()
 }
 
 func appendNew(dst, src []string) []string {

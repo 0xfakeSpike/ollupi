@@ -78,7 +78,7 @@ func (a *App) UpdateUserPermissions(ctx context.Context, user string, p policy.S
 	}
 	return a.changeSettings(ctx, user, func(s *account.Settings) error {
 		next := *s
-		next.Permissions = p
+		next.Permissions = p.Canonical()
 		if err := policy.Validate([]policy.Layer{account.Deployment(a.deployment)}, s.Permissions, next.Layer(), box); err != nil {
 			return err
 		}
@@ -107,7 +107,7 @@ func (a *App) permitWorkspace(tx store.Tx, box policy.Toolbox, user string, w *a
 	if err := policy.Validate([]policy.Layer{account.Deployment(a.deployment), s.Layer()}, w.Settings, changed.Layer(), box); err != nil {
 		return err
 	}
-	w.Settings = next
+	w.Settings = next.Canonical()
 	return nil
 }
 
@@ -134,7 +134,7 @@ func (a *App) permitThread(tx store.Tx, box policy.Toolbox, th *store.Thread, ne
 	if err := policy.Validate(below, th.Settings, changed.Layer(), box); err != nil {
 		return err
 	}
-	th.Settings = next
+	th.Settings = next.Canonical()
 	return nil
 }
 
