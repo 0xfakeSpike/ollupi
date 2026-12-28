@@ -812,23 +812,102 @@ def soak():
     f.save("bench-soak.svg")
 
 
+def scheduling():
+    """Two worked examples for docs/scheduling.md. Widths show steps, not elapsed time."""
+    def label(x, y, value, size=21, anchor="middle", color=INK):
+        f.text(x, y, value, "label", anchor, f"font-size:{size}px;fill:{color}")
+
+    def panel(height, title, description):
+        sheet = Sheet(1200, height, title)
+        sheet.add(f"<desc>{esc(description)}</desc>")
+        sheet.wolf(72, 62, .86)
+        sheet.highlight(139, 54, 114, GOLD, 16)
+        sheet.text(136, 56, title, "title", style="font-size:32px;font-weight:700")
+        sheet.text(138, 94, description, "subtitle", style=f"font-size:20px;fill:{MUTED}")
+        return sheet
+
+    def box(x, y, width, height, fill, label_text="", stroke=INK, dash=""):
+        f.add(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="9" '
+              f'fill="{fill}" stroke="{stroke}" stroke-width="2" stroke-dasharray="{dash or "none"}"/>')
+        if label_text:
+            label(x + width / 2, y + height / 2 + 7, label_text)
+
+    def arrow(x, y, length):
+        f.add(f'<path d="M{x} {y}h{length}" fill="none" stroke="{INK}" '
+              'stroke-width="2.5" marker-end="url(#arrow)"/>')
+
+    f = panel(580, "一次对话如何交接资源", "模型要求并行读两个文件，再根据结果回答。每列表示一个阶段，宽度不代表时长。")
+    stages = ["排队", "准备", "等模型", "推理", "等恢复", "授权检查", "并行读", "再准备", "回答", "结束"]
+    left, step = 180, 98
+    for i, stage in enumerate(stages):
+        x = left + i * step
+        if i in (2, 4):
+            box(x + 3, 131, step - 6, 349, "#fff1c8", stroke="#e5c078", dash="5 5")
+        label(x + step / 2, 167, stage, 20)
+        if i:
+            f.add(f'<path d="M{x} 184v298" stroke="{RULE}" stroke-width="1.5" stroke-dasharray="4 6"/>')
+    for i, resource in enumerate(["接管名额", "Agent 槽", "模型名额", "工具槽"]):
+        y = 222 + 70 * i
+        label(34, y + 8, resource, 23, "start")
+        f.add(f'<path d="M{left} {y}h980" stroke="{RULE}" stroke-width="2" stroke-dasharray="4 6"/>')
+    box(left + step + 5, 199, 8 * step - 10, 46, LILAC, "持续持有 1 个接管名额")
+    for i in (1, 5, 7):
+        box(left + i * step + 5, 269, step - 10, 46, BLUE, "1")
+    for i in (3, 8):
+        box(left + i * step + 5, 339, step - 10, 46, MINT, "1")
+    for i in range(2):
+        box(left + 6 * step + 5 + 46 * i, 409, 41, 46, CORAL, "1")
+    arrow(left, 501, step * 10)
+    label(34, 508, "执行顺序", 21, "start")
+    label(34, 553, "黄色列只保留接管名额，Agent 槽可供其他会话使用。两个文件同时读取时，每个调用各占一个工具槽。", 21, "start")
+    f.save("scheduling-handoff-zh.svg")
+
+    f = panel(780, "两名用户同时排队，谁先拿到名额？", "三个独立示例。蓝色代表甲，绿色代表乙，虚线框表示空位。正在执行的调用会继续运行。")
+
+    def row(top, title, explanation):
+        box(32, top, 1136, 190, "#fffef8", stroke=LINE)
+        label(58, top + 44, title, 26, "start")
+        label(58, top + 163, explanation, 20, "start", MUTED)
+
+    def tokens(x, top, values, gap=10, width=66):
+        for i, value in enumerate(values):
+            pos = x + (gap + width) * i
+            if value:
+                box(pos, top, width, 48, BLUE if value.startswith("甲") else MINT, value)
+            else:
+                box(pos, top, width, 48, PAPER, "空", MUTED, "5 5")
+
+    row(130, "01   会话接管  ·  先分配软份额，再借出空位",
+        "接管上限为 6，甲乙各分 3 个。甲已借用 1 个，乙还没用满。同级队列里即使甲先排队，空位也先给乙。")
+    tokens(58, 200, ["甲", "甲", "甲", "甲", "乙", ""])
+    arrow(530, 224, 70)
+    tokens(624, 200, ["甲", "甲", "甲", "甲", "乙", "乙"])
+    row(336, "02   共享模型  ·  用户之间轮转，同一用户按入队顺序",
+        "甲在队首。每次拿到一个模型名额就轮到下一人。乙的请求全部派发后，甲继续使用空出的名额。")
+    tokens(58, 406, ["甲1", "甲2", "甲3"])
+    tokens(312, 406, ["乙1", "乙2"])
+    arrow(530, 430, 70)
+    tokens(624, 406, ["甲1", "乙1", "甲2", "乙2", "甲3"], gap=26)
+    row(542, "03   工具调用  ·  优先分给占用较少的用户",
+        "甲占 2 个槽，乙占 1 个，下一槽给乙。占用相同时，更久没拿到槽的用户优先。前后台调用共用这组槽。")
+    tokens(58, 612, ["甲", "甲", "乙", ""], width=103)
+    arrow(530, 636, 70)
+    tokens(624, 612, ["甲", "甲", "乙", "乙"], width=103)
+    f.save("scheduling-fairness-zh.svg")
+
+
 def stress():
-    folder = f"{ROOT}/bench/results/stress-2026-12-18"
-    with open(f"{folder}/steady.csv") as source:
-        mixed = [r for r in csv.DictReader(source) if r["model_limit"] == "32"]
-    users = []
-    with open(f"{folder}/runs.log") as source:
-        for line in source:
-            if line.startswith("users="):
-                heavy = int(dict(pair.split("=") for pair in line.split())["heavy"])
-            elif line.startswith("class=others "):
-                row = dict(pair.split("=") for pair in line.split())
-                users.append((heavy, int(row["wait_p50_ms"]), int(row["turns"])))
-    users.sort(key=lambda r: r[0])  # Keep repeat runs in log order.
+    folder = "bench/results/scheduling-2026-12-28"
+    with open(f"{ROOT}/{folder}/steady.log") as source:
+        mixed = [dict(pair.split("=") for pair in line.split())
+                 for line in source if line.startswith("command=")]
+    with open(f"{ROOT}/{folder}/cohorts.csv") as source:
+        users = [row for row in csv.DictReader(source)
+                 if row["group"] == "chat" and row["long_tool"] == "0"]
 
     def bars(name, title, sub, foot, headings, rows, limits, colors):
-        f = Figure(704, "OLLUPI   /   2026-12-18   ·   d1f258b   ·   Apple M6", title, sub,
-                   foot, "bench/results/stress-2026-12-18")
+        f = Figure(704, "OLLUPI   /   2026-12-28   ·   fc82499   ·   Apple M6", title, sub,
+                   foot, folder)
         f.card(PAD, 190, W - 2 * PAD, 426)
         f.highlight(108, 244, 113, GOLD, 12)
         for x, heading in zip((108, 358, 954), headings):
@@ -840,37 +919,38 @@ def stress():
                 f.add(f'<path d="M{x} {y}h426" stroke="{RULE}" stroke-width="2" stroke-dasharray="4 6"/>')
                 f.block(x, y - 13, 426 * value / limit, 26, color, r=3)
                 f.text(x + 526, y + 9, f"{value:,}", "h", "end", "font-size:28px")
-        f.save(f"bench-stress-{name}{suffix}.svg")
+        f.save(f"bench-scheduling-{name}{suffix}.svg")
 
     for zh, suffix in [(False, ""), (True, "-zh")]:
         def t(cn, en):
             return cn if zh else en
 
         bars("capacity",
-             t("并发从 128 增到 512，吞吐提高 5.5%，P99 增至 12.8 秒",
-               "From 128 to 512 sessions, throughput grew 5.5% and P99 reached 12.8 s"),
+             t("混合负载下的吞吐与整轮耗时", "Throughput and turn latency under mixed load"),
              t("32 个 Agent 槽位 · 32 路模拟模型 · 100 个工具槽位 · 每轮 3 次模型请求（250 ± 20 ms）和 2 次前台工具调用（100 ms）",
                "32 agent slots · 32 model permits · 100 tool slots · 3 simulated model calls (250 ± 20 ms) and 2 foreground tools (100 ms) per turn"),
-             t("单用户 · 每个会话 2 轮 · 前三档各取 3 次中位数，后两档各 1 次",
-               "One user · 2 turns per session · median of 3 runs through 128 sessions, one run each at 256 and 512"),
+             t("单用户 · 每个会话 2 轮 · 每档 1 次 · 直接调用 Host",
+               "One user · 2 turns per session · one run per setting · direct Host calls"),
              (t("并发会话", "Sessions"), t("吞吐（轮/秒）", "Throughput (turns/s)"), t("整轮耗时 P99（秒）", "Turn P99 (s)")),
-             [(r["conversations"], float(r["turns_per_s"]), float(r["p99_s"])) for r in mixed],
-             (45, 14), (BLUE, MINT))
+             [(r["c"], float(r["turns_per_s"]), float(r["p99_s"])) for r in mixed],
+             (45, 16), (BLUE, MINT))
         bars("users",
-             t("重负载用户的积压如何影响其他 8 名用户",
-               "How one busy account affected eight other users"),
-             t("每人 4 个会话，各有 4 路模型额度 · 重负载用户独享 16 路 · 32 个 Agent 槽位 · 默认窗口 1,024 · 每轮 1 次模拟请求（150 ± 20 ms）",
-               "4 sessions and 4 model permits per other user · 16 separate permits for the heavy user · 32 agent slots · 1,024 window · 1 simulated call (150 ± 20 ms)"),
-             t("只统计其他用户 · 自提交计至首次请求抵达模型 · 提交 8 秒后排空 · 最后一行为重复测量",
-               "Other users only · submission to first model request · 8 s of submissions plus drain · final row repeats the same load"),
-             (t("重负载用户会话", "Heavy sessions"), t("首次请求等待 P50（毫秒）", "Median wait (ms)"), t("完成轮数", "Completed turns")),
-             [(f"{h:,}" + (t("（复测）", " (repeat)") if i and h == users[i-1][0] else ""), ms, turns)
-              for i, (h, ms, turns) in enumerate(users)],
-             (1400, 1600), (CORAL, MINT))
+             t("4 名重用户持续提交时，其他 8 名用户的等待和完成量",
+               "Wait and completions for eight users alongside four heavy users"),
+             t("每名普通用户 4 个会话 · 独立额度按每名重用户 8 路、普通用户 4 路分配 · 共享额度为所有人共用 64 路",
+               "4 sessions per regular user · separate limits of 8 per heavy user and 4 per regular user, or one shared pool of 64"),
+             t("重用户提前 3 秒提交 · 等待从提交到首次模型请求抵达，含排空 · 完成量只计随后 8 秒",
+               "3 s head start · wait to first model request includes drain · completions counted over the next 8 s"),
+             (t("重用户会话", "Heavy load"), t("首次请求等待 P50（毫秒）", "Median wait (ms)"), t("8 秒内完成轮数", "Turns in 8 s")),
+             [(f'{r["heavy_users"]} × {r["sessions_each"]} ' +
+               (t("共享", "shared") if int(r["shared"]) else t("独立", "split")),
+               float(r["wait_p50_ms"]), int(r["completed_8s"])) for r in users],
+             (max(float(r["wait_p50_ms"]) for r in users) * 1.1, 1600), (CORAL, MINT))
 
 
 connections()
 message_path()
+scheduling()
 stress()
 architecture()
 comparison()

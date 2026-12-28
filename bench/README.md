@@ -49,35 +49,27 @@ See the [heartbeat and fault checks](results/conns-2026-12-18/README.md#连接�
 
 ## Asynchronous scheduling
 
-On 18 December 2026, snapshot `d1f258b` ran 23 tests serially on an Apple M6 (12 logical cores, 32 GiB, macOS 27.2.1, Go 1.27.5 arm64). Each used a fresh database and called the Host directly. The 22 runs with failure counters reported **0 failed turns and 0 HTTP 429 responses across 20,889 turns**, including probes. The 60 s soak is counted separately. [Full report in Chinese](results/stress-2026-12-18/README.md) · [Parameters and output](results/stress-2026-12-18/runs.log)
+On 28 December 2026, revision `fc82499` ran ten workloads on an Apple M6 with 32 GiB RAM. Each ran once with a fresh database and called the Host directly. The five throughput runs completed 1,984 turns and the five multi-user runs completed 21,780 turns including warm-up and drain. No turn failed and the simulated provider reported no HTTP 429 responses. Other processes were active on the machine. [Run conditions and reproduction](results/scheduling-2026-12-28/README.md)
 
 ### Throughput and tail latency
 
-One user ran two turns per session with 32 agent slots and 100 shared tool slots. Each turn made three simulated model requests (250 ± 20 ms each) and two foreground tool calls (100 ms each). Turn time runs from `App.Send` to `TurnEnded`. Each point through 128 sessions is the median of three runs at the 32-call limit. The other settings ran once each.
+One user ran two turns per session with 32 agent slots, 32 model permits and 100 tool slots. Each turn made three simulated model calls (250 ± 20 ms each) and two foreground tool calls (100 ms each). Turn time runs from `App.Send` to `TurnEnded`. [Commands and output](results/scheduling-2026-12-28/steady.log)
 
-![Throughput and turn P99 with 32 model permits](../docs/images/bench-stress-capacity.svg)
-
-At 32 permits, nominal model capacity is 32 ÷ (3 × 0.25) ≈ 42.7 turns/s. Holding **128 sessions** fixed and raising both client and provider limits from 32 to 64 to 128 yielded **38.5, 72.1 and 101.7 turns/s**. P99 fell from 3.5 to 2.0 to 1.5 s. [All seven settings](results/stress-2026-12-18/steady.csv)
+![Throughput and turn P99 with 32 model permits](../docs/images/bench-scheduling-capacity.svg)
 
 ### Shared session limit
 
-Eight users kept four sessions each with four model permits apiece. One heavy user had 16 separate permits. The driver submitted work for 8 s, then drained it. Each turn made one simulated call (150 ± 20 ms). Wait measures submission to the first request reaching the provider.
+Four heavy users started three seconds before eight other users with four sessions each. All users then submitted for eight seconds. Each turn made one simulated model call (150 ± 20 ms). The chart counts completions for the eight regular users during those eight seconds. Wait runs from submission to arrival at the provider and includes turns that finished during drain.
 
-![Median wait and completed turns for the eight other users as the heavy account grows](../docs/images/bench-stress-users.svg)
+![Wait and completions with separate quotas and one shared pool](../docs/images/bench-scheduling-users.svg)
 
-Waiting for a model frees an agent slot while retaining ownership of the session. In the historical run with 1,152 heavy sessions and both limits at 1,024, the other users waited 1,325 ms at the median and 1,306 ms on repeat. The [first diagnostic build](results/stress-2026-12-18/window.log) raised both limits to 1,280.
+The default Host holds up to 1,024 ready and 1,280 owned sessions. A session waiting for a model retains ownership and releases its agent slot. With a shared model client the scheduler rotates among users. At 512 sessions per heavy user, the regular users waited 55.2 ms at the median and 2,775.1 ms at P99. [All cohorts](results/scheduling-2026-12-28/cohorts.csv)
 
-A [follow-up comparison](results/owner-limit-2026-12-18.txt) kept the ready queue at 1,024 and changed only the ownership limit within each pair. Other users' median waits fell from 1,287 to 7 ms and from 1,334 to 7 ms. The defaults now allow 1,024 ready and 1,280 owned sessions. A single user can still exhaust the larger limit.
+### Long foreground tools
 
-### Burst, slow tools and sustained load
+Four users kept 12 sessions each running 4 s tools. Four others used 50 ms tools and four more sent chat requests only. The tool pool allowed 16 calls in total and 12 per user. The short-tool group completed 286 turns in eight seconds. End-to-end latency for this group was 369.7 ms at the median and 1,605.1 ms at P99.
 
-- [Burst timeline](results/stress-2026-12-18/burst-4096.csv) — 4,096 sessions, one simulated call each (150 ± 20 ms), 32 permits and no tools. Submission took 2.07 s of the 20.4 s total. Main requests averaged 201.0 turns/s with an 18.1 s P99. The historical v0.35.19 capacity sweep below used a different workload and machine.
-- **Long tools** — 16 users issued 256 calls of 1.5 s each, sharing 100 tool slots and 64 model permits. A separate user’s probes reached the model after a median 17 ms with foreground tools and 16 ms with background tools. Median end-to-end times were 1.2 and 1.1 s respectively. Each mode ran once.
-- [60 s soak](results/stress-2026-12-18/soak.csv) — 128 mixed sessions, replaced after eight turns, with 32 model permits. Six samples recorded 2,432 ended turns (40.5/s) and 70–77 MiB RSS including the driver. This short run excludes the final drain and cannot establish long-term memory stability.
-
-### Earlier scheduler experiments
-
-[Queue reads and tool concurrency](results/async-2026-12-17/README.md) compares the initial asynchronous scheduler with the buffered handoff and incremental queue implementation. The report includes the [raw follow-up runs](results/async-2026-12-17/queue-update.log) and the previous default limits.
+[Archived burst and soak measurements](results/stress-2026-12-18/README.md) · [Earlier scheduler experiments](results/async-2026-12-17/README.md)
 
 ## v0.35.41 repeated fairness experiment
 

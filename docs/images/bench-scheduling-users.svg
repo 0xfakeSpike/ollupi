@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 704" width="1600" height="704" stroke-linecap="round" stroke-linejoin="round">
+<title>Wait and completions for eight users alongside four heavy users</title>
+<defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse"><rect width="15" height="15" fill="#fffbef"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#fffbef"/><path d="M0 0V10" stroke="#b7c5d2" stroke-width="3"/></pattern><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 1L9 5L0 9L2 5Z" fill="#202b39"/></marker></defs>
+<rect width="1600" height="704" fill="url(#paper)"/>
+<style>text { font-family: "Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif; fill: #202b39; font-weight: 600 }</style>
+<style>
+.eyebrow { font-size:17px; letter-spacing:2px }
+.title { font-size:34px; font-weight:700 }
+.sub, .hs { font-size:19px }
+.kpi { font-size:42px; font-weight:700 }
+.unit, .h { font-size:22px; font-weight:700 }
+.cap, .b, .lab, .val { font-size:17px }
+.sub, .cap, .s, .tick, .foot { fill:#475664 }
+.s, .chip, .foot { font-size:15px }
+.tick { font-size:16px }
+.code { font-family:ui-monospace, 'SF Mono', Menlo, monospace }
+</style>
+<g transform="translate(112 78) scale(1.04)">
+<g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
+<path fill="#ffe0a3" stroke="none" d="M54 21L59 10L62 22Z"/>
+<path fill="#ecaa63" d="M23 94Q9 89 16 72Q21 62 34 54L31 52Q37 48 40 40
+ Q35 26 32 9Q32 4 37 7Q46 12 52 21Q67 18 74 30L90 35Q97 38 90 44
+ Q85 48 74 49Q67 56 68 69L71 86Q77 87 76 92Q76 96 70 96H63Q59 96 59 91
+ Q58 97 53 97H27Z"/>
+<path fill="#423851" stroke="none" d="M15 81Q12 67 36 54L34 52Q40 46 41 38L48 40
+ Q49 51 38 62Q24 73 22 86Z"/>
+<path fill="#fff1ce" stroke="none" d="M37 12Q42 15 48 24L41 28Z
+ M50 44Q62 45 75 39L89 39Q90 45 73 48Q62 58 67 82Q53 74 55 62L50 65Q54 53 50 44Z"/>
+<path fill="none" d="M59 91L57 75M45 70Q53 77 47 87Q54 86 55 92" stroke-width="2.2"/>
+<path fill="#edab65" d="M20 76Q5 74 5 85Q5 97 24 99Q41 101 51 94
+ Q55 90 51 87Q49 85 43 86Q27 89 20 76Z"/>
+<path fill="#423851" stroke="none" d="M37 88L43 87Q51 85 51 90Q52 94 36 97L39 93L35 93Z"/>
+<path fill="none" stroke="#fff7dc" stroke-width="2.8" d="M12 83Q14 80 18 81M46 31L48 30M52 28Q56 26 59 26"/>
+<path fill="none" stroke="#70533e" stroke-width="1.6" d="M30 76L33 72M34 78L38 73M38 79L41 75"/>
+<ellipse cx="58" cy="43" rx="5" ry="2.6" fill="#f77d56" stroke="none"/>
+<ellipse cx="67" cy="34" rx="4.2" ry="5.3" fill="#202b39" stroke="none"/>
+<circle cx="68.3" cy="32.1" r="1.45" fill="white" stroke="none"/>
+<path fill="#202b39" stroke-width="1.8" d="M86 35Q96 34 93 40L90 42Q84 40 86 35Z"/>
+<path fill="none" stroke-width="2.1" d="M71 43Q76 47 82 42"/>
+<path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
+</g></g>
+<path d="M191 58q37.5 -4 75 -1" stroke="#9cd5ff" stroke-width="13" fill="none"/>
+<text class="eyebrow" x="189.0" y="59.0" text-anchor="start">OLLUPI   /   2026-12-28   ·   fc82499   ·   Apple M6</text>
+<text class="title" x="189.0" y="106.0" text-anchor="start">Wait and completions for eight users alongside four heavy users</text>
+<text class="sub" x="72.0" y="152.0" text-anchor="start">4 sessions per regular user · separate limits of 8 per heavy user and 4 per regular user, or one shared pool of 64</text>
+<path d="M72 644q730 -3 1456 0" fill="none" stroke="#475664" stroke-width="1.8"/>
+<text class="foot" x="72.0" y="676.0" text-anchor="start">3 s head start · wait to first model request includes drain · completions counted over the next 8 s</text>
+<text class="foot" x="1528.0" y="676.0" text-anchor="end" style="font-family:ui-monospace, 'SF Mono', Menlo, monospace">bench/results/scheduling-2026-12-28</text>
+<rect x="76" y="195" width="1456" height="426" rx="14" fill="#202b39" opacity=".12"/>
+<rect x="72" y="190" width="1456" height="426" rx="14" fill="#fffef8" stroke="#202b39" stroke-width="2"/>
+<path d="M1494 608l6 -8m2 8l8 -11m0 11l6 -8" fill="none" stroke="#556370" stroke-width="1.6"/>
+<path d="M108 244q56.5 -4 113 -1" stroke="#ffc451" stroke-width="12" fill="none"/>
+<text class="h" x="108.0" y="244.0" text-anchor="start" style="font-size:26px">Heavy load</text>
+<text class="h" x="358.0" y="244.0" text-anchor="start" style="font-size:26px">Median wait (ms)</text>
+<text class="h" x="954.0" y="244.0" text-anchor="start" style="font-size:26px">Turns in 8 s</text>
+<text class="hs" x="108.0" y="313.0" text-anchor="start" style="font-size:26px">4 × 512 split</text>
+<path d="M358 304h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="358.00" y="291" width="240.43" height="26" rx="3" fill="#ff875a" stroke="#202b39" stroke-width="2.40"/>
+<path d="M364 303v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M575.4 302l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M370 316v-5M382 316v-5M394 316v-5M406 316v-5M418 316v-9M430 316v-5M442 316v-5M454 316v-5M466 316v-5M478 316v-9M490 316v-5M502 316v-5M514 316v-5M526 316v-5M538 316v-9M550 316v-5M562 316v-5M574 316v-5M586 316v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="884.0" y="313.0" text-anchor="end" style="font-size:28px">50.1</text>
+<path d="M954 304h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="954.00" y="291" width="265.98" height="26" rx="3" fill="#91e4c3" stroke="#202b39" stroke-width="2.40"/>
+<path d="M960 303v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M1197.0 302l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M966 316v-5M978 316v-5M990 316v-5M1002 316v-5M1014 316v-9M1026 316v-5M1038 316v-5M1050 316v-5M1062 316v-5M1074 316v-9M1086 316v-5M1098 316v-5M1110 316v-5M1122 316v-5M1134 316v-9M1146 316v-5M1158 316v-5M1170 316v-5M1182 316v-5M1194 316v-9M1206 316v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="1480.0" y="313.0" text-anchor="end" style="font-size:28px">999</text>
+<text class="hs" x="108.0" y="379.0" text-anchor="start" style="font-size:26px">4 × 768 split</text>
+<path d="M358 370h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="358.00" y="357" width="212.59" height="26" rx="3" fill="#ff875a" stroke="#202b39" stroke-width="2.40"/>
+<path d="M364 369v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M547.6 368l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M370 382v-5M382 382v-5M394 382v-5M406 382v-5M418 382v-9M430 382v-5M442 382v-5M454 382v-5M466 382v-5M478 382v-9M490 382v-5M502 382v-5M514 382v-5M526 382v-5M538 382v-9M550 382v-5M562 382v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="884.0" y="379.0" text-anchor="end" style="font-size:28px">44.3</text>
+<path d="M954 370h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="954.00" y="357" width="194.63" height="26" rx="3" fill="#91e4c3" stroke="#202b39" stroke-width="2.40"/>
+<path d="M960 369v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M1125.6 368l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M966 382v-5M978 382v-5M990 382v-5M1002 382v-5M1014 382v-9M1026 382v-5M1038 382v-5M1050 382v-5M1062 382v-5M1074 382v-9M1086 382v-5M1098 382v-5M1110 382v-5M1122 382v-5M1134 382v-9" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="1480.0" y="379.0" text-anchor="end" style="font-size:28px">731</text>
+<text class="hs" x="108.0" y="445.0" text-anchor="start" style="font-size:26px">4 × 512 shared</text>
+<path d="M358 436h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="358.00" y="423" width="264.90" height="26" rx="3" fill="#ff875a" stroke="#202b39" stroke-width="2.40"/>
+<path d="M364 435v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M599.9 434l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M370 448v-5M382 448v-5M394 448v-5M406 448v-5M418 448v-9M430 448v-5M442 448v-5M454 448v-5M466 448v-5M478 448v-9M490 448v-5M502 448v-5M514 448v-5M526 448v-5M538 448v-9M550 448v-5M562 448v-5M574 448v-5M586 448v-5M598 448v-9M610 448v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="884.0" y="445.0" text-anchor="end" style="font-size:28px">55.2</text>
+<path d="M954 436h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="954.00" y="423" width="155.49" height="26" rx="3" fill="#91e4c3" stroke="#202b39" stroke-width="2.40"/>
+<path d="M960 435v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M1086.5 434l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M966 448v-5M978 448v-5M990 448v-5M1002 448v-5M1014 448v-9M1026 448v-5M1038 448v-5M1050 448v-5M1062 448v-5M1074 448v-9M1086 448v-5M1098 448v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="1480.0" y="445.0" text-anchor="end" style="font-size:28px">584</text>
+<text class="hs" x="108.0" y="511.0" text-anchor="start" style="font-size:26px">4 × 768 shared</text>
+<path d="M358 502h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="358.00" y="489" width="387.27" height="26" rx="3" fill="#ff875a" stroke="#202b39" stroke-width="2.40"/>
+<path d="M364 501v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M722.3 500l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M370 514v-5M382 514v-5M394 514v-5M406 514v-5M418 514v-9M430 514v-5M442 514v-5M454 514v-5M466 514v-5M478 514v-9M490 514v-5M502 514v-5M514 514v-5M526 514v-5M538 514v-9M550 514v-5M562 514v-5M574 514v-5M586 514v-5M598 514v-9M610 514v-5M622 514v-5M634 514v-5M646 514v-5M658 514v-9M670 514v-5M682 514v-5M694 514v-5M706 514v-5M718 514v-9M730 514v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="884.0" y="511.0" text-anchor="end" style="font-size:28px">80.7</text>
+<path d="M954 502h426" stroke="#bfc5c1" stroke-width="2" stroke-dasharray="4 6"/>
+<rect x="954.00" y="489" width="146.97" height="26" rx="3" fill="#91e4c3" stroke="#202b39" stroke-width="2.40"/>
+<path d="M960 501v-6h24" fill="none" stroke="white" stroke-width="3"/>
+<path d="M1078.0 500l4 -6m2 6l4 -6m2 6l4 -6" stroke="#475664" stroke-width="1.5"/>
+<path d="M966 514v-5M978 514v-5M990 514v-5M1002 514v-5M1014 514v-9M1026 514v-5M1038 514v-5M1050 514v-5M1062 514v-5M1074 514v-9M1086 514v-5" stroke="#202b39" stroke-width="1.3"/>
+<text class="h" x="1480.0" y="511.0" text-anchor="end" style="font-size:28px">552</text>
+</svg>

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" stroke-linecap="round" stroke-linejoin="round">
+<title>两名用户同时排队，谁先拿到名额？</title>
+<defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse"><rect width="15" height="15" fill="#fffbef"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#fffbef"/><path d="M0 0V10" stroke="#b7c5d2" stroke-width="3"/></pattern><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 1L9 5L0 9L2 5Z" fill="#202b39"/></marker></defs>
+<rect width="1200" height="780" fill="url(#paper)"/>
+<style>text { font-family: "Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif; fill: #202b39; font-weight: 600 }</style>
+<desc>三个独立示例。蓝色代表甲，绿色代表乙，虚线框表示空位。正在执行的调用会继续运行。</desc>
+<g transform="translate(72 62) scale(0.86)">
+<g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
+<path fill="#ffe0a3" stroke="none" d="M54 21L59 10L62 22Z"/>
+<path fill="#ecaa63" d="M23 94Q9 89 16 72Q21 62 34 54L31 52Q37 48 40 40
+ Q35 26 32 9Q32 4 37 7Q46 12 52 21Q67 18 74 30L90 35Q97 38 90 44
+ Q85 48 74 49Q67 56 68 69L71 86Q77 87 76 92Q76 96 70 96H63Q59 96 59 91
+ Q58 97 53 97H27Z"/>
+<path fill="#423851" stroke="none" d="M15 81Q12 67 36 54L34 52Q40 46 41 38L48 40
+ Q49 51 38 62Q24 73 22 86Z"/>
+<path fill="#fff1ce" stroke="none" d="M37 12Q42 15 48 24L41 28Z
+ M50 44Q62 45 75 39L89 39Q90 45 73 48Q62 58 67 82Q53 74 55 62L50 65Q54 53 50 44Z"/>
+<path fill="none" d="M59 91L57 75M45 70Q53 77 47 87Q54 86 55 92" stroke-width="2.2"/>
+<path fill="#edab65" d="M20 76Q5 74 5 85Q5 97 24 99Q41 101 51 94
+ Q55 90 51 87Q49 85 43 86Q27 89 20 76Z"/>
+<path fill="#423851" stroke="none" d="M37 88L43 87Q51 85 51 90Q52 94 36 97L39 93L35 93Z"/>
+<path fill="none" stroke="#fff7dc" stroke-width="2.8" d="M12 83Q14 80 18 81M46 31L48 30M52 28Q56 26 59 26"/>
+<path fill="none" stroke="#70533e" stroke-width="1.6" d="M30 76L33 72M34 78L38 73M38 79L41 75"/>
+<ellipse cx="58" cy="43" rx="5" ry="2.6" fill="#f77d56" stroke="none"/>
+<ellipse cx="67" cy="34" rx="4.2" ry="5.3" fill="#202b39" stroke="none"/>
+<circle cx="68.3" cy="32.1" r="1.45" fill="white" stroke="none"/>
+<path fill="#202b39" stroke-width="1.8" d="M86 35Q96 34 93 40L90 42Q84 40 86 35Z"/>
+<path fill="none" stroke-width="2.1" d="M71 43Q76 47 82 42"/>
+<path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
+</g></g>
+<path d="M139 54q57.0 -4 114 -1" stroke="#ffc451" stroke-width="16" fill="none"/>
+<text class="title" x="136.0" y="56.0" text-anchor="start" style="font-size:32px;font-weight:700">两名用户同时排队，谁先拿到名额？</text>
+<text class="subtitle" x="138.0" y="94.0" text-anchor="start" style="font-size:20px;fill:#475664">三个独立示例。蓝色代表甲，绿色代表乙，虚线框表示空位。正在执行的调用会继续运行。</text>
+<rect x="32" y="130" width="1136" height="190" rx="9" fill="#fffef8" stroke="#8296a2" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="58.0" y="174.0" text-anchor="start" style="font-size:26px;fill:#202b39">01   会话接管  ·  先分配软份额，再借出空位</text>
+<text class="label" x="58.0" y="293.0" text-anchor="start" style="font-size:20px;fill:#475664">接管上限为 6，甲乙各分 3 个。甲已借用 1 个，乙还没用满。同级队列里即使甲先排队，空位也先给乙。</text>
+<rect x="58" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="91.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="134" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="167.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="210" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="243.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="286" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="319.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="362" y="200" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="395.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+<rect x="438" y="200" width="66" height="48" rx="9" fill="#fffbef" stroke="#475664" stroke-width="2" stroke-dasharray="5 5"/>
+<text class="label" x="471.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">空</text>
+<path d="M530 224h70" fill="none" stroke="#202b39" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="624" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="657.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="700" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="733.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="776" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="809.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="852" y="200" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="885.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="928" y="200" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="961.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+<rect x="1004" y="200" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="1037.0" y="231.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+<rect x="32" y="336" width="1136" height="190" rx="9" fill="#fffef8" stroke="#8296a2" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="58.0" y="380.0" text-anchor="start" style="font-size:26px;fill:#202b39">02   共享模型  ·  用户之间轮转，同一用户按入队顺序</text>
+<text class="label" x="58.0" y="499.0" text-anchor="start" style="font-size:20px;fill:#475664">甲在队首。每次拿到一个模型名额就轮到下一人。乙的请求全部派发后，甲继续使用空出的名额。</text>
+<rect x="58" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="91.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲1</text>
+<rect x="134" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="167.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲2</text>
+<rect x="210" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="243.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲3</text>
+<rect x="312" y="406" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="345.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙1</text>
+<rect x="388" y="406" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="421.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙2</text>
+<path d="M530 430h70" fill="none" stroke="#202b39" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="624" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="657.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲1</text>
+<rect x="716" y="406" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="749.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙1</text>
+<rect x="808" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="841.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲2</text>
+<rect x="900" y="406" width="66" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="933.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙2</text>
+<rect x="992" y="406" width="66" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="1025.0" y="437.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲3</text>
+<rect x="32" y="542" width="1136" height="190" rx="9" fill="#fffef8" stroke="#8296a2" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="58.0" y="586.0" text-anchor="start" style="font-size:26px;fill:#202b39">03   工具调用  ·  优先分给占用较少的用户</text>
+<text class="label" x="58.0" y="705.0" text-anchor="start" style="font-size:20px;fill:#475664">甲占 2 个槽，乙占 1 个，下一槽给乙。占用相同时，更久没拿到槽的用户优先。前后台调用共用这组槽。</text>
+<rect x="58" y="612" width="103" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="109.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="171" y="612" width="103" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="222.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="284" y="612" width="103" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="335.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+<rect x="397" y="612" width="103" height="48" rx="9" fill="#fffbef" stroke="#475664" stroke-width="2" stroke-dasharray="5 5"/>
+<text class="label" x="448.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">空</text>
+<path d="M530 636h70" fill="none" stroke="#202b39" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="624" y="612" width="103" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="675.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="737" y="612" width="103" height="48" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="788.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">甲</text>
+<rect x="850" y="612" width="103" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="901.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+<rect x="963" y="612" width="103" height="48" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
+<text class="label" x="1014.5" y="643.0" text-anchor="middle" style="font-size:21px;fill:#202b39">乙</text>
+</svg>

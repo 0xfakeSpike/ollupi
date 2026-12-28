@@ -1,0 +1,212 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"github.com/ollupi/ollupi/host"
+	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/tool"
+	"github.com/ollupi/ollupi/tool/kit"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type toolClock struct {
+	work
+	mu    sync.Mutex
+	calls map[string][2]time.Time
+}
+
+func (t *toolClock) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
+	at := time.Now()
+	r, err := t.work.Invoke(ctx, c)
+	token, _ := c.Arguments["token"].(string)
+	t.mu.Lock()
+	t.calls[token] = [2]time.Time{at, time.Now()}
+	t.mu.Unlock()
+	return r, err
+}
+
+func users(args []string) {
+	fs := flag.NewFlagSet("users", flag.ExitOnError)
+	nh := fs.Int("h", 4, "heavy accounts")
+	n := fs.Int("n", 512, "threads per heavy account")
+	calls := fs.Int("hc", 8, "per heavy model capacity")
+	shared := fs.Int("shared", 0, "one client for all accounts if positive")
+	long := fs.Duration("long", 0, "heavy tool duration, enables mixed probes")
+	task := fs.Int("slots", 16, "tool slots")
+	cap := fs.Int("cap", 0, "per-user tool slots (0 follows overall limit)")
+	warm := fs.Duration("warm", 3*time.Second, "heavy head start")
+	dur := fs.Duration("d", 8*time.Second, "probe duration")
+	fs.Parse(args)
+	if *cap == 0 {
+		*cap = *task
+	}
+	var ids []string
+	for i := range *nh {
+		ids = append(ids, fmt.Sprintf("H%d", i))
+	}
+	for i := range 8 {
+		u := "P"
+		if *long > 0 && i >= 4 {
+			u = "T"
+		}
+		ids = append(ids, fmt.Sprintf("%s%d", u, i))
+	}
+	var mu sync.Mutex
+	first := map[string]time.Time{}
+	keys := map[string]*quota{}
+	total := *nh**calls + 32
+	if *shared > 0 {
+		total = *shared
+	}
+	p := &provider{latency: 150 * time.Millisecond, jitter: 20 * time.Millisecond, limit: total, keys: keys,
+		arrived: func(ask string) {
+			mu.Lock()
+			if _, ok := first[ask]; !ok {
+				first[ask] = time.Now()
+			}
+			mu.Unlock()
+		},
+		next: func(ask string, answered int) (string, string) {
+			if *long > 0 && answered == 0 && (strings.HasPrefix(ask, "H") || strings.HasPrefix(ask, "T")) {
+				d := long.Seconds()
+				if strings.HasPrefix(ask, "T") {
+					d = 0.05
+				}
+				return "bench__work", fmt.Sprintf(`{"seconds":%g,"token":%q}`, d, ask)
+			}
+			return "", ""
+		}}
+	srv := httptest.NewServer(p)
+	defer srv.Close()
+	http.DefaultTransport.(*http.Transport).MaxIdleConnsPerHost = total
+	clients := map[string]llm.Client{}
+	set := func(u string, k int) {
+		keys[u] = &quota{limit: int64(k)}
+		clients[u] = llm.NewOpenAI(srv.URL, u, k, map[string]llm.Limits{"fake": {Context: 200000, Output: 32000}})
+	}
+	if *shared > 0 {
+		set("pool", total)
+	}
+	for _, u := range ids {
+		if *shared > 0 {
+			clients[u] = clients["pool"]
+		} else if u[0] == 'H' {
+			set(u, *calls)
+		} else {
+			set(u, 4)
+		}
+	}
+	dir := tempHome()
+	defer os.RemoveAll(dir)
+	tc := &toolClock{calls: map[string][2]time.Time{}}
+	e := newEngine(host.Config{Home: dir, ClientFor: func(u, _ string) (llm.Client, error) {
+		if cl := clients[u]; cl != nil {
+			return cl, nil
+		}
+		return nil, fmt.Errorf("unknown user %q", u)
+	},
+		Tools: []kit.Provider{tc}, Slots: 32, TaskSlots: *task, UserTaskSlots: *cap})
+	for _, u := range ids {
+		e.addUser(u)
+	}
+	tr := newTracker()
+	e.Store.Feed().SubscribeAll(tr.on)
+	e.run()
+	type conv struct {
+		u, id string
+		i     int
+	}
+	var convs []conv
+	for i := 0; i < max(*n, 4); i++ {
+		for _, u := range ids {
+			if u[0] == 'H' && i >= *n || u[0] != 'H' && i >= 4 {
+				continue
+			}
+			id := e.newThread(u)
+			convs = append(convs, conv{u, id, i})
+			tr.mu.Lock()
+			tr.done[id] = make(chan struct{}, 1)
+			tr.mu.Unlock()
+		}
+	}
+	type item struct{ ask, id string }
+	var sent []item
+	var wg sync.WaitGroup
+	type sample struct {
+		Ms                                     int64
+		Owned, Ready, WaitM, RunM, WaitT, RunT int
+		Disk                                   bool
+	}
+	var samples []sample
+	begin := time.Now()
+	probe := begin.Add(*warm)
+	end := probe.Add(*dur)
+	sampled := make(chan struct{})
+	go func() {
+		defer close(sampled)
+		tk := time.NewTicker(20 * time.Millisecond)
+		defer tk.Stop()
+		for t := range tk.C {
+			if t.After(end) {
+				return
+			}
+			a, b := e.SchedulerStats()
+			samples = append(samples, sample{t.Sub(begin).Milliseconds(), a.Owned, a.Ready, a.WaitingModel, a.RunningModel, b.WaitingTool, b.RunningTool, a.Backlog})
+		}
+	}()
+	for _, cv := range convs {
+		wg.Go(func() {
+			if cv.u[0] != 'H' {
+				time.Sleep(time.Until(probe))
+			}
+			for k := 0; time.Now().Before(end); k++ {
+				ask := fmt.Sprintf("%s#%d#%d", cv.u, cv.i, k)
+				id := tr.start(e, cv.u, cv.id, ask)
+				mu.Lock()
+				sent = append(sent, item{ask, id})
+				mu.Unlock()
+				select {
+				case <-tr.done[cv.id]:
+				case <-time.After(100 * time.Second):
+					log.Fatal("turn timeout ", ask)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	<-sampled
+	elapsed := time.Since(begin).Milliseconds()
+	e.stop()
+	type record struct {
+		Tag                                string
+		Start, Model, Finish, Tool, Return int64
+	}
+	var records []record
+	ms := func(t time.Time) int64 {
+		if t.IsZero() {
+			return -1
+		}
+		return t.Sub(begin).Microseconds()
+	}
+	for _, v := range sent {
+		t := tc.calls[v.ask]
+		records = append(records, record{v.ask, ms(tr.startedAt[v.id]), ms(first[v.ask]), ms(tr.endedAt[v.id]), ms(t[0]), ms(t[1])})
+	}
+	peaks := map[string]int64{}
+	for k, q := range keys {
+		peaks[k] = q.peak.Load()
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{
+		"cmd": os.Args[1:], "warm_ms": warm.Milliseconds(), "duration_ms": dur.Milliseconds(), "elapsed_ms": elapsed, "peak": p.peak.Load(), "keys": peaks, "failed": tr.failed.Load(), "refused": p.refused.Load(), "requests": p.requests.Load(), "tools": len(tc.calls), "samples": samples, "turns_us": records}); err != nil {
+		log.Fatal(err)
+	}
+}

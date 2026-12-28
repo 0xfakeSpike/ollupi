@@ -37,13 +37,11 @@ At 90,000 connections the gateway recorded 143 heartbeat timeout closures. Most 
 
 ## Asynchronous scheduling under load
 
-With 32 agent slots and 32 concurrent simulated model calls, increasing concurrency from 128 to 512 sessions raised throughput from **38.5 to 40.6 turns/s**. Turn P99 rose from **3.5 to 12.8 seconds**. Each turn made three simulated model requests and two foreground tool calls.
+With 32 agent slots and 32 concurrent simulated model calls, 512 sessions running two turns each reached **38.0 turns/s** with a **14.5 s turn P99**. Each turn made three simulated model requests and two foreground tool calls. The driver called the Host directly on an Apple M6.
 
-![Throughput and turn P99 at 32 to 512 concurrent sessions](docs/images/bench-stress-capacity.svg)
+![Throughput and turn P99 at 32 to 512 concurrent sessions](docs/images/bench-scheduling-capacity.svg)
 
-[18 December 2026 results](bench/README.md#asynchronous-scheduling) · [Raw runs](bench/results/stress-2026-12-18/runs.log) · [Historical suite](bench/results/v0.35.19/README.md)
-
-These runs used snapshot `d1f258b` on an Apple M6 and called the Host directly. A separate burst of 4,096 sessions finished in 20.4 seconds with one simulated request per session and no tools. The v0.35.19 run on an Apple M1 used a multi-step workload, so the rates are not directly comparable.
+[Scheduling policy in Chinese](docs/scheduling.md) · [Multi-user results](bench/README.md#shared-session-limit) · [28 December 2026 run log](bench/results/scheduling-2026-12-28/steady.log)
 
 ## Choose an integration
 
@@ -77,6 +75,6 @@ Standalone startup also requires an external sandbox. A new catalog is empty. An
 
 ## Evaluation
 
-[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user experiment](bench/README.md#shared-session-limit) shows how a shared session limit affects wait times. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
+[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user measurements](bench/results/scheduling-2026-12-28/cohorts.csv) track wait to first model request and end-to-end turn latency. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
 
 [Documentation](https://ollupi.app/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

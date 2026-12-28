@@ -23,13 +23,13 @@
 
 ### 异步调度压测
 
-[调度算法与排队诊断](scheduling.md)说明当前版本如何分配会话、模型和工具名额。下图记录历史版本的测量结果。
+[调度算法与排队诊断](scheduling.md)说明会话、模型和工具如何分配名额。[多用户调度实测](performance.md#多用户调度)列出普通用户的首次请求等待、整轮延迟和完成量。
 
-[2026-12-18 压测报告](../bench/results/stress-2026-12-18/README.md)包含混合负载、突发提交、长工具和持续运行数据。读图时区分整轮耗时和首次模型请求前的等待。下图只看其他 8 名用户的等待和完成轮数，重负载用户单独使用 16 路模型额度。
+![4 名重用户持续提交时，8 名普通用户首次请求等待中位数和 8 秒内完成轮数](images/bench-scheduling-users-zh.svg)
 
-![默认窗口下，重负载用户从 960 增至 1,152 个会话，其他用户首次请求等待中位数从 7 增至 1,325 毫秒](images/bench-stress-users-zh.svg)
+[2026-12-28 测量条件与复现](../bench/results/scheduling-2026-12-28/README.md) · [混合负载日志](../bench/results/scheduling-2026-12-28/steady.log) · [多用户分组数据](../bench/results/scheduling-2026-12-28/cohorts.csv)
 
-在仓库根目录运行 `python3 docs/images/figures.py` 可重新生成中英文图表。脚本只依赖 Python 标准库，从[连接数采样](../bench/results/conns-2026-12-18/ladder.log)、[混合负载汇总](../bench/results/stress-2026-12-18/steady.csv)和[调度日志](../bench/results/stress-2026-12-18/runs.log)读取本轮数据。队列图和心跳诊断图单独维护。
+在仓库根目录运行 `python3 docs/images/figures.py` 可从归档数据重新生成中英文压测图表。脚本只依赖 Python 标准库。
 
 ## 改动后的检查
 
