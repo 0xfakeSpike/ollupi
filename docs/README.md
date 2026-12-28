@@ -1,40 +1,21 @@
 # Ollupi 开发地图
 
-先读[多用户调度、持久化和分片恢复的设计](https://ollupi.app/zh/intro/why)。[开发手记](https://ollupi.app/zh/journal/)按问题整理提交、测试与原始测量。
+[双语文档站](https://ollupi.app/zh/architecture/) · [English](https://ollupi.app/architecture/) · [文档源码](https://github.com/ollupi/ollupi-docs) · [开发手记](https://ollupi.app/zh/journal/)
 
-排查一条消息时，先拿到会话 ID 和轮次 ID。用同一身份重读会话，把“服务端有记录”和“客户端没收到通知”分开。以下路径从仓库根目录算起。
+排查消息时，先用同一身份重读会话，记录会话 ID 和轮次 ID。确认服务端已提交后，再查客户端通知和调度状态。
 
-| 问题 | 先看哪里 | 检查什么 |
+| 问题 | 阅读入口 | 源码与记录 |
 |---|---|---|
-| 首条消息没发出去或重复出现 | [网关](../gateway/threads.go) → [创建会话](../app/threads.go) → [提交轮次](../app/turns.go) | UUID、请求键和提交事务，详见[生命周期](lifecycle.md) |
-| 已写入却没有执行 | [事件流](event-flow.md) → [调度算法](scheduling.md) → [实现](../schedule/) | 当前轮次的等待条件、排队、用户上限和运行槽位 |
-| 模型没有看到刚才的内容 | [模型请求](../run/model.go) → [窗口](../prompt/window.go) | 本次选取的记忆、已加载工具、摘要覆盖边界和新附件 |
-| 工具卡住或审批意外 | [工具](../run/tools.go) → [策略](../policy/) → [环境](../environment/) | 策略判定、工具开始记录、设备连接与实际沙箱 |
-| 重启后状态不符 | [存储架构](architecture.md) → [会话状态](../conversation/) → [SQLite](../store/sqlite/) | 已提交的轮次、条目与模型响应、未完成工具是否有外部副作用 |
-| 部署无法启动 | [运行手册](serve.md) → [启动配置](../cmd/ollupi/sandboxes.go) | 服务目录、部署库、默认提供者和密钥来源 |
+| 首次发送、插话和重连 | [事件流](https://ollupi.app/zh/engine/event-flow) · [生命周期约束](lifecycle.md) | [网关](../gateway/threads.go) · [会话](../app/threads.go) · [轮次](../app/turns.go) |
+| 消息已写入却没执行 | [调度粒度与隔离](https://ollupi.app/zh/engine/scheduling) · [多用户实测](https://ollupi.app/zh/runtime#cohorts) | [调度器](../schedule/) · [容量和限额](../host/host.go) |
+| 上下文、权限和工具 | [上下文](https://ollupi.app/zh/engine/context) · [工具系统](https://ollupi.app/zh/engine/tools) | [请求](../run/model.go) · [窗口](../prompt/window.go) · [调用](../run/tools.go) · [策略](../policy/) |
+| 子任务与报告 | [计划与派发](https://ollupi.app/zh/engine/delegation) · [本地实施记录](plan.md) | [计划校验](../run/plan.go) · [结束与报告](../run/end.go) |
+| 重启后状态不符 | [引擎架构](https://ollupi.app/zh/engine/architecture) · [持久化与恢复](https://ollupi.app/zh/engine/persistence) | [会话状态](../conversation/) · [SQLite](../store/sqlite/) |
+| 网关启动失败 | [服务参数](https://ollupi.app/zh/operate/serve) · [执行环境](https://ollupi.app/zh/operate/providers) | [启动配置](../cmd/ollupi/sandboxes.go) · [launchd 示例](../examples/launchd/) |
+| 复现评测 | [评测方法](https://ollupi.app/zh/benchmarks/method) · [评测总览](https://ollupi.app/zh/eval/) | [运行时压测](../bench/README.md) · [任务评测](../eval/README.md) |
 
-## 性能评测
+## 修改后检查
 
-[评测方法与复现命令](performance.md)区分两类问题。[bench](../bench/README.md) 测运行时容量和延迟，[eval](../eval/README.md) 测实际任务通过率和每次通过的消耗。
+在引擎根目录执行 `go test -tags sqlite_fts5 ./...`。修改网关时核对 [schema](../gateway/protocol.schema.json) 和客户端生成类型。基准命令、原始结果及共享图片随引擎版本保存，运行 `python3 docs/images/figures.py` 可重新生成基准图表。
 
-### WebSocket 长连接压测
-
-[单分片阶梯压测](../bench/results/conns-2026-12-18/ladder.md)中，85,000 个空闲连接在 180 秒内零掉线。90,000 档出现 143 次心跳超时关闭。[原始日志](../bench/results/conns-2026-12-18/ladder.log)可核对两端在线数、心跳耗时和关闭原因。
-
-### 异步调度压测
-
-[调度算法与排队诊断](scheduling.md)说明会话、模型和工具如何分配名额。[多用户调度实测](performance.md#多用户调度)列出普通用户的首次请求等待、整轮延迟和完成量。
-
-![4 名重用户持续提交时，8 名普通用户首次请求等待中位数和 8 秒内完成轮数](images/bench-scheduling-users-zh.svg)
-
-[2026-12-28 测量条件与复现](../bench/results/scheduling-2026-12-28/README.md) · [混合负载日志](../bench/results/scheduling-2026-12-28/steady.log) · [多用户分组数据](../bench/results/scheduling-2026-12-28/cohorts.csv)
-
-在仓库根目录运行 `python3 docs/images/figures.py` 可从归档数据重新生成中英文压测图表。脚本只依赖 Python 标准库。
-
-## 改动后的检查
-
-```bash
-go test -tags sqlite_fts5 ./...
-```
-
-修改网关时检查 [schema](../gateway/protocol.schema.json) 和 Desktop 的生成类型。涉及交互行为时同步[双语文档站](https://github.com/ollupi/ollupi-docs)。性能结论必须能追到 [bench](../bench/) 中对应版本的结果。实验性 [RSI 设计](rsi.md) 单独维护。
+公开说明在 [ollupi-docs](https://github.com/ollupi/ollupi-docs) 的 `docs/zh` 与 `docs/en` 同步更新。[设计评审与实验草案](https://github.com/ollupi/ollupi-docs/tree/main/notes/design)单独维护。

@@ -1,6 +1,6 @@
 # 调度压测 · 2026-12-28
 
-[源码 fc82499](https://github.com/ollupi/ollupi/commit/fc82499da50e036ae22fe8bedcedecf0d7669eae) · [调度算法](../../../docs/scheduling.md) · [混合负载日志](steady.log) · [多用户运行计数](runs.csv) · [多用户分组数据](cohorts.csv)
+[源码 fc82499](https://github.com/ollupi/ollupi/commit/fc82499da50e036ae22fe8bedcedecf0d7669eae) · [调度算法](https://ollupi.app/zh/engine/scheduling) · [混合负载日志](steady.log) · [多用户运行计数](runs.csv) · [多用户分组数据](cohorts.csv)
 
 Apple M6，32 GiB，macOS 27.2.1，Go 1.27.5 arm64。每档独立建库，串行执行一次。调用本机 Host、SQLite、Feed 和 HTTP 模型客户端，模型与工具使用模拟延迟。机器同时有其他活动，部分档位期间有编译任务。结果仅描述本次采样，未覆盖网关或真实推理。
 

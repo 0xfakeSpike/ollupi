@@ -41,13 +41,13 @@ With 32 agent slots and 32 concurrent simulated model calls, 512 sessions runnin
 
 ![Throughput and turn P99 at 32 to 512 concurrent sessions](docs/images/bench-scheduling-capacity.svg)
 
-[Scheduling policy in Chinese](docs/scheduling.md) · [Multi-user results](bench/README.md#shared-session-limit) · [28 December 2026 run log](bench/results/scheduling-2026-12-28/steady.log)
+[Scheduling and isolation](https://ollupi.app/engine/scheduling) · [Multi-user results](bench/README.md#shared-session-limit) · [28 December 2026 run log](bench/results/scheduling-2026-12-28/steady.log)
 
 ## Choose an integration
 
 | Goal | Start here | Verify |
 |---|---|---|
-| Run a server | [Connect a sandbox and start the gateway](https://ollupi.app/operate/server) | Desktop can connect, call a model and read a workspace file |
+| Run a server | [Connect a sandbox and start the gateway](https://ollupi.app/operate/serve) | Desktop can connect, call a model and read a workspace file |
 | Embed in Go | [Runnable example](examples/quickstart/main.go) · [Host guide](https://ollupi.app/integrate/embed) | Receive a feed event and read back a completed turn |
 | Change the runtime | [Contributor map in Chinese](docs/README.md) | Relevant packages and gateway contract tests pass |
 
@@ -60,7 +60,7 @@ With 32 agent slots and 32 concurrent simulated model calls, 512 sessions runnin
 
 ![Single-shard architecture. The gateway submits commands through app. The feed wakes the agent and tool schedulers. Model and tool results return to SQLite.](docs/images/message-path.svg)
 
-[View components and feed subscribers](docs/images/architecture.svg) · [Trace a turn in detail (Chinese)](docs/event-flow.md#一轮对话)
+[View components and feed subscribers](docs/images/architecture.svg) · [Trace a turn](https://ollupi.app/engine/event-flow#turn)
 
 ## Verify from source
 
@@ -75,6 +75,6 @@ Standalone startup also requires an external sandbox. A new catalog is empty. An
 
 ## Evaluation
 
-[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user measurements](bench/results/scheduling-2026-12-28/cohorts.csv) track wait to first model request and end-to-end turn latency. For task completion see [Terminal-Bench](eval/README.md). [RSI](docs/rsi.md) is an experimental tool for learning from past runs.
+[Capacity experiments](bench/README.md) measure scheduling, resource use and recovery with simulated models and tools. The [multi-user measurements](bench/results/scheduling-2026-12-28/cohorts.csv) track wait to first model request and end-to-end turn latency. For task completion see [Terminal-Bench](eval/README.md). [RSI](https://github.com/ollupi/ollupi-docs/blob/main/notes/design/rsi.md) is an experimental tool for learning from past runs.
 
 [Documentation](https://ollupi.app/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

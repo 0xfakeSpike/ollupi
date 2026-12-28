@@ -156,4 +156,4 @@ jobs:
           args=()
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease --latest=false); fi
           gh release create "$VERSION" release/* --verify-tag --title "Ollupi $VERSION" "${args[@]}" \
-            --notes "Linux Docker image for amd64 and arm64: \`$IMAGE:$VERSION\`. Download the matching \`.docker.tar.gz\` below for an offline install with \`docker load -i\`. See the [NAS deployment guide](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/docs/serve.md#nas-docker). For isolated benchmark containers, use the separate [standalone evaluation package](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/eval/standalone.md)."
+            --notes "Linux Docker image for amd64 and arm64: \`$IMAGE:$VERSION\`. Download the matching \`.docker.tar.gz\` below for an offline install with \`docker load -i\`. See the [NAS deployment guide](https://ollupi.app/operate/serve#nas-docker). For isolated benchmark containers, use the separate [standalone evaluation package](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/eval/standalone.md)."

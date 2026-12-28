@@ -41,13 +41,13 @@
 
 ![32 至 512 个并发会话的吞吐与整轮 P99 耗时](docs/images/bench-scheduling-capacity-zh.svg)
 
-[调度算法](docs/scheduling.md) · [多用户隔离](docs/performance.md#多用户调度) · [2026-12-28 测量条件与复现](bench/results/scheduling-2026-12-28/README.md)
+[调度算法](https://ollupi.app/zh/engine/scheduling) · [多用户隔离](https://ollupi.app/zh/runtime#cohorts) · [2026-12-28 测量条件与复现](bench/results/scheduling-2026-12-28/README.md)
 
 ## 选择接入方式
 
 | 目标 | 从这里开始 | 完成标志 |
 |---|---|---|
-| 自己运行一台服务器 | [配置外部沙箱并启动网关](docs/serve.md) | Desktop 能连接、调用模型并读取工作区文件 |
+| 自己运行一台服务器 | [配置外部沙箱并启动网关](https://ollupi.app/zh/operate/serve) | Desktop 能连接、调用模型并读取工作区文件 |
 | 在 Go 服务里管理 agent | [可运行示例](examples/quickstart/main.go) · [宿主指南](https://ollupi.app/zh/integrate/embed) | 从变更流收到唤醒，读回已结束的轮次 |
 | 修改运行时 | [开发地图](docs/README.md) | 相关包和网关契约测试通过 |
 
@@ -60,7 +60,7 @@
 
 ![单分片架构图。网关通过 app 提交消息，Feed 唤醒会话和工具调度器。模型和工具分别申请名额，结果写回 SQLite。](docs/images/message-path-zh.svg)
 
-[查看各组件与订阅关系](docs/images/architecture.svg) · [逐步跟踪一轮对话](docs/event-flow.md#一轮对话)
+[查看各组件与订阅关系](docs/images/architecture.svg) · [逐步跟踪一轮对话](https://ollupi.app/zh/engine/event-flow#turn)
 
 ## 从源码验证
 
@@ -75,6 +75,6 @@ go build -tags sqlite_fts5 -o ./ollupi-server ./cmd/ollupi
 
 ## 评估与边界
 
-[容量实验](bench/README.md)用模拟模型和工具测调度、资源和恢复。[多用户压测](bench/results/scheduling-2026-12-28/cohorts.csv)分别记录模型请求等待和整轮延迟。评估真实任务完成情况看 [Terminal-Bench](eval/README.md)。从自身轨迹学习的 [RSI](docs/rsi.md) 属于实验工具。
+[容量实验](bench/README.md)用模拟模型和工具测调度、资源和恢复。[多用户压测](bench/results/scheduling-2026-12-28/cohorts.csv)分别记录模型请求等待和整轮延迟。评估真实任务完成情况看 [Terminal-Bench](eval/README.md)。从自身轨迹学习的 [RSI](https://github.com/ollupi/ollupi-docs/blob/main/notes/design/rsi.md) 属于实验工具。
 
 [文档站](https://ollupi.app/zh/) · [Desktop](https://github.com/ollupi/ollupi-desktop) · [iOS](https://github.com/ollupi/ollupi-ios) · [MIT](LICENSE)

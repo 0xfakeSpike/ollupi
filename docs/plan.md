@@ -6,7 +6,7 @@
 
 简单请求直接完成。复杂的单人任务仍可只写 `step` 和 `status`。需要子 agent 时，在同一轮先调用 `update_plan`，列出主方和子方各自的交付物。每个委派步骤都要有稳定的 `id` 和 `owner`。计划本身不会启动子会话。
 
-以[邮件案例](multi-agent-orchestration.md)为例，仅需草稿且材料齐全时直接写。若用户还要求逐条匹配官网 JD，且调查工作值得单独派发，主方可以在一次回复中先后发出以下两个工具调用。
+以[邮件案例](https://github.com/ollupi/ollupi-docs/blob/main/notes/design/multi-agent-orchestration.md)为例，仅需草稿且材料齐全时直接写。若用户还要求逐条匹配官网 JD，且调查工作值得单独派发，主方可以在一次回复中先后发出以下两个工具调用。
 
 `update_plan`
 
