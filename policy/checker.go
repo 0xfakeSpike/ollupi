@@ -9,9 +9,10 @@ import (
 )
 
 type Checker struct {
-	policy Policy
-	rules  ruleSet
-	tools  []Tool
+	policy     Policy
+	fullAccess bool
+	rules      ruleSet
+	tools      []Tool
 }
 
 func New(layers []Layer, allowlist []string, box Toolbox) (*Checker, error) {
@@ -42,8 +43,17 @@ func New(layers []Layer, allowlist []string, box Toolbox) (*Checker, error) {
 		return (allowlist != nil && !slices.Contains(allowlist, t.Name)) || set.removes(t.Name) ||
 			!Kept(layers, t)
 	})
-	return &Checker{policy: policy, rules: set, tools: visible}, nil
+	// Both modes use the same approval rules. Only an explicit full-access
+	// selection changes how ordinary commands are prepared.
+	fullAccess := policy == FullAccess
+	if fullAccess {
+		policy = Never
+	}
+	return &Checker{policy: policy, fullAccess: fullAccess, rules: set, tools: visible}, nil
 }
+
+// FullAccess requests the environment's full command access by default.
+func (c *Checker) FullAccess() bool { return c.fullAccess }
 
 func (c *Checker) Tools() []Tool {
 	return c.tools

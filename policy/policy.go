@@ -25,12 +25,13 @@ type Rules struct {
 type Policy string
 
 const (
-	Untrusted Policy = "untrusted"
-	OnRequest Policy = "on-request"
-	Never     Policy = "never"
+	Untrusted  Policy = "untrusted"
+	OnRequest  Policy = "on-request"
+	Never      Policy = "never"
+	FullAccess Policy = "full-access"
 )
 
-var PolicyValues = []Policy{Untrusted, OnRequest, Never}
+var PolicyValues = []Policy{Untrusted, OnRequest, Never, FullAccess}
 
 func (p Policy) Validate() error {
 	if !slices.Contains(PolicyValues, p) {

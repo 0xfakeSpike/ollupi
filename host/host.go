@@ -189,7 +189,7 @@ func (h *Host) Close() error {
 
 // describe says where a conversation's commands and files are, for its
 // system prompt.
-func (h *Host) describe(ctx context.Context, user, id string) (string, error) {
+func (h *Host) describe(ctx context.Context, user, id string, fullAccess bool) (string, error) {
 	var env account.Environment
 	err := h.Store.Read(ctx, func(r store.Reader) (err error) { env, err = r.Environment(user, id); return err })
 	if err != nil {
@@ -199,7 +199,7 @@ func (h *Host) describe(ctx context.Context, user, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return workspace.Describe(env.Name, box), nil
+	return workspace.Describe(env.Name, box, fullAccess), nil
 }
 
 func version() string {

@@ -324,7 +324,7 @@ func TestLazyWorkspaceOnlyNeedsItsDirectoryWhenCallingAWorkspaceTool(t *testing.
 		return tool.Result{Output: json.RawMessage(`"ok"`)}
 	})
 	f.r.profile = lazyProfile{}
-	f.r.environment = func(context.Context, string, string) (string, error) {
+	f.r.environment = func(context.Context, string, string, bool) (string, error) {
 		return "", errors.New("the runner is unavailable while planning")
 	}
 	prepared := 0

@@ -388,7 +388,7 @@ func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	system.Tools = s.sent
 	inProject := slices.ContainsFunc(slices.Concat(s.sent, s.deferred), func(t prompt.Tool) bool { return t.Provider == agent.WorkspaceProvider })
 	if inProject && r.environment != nil && !s.role.LazyWorkspace {
-		if system.Environment, err = r.environment(ctx, s.th.User, s.workspace.Environment); err != nil {
+		if system.Environment, err = r.environment(ctx, s.th.User, s.workspace.Environment, s.fullAccess); err != nil {
 			return prompt.Context{}, fmt.Errorf("run: the environment of the conversation: %w", err)
 		}
 	}

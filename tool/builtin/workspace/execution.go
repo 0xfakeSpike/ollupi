@@ -88,7 +88,7 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 			return nil, fmt.Errorf("workspace: command is forbidden by the blacklist entry %q: %s", blocked, strings.Join(append([]string{a.Program}, a.Args...), " "))
 		}
 	}
-	escalated, err := escalation(d.box, a)
+	escalated, err := escalation(d.box, a, call.FullAccess)
 	if err != nil {
 		return nil, err
 	}
@@ -105,13 +105,18 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 		Program: program, Args: a.Args, Env: a.Env, TimeoutSec: cmp.Or(a.TimeoutSec, timeout),
 		Sandboxed: d.box.Enforced() && !escalated, Escalated: escalated,
 	}
-	if escalated {
+	if escalated && !call.FullAccess {
 		p.Justification = strings.TrimSpace(a.Justification)
 	}
 	return p, nil
 }
 
-func escalation(box sandbox.Box, a commandArgs) (bool, error) {
+func escalation(box sandbox.Box, a commandArgs, fullAccess bool) (bool, error) {
+	// Interactive stdin stays confined. A provider may never grant host
+	// access, even when the conversation requests it.
+	if fullAccess && !a.Interactive && supportsFullAccess(box) {
+		return box.Enforced(), nil
+	}
 	if a.SandboxPermissions != sandboxRequireEscalated {
 		return false, nil
 	}
@@ -202,7 +207,7 @@ func (r *Provider) runCommand(ctx context.Context, call tool.Call, p *Prepared) 
 		return kit.Result{}, err
 	}
 	out := commandOutput(res, p)
-	if p.Escalated {
+	if p.Escalated && p.Justification != "" {
 		out.Sandbox = "escalated: ran with full access, without the sandbox's limits"
 	}
 	return kit.Result{Output: out}, nil
@@ -216,7 +221,7 @@ const (
 )
 
 func (r *Provider) commandTool() kit.Spec {
-	desc := "Run argv in the project or environment folder. Nonzero exit_code is a result. Prefer read_file, glob and grep for files. Use command_session with the task returned by background=true. Follow ENVIRONMENT for escalation."
+	desc := "Run argv in the project or environment folder. Nonzero exit_code is a result. Prefer read_file, glob and grep for files. Use command_session with the task returned by background=true. See ENVIRONMENT for command access."
 
 	return kit.Spec{
 		Name:        ToolRunCommand,

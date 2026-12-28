@@ -106,6 +106,8 @@ func TestEachPolicyDecidesWhatRunsWithoutAsking(t *testing.T) {
 		{Never, "a confined command", confined, Run},
 		{Never, "a command with full access", escalated, Run},
 		{Never, "a command the rules cannot check", opaque, Run},
+		{FullAccess, "a command with full access", escalated, Run},
+		{FullAccess, "a command the rules cannot check", opaque, Run},
 	} {
 		checker, err := New([]Layer{{Of: "the defaults", Settings: Settings{ApprovalPolicy: string(tc.policy)}}}, nil, box)
 		if err != nil {
@@ -117,7 +119,15 @@ func TestEachPolicyDecidesWhatRunsWithoutAsking(t *testing.T) {
 	}
 }
 
-func TestNeverDoesNotRunWhatARuleCannotRead(t *testing.T) {
+func TestAutomaticApprovalRespectsCommandRules(t *testing.T) {
+	for _, mode := range []Policy{Never, FullAccess} {
+		t.Run(string(mode), func(t *testing.T) {
+			testAutomaticRules(t, mode)
+		})
+	}
+}
+
+func testAutomaticRules(t *testing.T, mode Policy) {
 	opaque := command("sh -c $X")
 	opaque.Content.Opaque = true
 	escalated := opaque
@@ -128,6 +138,8 @@ func TestNeverDoesNotRunWhatARuleCannotRead(t *testing.T) {
 		call  Call
 		want  Verdict
 	}{
+		{Rules{Deny: []string{"exec(git:*)"}}, command("git pull"), Deny},
+		{Rules{Ask: []string{"exec(git:*)"}}, command("git pull"), Ask},
 		{Rules{Deny: []string{"exec(rm:*)"}}, opaque, Deny},
 		{Rules{Deny: []string{"exec(rm:*)"}}, escalated, Deny},
 		{Rules{Deny: []string{"exec(rm:*)"}, Ask: []string{"exec(git push:*)"}}, opaque, Deny},
@@ -135,7 +147,7 @@ func TestNeverDoesNotRunWhatARuleCannotRead(t *testing.T) {
 		{Rules{}, opaque, Run},
 	} {
 		checker, err := New([]Layer{
-			{Of: "the defaults", Settings: Settings{ApprovalPolicy: string(Never)}},
+			{Of: "the defaults", Settings: Settings{ApprovalPolicy: string(mode)}},
 			{Of: "the workspace", Settings: Settings{Rules: tc.rules}},
 		}, nil, box)
 		if err != nil {
@@ -145,7 +157,7 @@ func TestNeverDoesNotRunWhatARuleCannotRead(t *testing.T) {
 		if d.Verdict != tc.want {
 			t.Errorf("rules %+v, escalated %v: verdict %v, want %v (%s)", tc.rules, tc.call.Escalated, d.Verdict, tc.want, d.Reason)
 		}
-		if d.Verdict == Deny && d.Rule != "exec(rm:*)" {
+		if d.Verdict == Deny && d.Rule != tc.rules.Deny[0] {
 			t.Errorf("rules %+v: refused naming %q", tc.rules, d.Rule)
 		}
 	}

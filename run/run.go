@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
@@ -56,7 +57,7 @@ type Runner struct {
 	deployment       policy.Settings
 	optIn            []string
 	allowlist        []string
-	environment      func(ctx context.Context, user, environment string) (string, error)
+	environment      func(ctx context.Context, user, environment string, fullAccess bool) (string, error)
 	prepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
 	lifecycle        Lifecycle
 	devices          Devices
@@ -72,7 +73,7 @@ type Deployment struct {
 	OptIn       []string
 	// Environment says where a conversation's commands and files are, for
 	// the system prompt: the environment it runs in.
-	Environment      func(ctx context.Context, user, environment string) (string, error)
+	Environment      func(ctx context.Context, user, environment string, fullAccess bool) (string, error)
 	PrepareWorkspace func(context.Context, store.Thread, account.Workspace) (account.Workspace, error)
 	// Lifecycle is told when a turn starts and ends; nil turns it off.
 	Lifecycle Lifecycle
@@ -296,11 +297,12 @@ type step struct {
 	reasoningCut bool
 	delegation   []llm.ChatMessage
 
-	set      tool.Set
-	checker  *policy.Checker
-	specs    map[string]tool.Spec
-	sent     []prompt.Tool
-	deferred []prompt.Tool
+	set        tool.Set
+	checker    *policy.Checker
+	fullAccess bool
+	specs      map[string]tool.Spec
+	sent       []prompt.Tool
+	deferred   []prompt.Tool
 }
 
 func (x *Execution) next(rd store.Reader) (*step, error) {
@@ -427,11 +429,24 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 	if err != nil {
 		return fmt.Errorf("run: the permission settings: %w", err)
 	}
+	// Read-only roles never inherit unrestricted commands by default.
+	s.fullAccess = checker.FullAccess() && s.role.Name != agent.ExploreSub && s.role.Name != agent.VerifySub
 	var visible []prompt.Tool
 	for _, t := range agent.Launchable(checker.Tools()) {
 		spec, ok := s.specs[t.Name]
 		if !ok {
 			continue
+		}
+		if s.fullAccess && spec.Provider == agent.WorkspaceProvider && spec.Name == agent.RunCommandTool {
+			// The registry is shared by concurrent conversations. Customize
+			// only the schema offered to this model.
+			if props, ok := spec.Schema["properties"].(map[string]any); ok {
+				props = maps.Clone(props)
+				delete(props, "sandbox_permissions")
+				delete(props, "justification")
+				spec.Schema = maps.Clone(spec.Schema)
+				spec.Schema["properties"] = props
+			}
 		}
 		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: spec.Description, Schema: spec.Schema})
 	}
@@ -446,7 +461,7 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 
 func (s *step) caller(item string) tool.Caller {
 	c := tool.Caller{User: s.th.User, Thread: s.th.ID, Workspace: s.th.Workspace, Environment: s.workspace.Environment,
-		Root: s.workspace.Root, Subagent: s.th.Parent != "", Role: string(s.role.Name), Item: item, Images: s.turn.Model.Images}
+		Root: s.workspace.Root, FullAccess: s.fullAccess, Subagent: s.th.Parent != "", Role: string(s.role.Name), Item: item, Images: s.turn.Model.Images}
 	for _, t := range s.deferred {
 		c.Deferred = append(c.Deferred, t.Name)
 	}

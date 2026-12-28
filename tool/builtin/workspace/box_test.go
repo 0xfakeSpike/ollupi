@@ -176,7 +176,7 @@ func TestToolsRunOnTheUsersMachine(t *testing.T) {
 	if _, err := act("a", ToolRunCommand, map[string]any{"program": "make", "sandbox_permissions": sandboxRequireEscalated, "justification": "x"}); err == nil {
 		t.Error("a command got full access on a remote sandbox")
 	}
-	described := Describe("Cloud", sandbox.Remote(machines["a"], roots, "A cloud sandbox of your own"))
+	described := Describe("Cloud", sandbox.Remote(machines["a"], roots, "A cloud sandbox of your own"), false)
 	if strings.Contains(described, "require_escalated") || !strings.Contains(described, "A cloud sandbox of your own") || !strings.Contains(described, machineRoot) {
 		t.Errorf("the environment of a remote sandbox is described as: %s", described)
 	}
