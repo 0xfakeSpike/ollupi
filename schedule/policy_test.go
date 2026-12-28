@@ -101,3 +101,43 @@ func TestToolQueueSkipsFullUsersWithoutReordering(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOwnerPressureLooksPastCandidatePrefix(t *testing.T) {
+	s := New(nil, Threads(nil), 2, 2, 0)
+	s.ownerLimit = 4
+	// Three owners waiting for I/O have released all execution slots.
+	for _, id := range []string{"a1", "a2", "a3"} {
+		s.runs[id] = &worker{job: store.Runnable{ID: id, User: "a"}}
+		s.ownedByUser["a"]++
+	}
+	for _, id := range []string{"a4", "a5", "a6", "b1", "b2"} {
+		s.ready.add(store.Runnable{ID: id, User: id[:1]})
+	}
+	if got := s.newOwners(); len(got) != 1 || got[0].ID != "b1" {
+		t.Fatalf("the next owner should be the first peer: %v", got)
+	}
+	s.ready.remove("b1")
+	s.ready.remove("b2")
+	if got := s.newOwners(); len(got) != 1 || got[0].ID != "a4" {
+		t.Fatalf("single user could not borrow the last place: %v", got)
+	}
+}
+
+func TestOwnerSharePreservesPriorityAndLimits(t *testing.T) {
+	s := New(nil, Threads(nil), 4, 2, 0)
+	s.ownerLimit = 4
+	for _, id := range []string{"a1", "a2", "a3", "b1", "b2", "c1"} {
+		s.ready.add(store.Runnable{ID: id, User: id[:1], Child: id == "c1"})
+	}
+	// With three users, each gets one first-pass offer. Unused capacity
+	// goes to roots in FIFO order, still respecting UserSlots.
+	got := s.newOwners()
+	if len(got) != 4 || got[0].ID != "a1" || got[1].ID != "b1" || got[2].ID != "a2" || got[3].ID != "b2" {
+		t.Fatalf("unexpected owners: %v", got)
+	}
+	s.ready.remove("b2")
+	got = s.newOwners()
+	if len(got) != 4 || got[3].ID != "c1" {
+		t.Fatalf("child could not use spare capacity: %v", got)
+	}
+}

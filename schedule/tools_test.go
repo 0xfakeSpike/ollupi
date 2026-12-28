@@ -72,16 +72,21 @@ func runPool(t *testing.T, st store.Store, slots, perUser int) (*poolProbe, *Too
 // Seed exactly the pending items a committed model response leaves behind.
 func queueCalls(t *testing.T, st store.Store, id string, names ...string) {
 	t.Helper()
+	queueUserCalls(t, st, "u", id, names...)
+}
+
+func queueUserCalls(t *testing.T, st store.Store, user, id string, names ...string) {
+	t.Helper()
 	now := time.Now().UTC()
 	if err := st.Update(t.Context(), func(tx store.Tx) error {
-		if err := tx.EnsureUser("u", account.NewEnvironment("local", "local", nil)); err != nil {
+		if err := tx.EnsureUser(user, account.NewEnvironment("local", "local", nil)); err != nil {
 			return err
 		}
-		scratch, err := scratchOf(tx, "u")
+		scratch, err := scratchOf(tx, user)
 		if err != nil {
 			return err
 		}
-		if err := tx.CreateThread(store.Thread{User: "u", Thread: account.Thread{ID: id, Workspace: scratch, Created: now, Updated: now}}); err != nil {
+		if err := tx.CreateThread(store.Thread{User: user, Thread: account.Thread{ID: id, Workspace: scratch, Created: now, Updated: now}}); err != nil {
 			return err
 		}
 		turn := "t" + id

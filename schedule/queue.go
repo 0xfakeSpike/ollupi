@@ -144,19 +144,68 @@ func (s *Scheduler) change(n notice) {
 	}
 }
 
-// Don't let a stream of new arrivals bypass older work left in SQLite.
-// A new root may still displace the last child; the child stays runnable.
+// Preserve FIFO for a user whose older roots are still on disk, without
+// closing the window to every other user. Protect the older half of the
+// queue so new arrivals cannot continually displace work about to run.
 func (s *Scheduler) offer(job store.Runnable) {
-	if s.ready.index[job.ID] == nil && (s.more || len(s.ready.index) >= s.readyLimit) {
+	full := len(s.ready.index) >= s.readyLimit
+	if s.ready.index[job.ID] == nil && (s.more || full) {
 		s.more = true
-		if job.Child || s.ready.children.Len() == 0 {
+		switch {
+		case job.Child:
 			return
-		}
-		if len(s.ready.index) >= s.readyLimit {
-			s.ready.remove(s.ready.children.Back().Value.(store.Runnable).ID)
+		case s.ready.children.Len() > 0:
+			if full {
+				s.ready.remove(s.ready.children.Back().Value.(store.Runnable).ID)
+			}
+		case s.work.runner == nil || s.sealed || s.spilled[job.User]:
+			return
+		case full && !s.makeRoom(job.User):
+			s.spill(job.User)
+			return
 		}
 	}
 	s.ready.add(job)
+}
+
+// Keep bookkeeping bounded even if every incoming job has its own user.
+func (s *Scheduler) spill(user string) {
+	if len(s.spilled) >= s.readyLimit {
+		s.sealed = true
+		return
+	}
+	if s.spilled == nil {
+		s.spilled = make(map[string]bool)
+	}
+	s.spilled[user] = true
+}
+
+func (s *Scheduler) makeRoom(user string) bool {
+	counts := s.ready.rootCounts()
+	// Only replace a newer root if it reduces the imbalance. Removing
+	// the newest for its user leaves the rest in submission order.
+	var victim store.Runnable
+	most := counts[user] + 1
+	for e, i := s.ready.roots.Back(), 0; e != nil && i < s.readyLimit/2; e, i = e.Prev(), i+1 {
+		job := e.Value.(store.Runnable)
+		if counts[job.User] > most {
+			victim, most = job, counts[job.User]
+		}
+	}
+	if victim.ID == "" {
+		return false
+	}
+	s.spill(victim.User)
+	s.ready.remove(victim.ID)
+	return true
+}
+
+func (q *readyQueue) rootCounts() map[string]int {
+	counts := make(map[string]int)
+	for e := q.roots.Front(); e != nil; e = e.Next() {
+		counts[e.Value.(store.Runnable).User]++
+	}
+	return counts
 }
 
 // Amortize snapshot reads across at least half a window of admissions.
@@ -170,7 +219,7 @@ func (s *Scheduler) needsRefill() bool {
 // which were in flight when a full inbox requested recovery.
 func (s *Scheduler) restore(ctx context.Context) error {
 	s.ready = readyQueue{}
-	s.more = false
+	s.more, s.spilled, s.sealed = false, nil, false
 	for _, w := range s.runs {
 		w.next = store.Runnable{}
 	}
@@ -183,16 +232,45 @@ func (s *Scheduler) restore(ctx context.Context) error {
 		s.snapshotReads.Add(1)
 		// Currently owned jobs can still be runnable in SQLite. Allow for
 		// all of them plus one lookahead row to detect a durable backlog.
-		jobs, err := s.work.Queue(rd, s.readyLimit+len(s.runs)+1, nil)
-		if err != nil {
+		limit := s.readyLimit + len(s.runs) + 1
+		var truncated bool
+		load := func(except []string) error {
+			jobs, err := s.work.Queue(rd, limit, except)
+			if err != nil {
+				return err
+			}
+			truncated = len(jobs) == limit && !jobs[len(jobs)-1].Child
+			for _, job := range jobs {
+				if w := s.runs[job.ID]; w != nil {
+					w.next = job
+				} else {
+					s.offer(job)
+				}
+			}
+			return nil
+		}
+		if err := load(nil); err != nil {
 			return err
 		}
-		for _, job := range jobs {
-			if w := s.runs[job.ID]; w != nil {
-				w.next = job
-			} else {
-				s.offer(job)
+		// A truncated root prefix can hide other users on restart. Look past
+		// the backlogged users in one more bounded query in this snapshot.
+		// If that too truncates, unseen roots may belong to any user.
+		if truncated && s.work.runner != nil {
+			for u, n := range s.ready.rootCounts() {
+				if n > 1 {
+					s.spill(u)
+				}
 			}
+			if len(s.spilled) != 0 && !s.sealed {
+				except := make([]string, 0, len(s.spilled))
+				for u := range s.spilled {
+					except = append(except, u)
+				}
+				if err := load(except); err != nil {
+					return err
+				}
+			}
+			s.sealed = s.sealed || truncated
 		}
 		for _, w := range s.runs {
 			// Absence from a bounded snapshot does not imply cancellation.

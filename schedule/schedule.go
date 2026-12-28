@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
@@ -101,12 +102,16 @@ type Scheduler struct {
 
 	// Below this line the Run loop is the only reader and writer.
 	watermark      int64
-	more           bool // SQLite has work beyond the current ready window
+	more           bool            // SQLite has work beyond the current ready window
+	spilled        map[string]bool // users with older roots outside the ready queue
+	sealed         bool            // the snapshot could not enumerate all spill users
 	ready, resumes readyQueue
 	runs           map[string]*worker
+	ownedByUser    map[string]int
 	active         map[string]store.Runnable
 	alarm          <-chan time.Time
-	models         map[*llm.CallSlots][]*worker
+	models         map[*llm.CallSlots]*modelQueue
+	toolStart      map[string]time.Time
 	pending        readyQueue
 	calls          map[string]invocation
 }
@@ -120,6 +125,7 @@ type worker struct {
 	// The scheduler owns the durable successor and the queued reservation.
 	next    store.Runnable
 	model   *ModelRequest
+	waiter  *list.Element // in this user's FIFO until dispatch or cancellation
 	inTools bool
 	failure error
 }
@@ -129,8 +135,10 @@ func New(st store.Store, work Work, slots, userSlots int, limit time.Duration) *
 		readyLimit: max(defaultReadyLimit, slots),
 		ownerLimit: max(defaultOwnerLimit, slots),
 		inbox:      make(chan event, inboxSize), wake: make(chan struct{}, 1), failed: make(chan error, 1),
-		runs: make(map[string]*worker), active: make(map[string]store.Runnable), models: make(map[*llm.CallSlots][]*worker)}
+		ownedByUser: make(map[string]int),
+		runs:        make(map[string]*worker), active: make(map[string]store.Runnable), models: make(map[*llm.CallSlots]*modelQueue)}
 	if work.pool != nil {
+		s.toolStart = make(map[string]time.Time)
 		s.calls = make(map[string]invocation)
 		work.pool.requests = make(chan *submission, inboxSize)
 		work.pool.signal = s.signal
@@ -185,10 +193,13 @@ func (s *Scheduler) Run(parent context.Context) error {
 		cancel()
 		s.done.Wait()
 		clear(s.runs)
+		clear(s.ownedByUser)
 		clear(s.active)
 		clear(s.models)
 		s.waitingModel.Store(0)
 		clear(s.calls)
+		clear(s.toolStart)
+		s.policy.history = toolHistory{}
 		s.pending = readyQueue{}
 		if pool := s.work.pool; pool != nil {
 			pool.waiting.Store(0)
@@ -197,7 +208,7 @@ func (s *Scheduler) Run(parent context.Context) error {
 			}
 		}
 		s.ready, s.resumes = readyQueue{}, readyQueue{}
-		s.more = false
+		s.more, s.spilled, s.sealed = false, nil, false
 		s.recordDepths()
 		s.alarm = nil
 		for len(s.inbox) > 0 {
@@ -241,8 +252,12 @@ func (s *Scheduler) Run(parent context.Context) error {
 		case req := <-tools:
 			s.enqueue(req)
 		case <-s.alarm:
-			s.alarm = s.nextDeadline()
-			s.dispatchModels(ctx)
+			if s.work.pool != nil {
+				s.alarm = nil // retry lending idle tool slots
+			} else {
+				s.alarm = s.nextDeadline()
+				s.dispatchModels(ctx)
+			}
 		case <-s.wake:
 			if s.work.pool != nil {
 				s.pruneTools()
@@ -277,14 +292,18 @@ func (s *Scheduler) receive(ctx context.Context, e event) {
 		return
 	}
 	if e.toolDone != "" {
-		delete(s.active, e.toolDone)
+		s.releaseTool(e.toolDone)
 		return
 	}
 	w := e.owner
 	if s.runs[w.job.ID] != w {
 		return
 	}
-	delete(s.active, w.job.ID)
+	if s.work.pool != nil {
+		s.releaseTool(w.job.ID)
+	} else {
+		delete(s.active, w.job.ID)
+	}
 	w.inTools = e.tools
 	switch {
 	case e.model != nil:
@@ -299,6 +318,11 @@ func (s *Scheduler) receive(ctx context.Context, e event) {
 		s.resumes.add(w.job)
 	default:
 		delete(s.runs, w.job.ID)
+		if s.ownedByUser[w.job.User] <= 1 {
+			delete(s.ownedByUser, w.job.User)
+		} else {
+			s.ownedByUser[w.job.User]--
+		}
 		if w.next.ID != "" {
 			s.offer(w.next)
 		}
@@ -359,11 +383,7 @@ func (s *Scheduler) admit(ctx context.Context) {
 	if len(s.ready.index) == 0 || len(s.active) >= s.policy.slots || len(s.runs) >= s.ownerLimit {
 		return
 	}
-	running := s.running()
-	for _, job := range s.policy.selectJobs(s.policy.candidates(&s.ready, running), running) {
-		if len(s.runs) >= s.ownerLimit {
-			break
-		}
+	for _, job := range s.newOwners() {
 		s.start(ctx, job)
 	}
 }
@@ -382,6 +402,7 @@ func (s *Scheduler) start(ctx context.Context, job store.Runnable) {
 		}
 	}
 	s.runs[job.ID] = w
+	s.ownedByUser[job.User]++
 	s.advance(ctx, w)
 }
 

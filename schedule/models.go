@@ -1,9 +1,9 @@
 package schedule
 
 import (
+	"container/list"
 	"context"
 	"errors"
-	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -27,6 +27,44 @@ func Agents(r *run.Runner, resolve ResolveModel, tools *ToolPool) Work {
 	return w
 }
 
+// Each limiter has a ring of users. A blocked reservation keeps its
+// position, and a successful dispatch rotates only that user's FIFO.
+type modelQueue struct {
+	users  list.List
+	byUser map[string]*list.Element
+}
+
+func (q *modelQueue) push(w *worker) {
+	u := w.job.User
+	e := q.byUser[u]
+	if e == nil {
+		if q.byUser == nil {
+			q.byUser = make(map[string]*list.Element)
+		}
+		e = q.users.PushBack(&list.List{})
+		q.byUser[u] = e
+	}
+	w.waiter = e.Value.(*list.List).PushBack(w)
+}
+
+func (q *modelQueue) front() *worker {
+	return q.users.Front().Value.(*list.List).Front().Value.(*worker)
+}
+
+func (q *modelQueue) remove(w *worker, served bool) {
+	u := w.job.User
+	e := q.byUser[u]
+	group := e.Value.(*list.List)
+	group.Remove(w.waiter)
+	w.waiter = nil
+	if group.Len() == 0 {
+		q.users.Remove(e)
+		delete(q.byUser, u)
+	} else if served {
+		q.users.MoveToBack(e)
+	}
+}
+
 // Group by the actual limiter. Multiple names or users can share a
 // connection, and clients with independent capacity must make progress.
 func (s *Scheduler) queueModel(ctx context.Context, w *worker) {
@@ -36,24 +74,25 @@ func (s *Scheduler) queueModel(ctx context.Context, w *worker) {
 		s.resumes.add(w.job)
 		return
 	}
-	if len(s.models[slots]) == 0 && s.tryModel(ctx, w) {
-		return
+	q := s.models[slots]
+	if q == nil {
+		if s.tryModel(ctx, w) {
+			return
+		}
+		q = &modelQueue{}
+		s.models[slots] = q
 	}
-	s.models[slots] = append(s.models[slots], w)
+	q.push(w)
 	s.waitingModel.Add(1)
 }
 
 func (s *Scheduler) cancelModel(w *worker) {
 	slots := w.model.Slots
 	q := s.models[slots]
-	if i := slices.Index(q, w); i >= 0 {
-		q = slices.Delete(q, i, i+1)
-		s.waitingModel.Add(-1)
-		if len(q) == 0 {
-			delete(s.models, slots)
-		} else {
-			s.models[slots] = q
-		}
+	q.remove(w, false)
+	s.waitingModel.Add(-1)
+	if q.users.Len() == 0 {
+		delete(s.models, slots)
 	}
 	w.model = nil
 	s.resumes.add(w.job)
@@ -61,15 +100,16 @@ func (s *Scheduler) cancelModel(w *worker) {
 
 func (s *Scheduler) dispatchModels(ctx context.Context) {
 	for slots, q := range s.models {
-		for len(q) > 0 && s.tryModel(ctx, q[0]) {
+		for q.users.Len() > 0 {
+			w := q.front()
+			if !s.tryModel(ctx, w) {
+				break
+			}
+			q.remove(w, true)
 			s.waitingModel.Add(-1)
-			q[0] = nil
-			q = q[1:]
 		}
-		if len(q) == 0 {
+		if q.users.Len() == 0 {
 			delete(s.models, slots)
-		} else {
-			s.models[slots] = q
 		}
 	}
 }

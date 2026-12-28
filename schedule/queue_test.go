@@ -293,3 +293,24 @@ func TestTruncatedSnapshotKeepsOwnerUntilInterrupted(t *testing.T) {
 		t.Fatal("interrupted task retained")
 	}
 }
+
+func TestPeerTriggersOverflowAndPreservesOlderWork(t *testing.T) {
+	s := New(nil, Agents(&run.Runner{}, nil, nil), 2, 2, time.Minute)
+	s.readyLimit = 4
+	for _, id := range []string{"a1", "a2", "a3", "a4", "b1", "b2", "b3"} {
+		s.offer(store.Runnable{ID: id, User: id[:1]})
+	}
+	if !s.more || len(s.ready.index) != 4 || !s.spilled["a"] || !s.spilled["b"] {
+		t.Fatalf("mixed backlog: more=%t ready=%d spill=%v", s.more, len(s.ready.index), s.spilled)
+	}
+	for _, id := range []string{"a1", "a2", "b1", "b2"} {
+		if s.ready.index[id] == nil {
+			t.Fatal("lost", id)
+		}
+	}
+	s.ready.remove("b1")
+	s.offer(store.Runnable{ID: "b4", User: "b"})
+	if s.ready.index["b4"] != nil {
+		t.Fatal("b4 jumped b3 on disk")
+	}
+}

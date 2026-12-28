@@ -200,11 +200,16 @@ func TestModelWindowLimitsOwnersAndDrainsLiveBacklog(t *testing.T) {
 	s.readyLimit, s.ownerLimit = 2, window
 	stop := start(t, s)
 	defer stop()
-	for i := range n {
+	// Fill all owners before creating the backlog. Otherwise admitting
+	// the last owner can consume a ready entry just as refills stop.
+	for i := range window {
 		queueCalls(t, st, fmt.Sprint(i))
 	}
 	for range window {
 		receive(t, resolved)
+	}
+	for i := window; i < n; i++ {
+		queueCalls(t, st, fmt.Sprint(i))
 	}
 	if err := end(st, "10", conversation.Interrupted, "cancelled on disk"); err != nil {
 		t.Fatal(err)
@@ -223,6 +228,61 @@ func TestModelWindowLimitsOwnersAndDrainsLiveBacklog(t *testing.T) {
 		id := receive(t, p.model)
 		if id == "10" || seen[id] {
 			t.Fatalf("unexpected inference %s", id)
+		}
+		seen[id] = true
+	}
+}
+
+// A peer outside the startup window must reach its own model before any
+// of the heavy user's calls can run. Then drain every displaced thread.
+func TestOwnerIsolationAcrossSnapshotAndLiveArrivals(t *testing.T) {
+	const n = 12
+	st := open(t)
+	for i := range n {
+		queueCalls(t, st, fmt.Sprintf("a%02d", i))
+	}
+	queueUserCalls(t, st, "peer", "b1")
+	p := &poolProbe{model: make(chan string, n+2)}
+	r := run.New(st, p, func(context.Context, string) (tool.Set, error) { return p, nil }, nil, run.Deployment{Name: "Ollupi", Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}})
+	slots := llm.NewCallSlots(1)
+	_, free, err := slots.TryReserve(t.Context(), nil)
+	if err != nil || free == nil {
+		t.Fatal(err)
+	}
+	work := Agents(r, func(user string, m llm.Model) (*ModelRequest, error) {
+		if user == "peer" {
+			return p.resolve(user, m)
+		}
+		return &ModelRequest{Client: probeClient{p}, Slots: slots}, nil
+	}, &ToolPool{})
+	s := New(st, work, 2, 2, time.Minute)
+	s.readyLimit, s.ownerLimit = 4, 3
+	stop := start(t, s)
+	defer stop()
+	if id := receive(t, p.model); id != "b1" {
+		t.Fatal(id)
+	}
+	for until := time.Now().Add(5 * time.Second); s.Stats().WaitingModel != 3; {
+		if time.Now().After(until) {
+			t.Fatalf("idle shares not lent back: %+v", s.Stats())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// An independent arrival cannot preempt an owner. Releasing just one
+	// must suffice even though the heavy user has older work on disk.
+	queueUserCalls(t, st, "peer", "b2")
+	if err := end(st, "a00", conversation.Interrupted, "cancelled"); err != nil {
+		t.Fatal(err)
+	}
+	if id := receive(t, p.model); id != "b2" {
+		t.Fatal(id)
+	}
+	free()
+	seen := map[string]bool{}
+	for range n - 1 {
+		id := receive(t, p.model)
+		if seen[id] || id == "a00" || id == "b1" || id == "b2" {
+			t.Fatalf("unexpected call %s", id)
 		}
 		seen[id] = true
 	}
