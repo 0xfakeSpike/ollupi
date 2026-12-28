@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" stroke-linecap="round" stroke-linejoin="round">
-<title>一次对话如何交接资源</title>
+<title>C1 轮次如何交接资源</title>
 <defs><pattern id="paper" width="15" height="15" patternUnits="userSpaceOnUse"><rect width="15" height="15" fill="#fffbef"/><circle cx="8" cy="7" r=".8" fill="#dbd7c9"/></pattern><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#fffbef"/><path d="M0 0V10" stroke="#b7c5d2" stroke-width="3"/></pattern><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 1L9 5L0 9L2 5Z" fill="#202b39"/></marker></defs>
 <rect width="1200" height="580" fill="url(#paper)"/>
 <style>text { font-family: "Chalkboard SE", "Comic Sans MS", "Heiti SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif; fill: #202b39; font-weight: 600 }</style>
-<desc>模型要求并行读两个文件，再根据结果回答。每列表示一个阶段，宽度不代表时长。</desc>
+<desc>从会话 C 的当前轮看每一步占用的名额。每列表示一个阶段，宽度不代表时长。</desc>
 <g transform="translate(72 62) scale(0.86)">
 <g transform="translate(-50 -53)" stroke="#202b39" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round">
 <path fill="#df9753" d="M48 28Q49 17 56 5Q58 1 61 6L66 25Z"/>
@@ -30,10 +30,10 @@
 <path fill="none" stroke-width="2.5" d="M79 21l5 -7M84 26l8 -3"/>
 </g></g>
 <path d="M139 54q57.0 -4 114 -1" stroke="#ffc451" stroke-width="16" fill="none"/>
-<text class="title" x="136.0" y="56.0" text-anchor="start" style="font-size:32px;font-weight:700">一次对话如何交接资源</text>
-<text class="subtitle" x="138.0" y="94.0" text-anchor="start" style="font-size:20px;fill:#475664">模型要求并行读两个文件，再根据结果回答。每列表示一个阶段，宽度不代表时长。</text>
+<text class="title" x="136.0" y="56.0" text-anchor="start" style="font-size:32px;font-weight:700">C1 轮次如何交接资源</text>
+<text class="subtitle" x="138.0" y="94.0" text-anchor="start" style="font-size:20px;fill:#475664">从会话 C 的当前轮看每一步占用的名额。每列表示一个阶段，宽度不代表时长。</text>
 <text class="label" x="229.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">排队</text>
-<text class="label" x="327.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">准备</text>
+<text class="label" x="327.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">准备问题</text>
 <path d="M278 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
 <rect x="379" y="131" width="92" height="349" rx="9" fill="#fff1c8" stroke="#e5c078" stroke-width="2" stroke-dasharray="5 5"/>
 <text class="label" x="425.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">等模型</text>
@@ -43,11 +43,11 @@
 <rect x="575" y="131" width="92" height="349" rx="9" fill="#fff1c8" stroke="#e5c078" stroke-width="2" stroke-dasharray="5 5"/>
 <text class="label" x="621.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">等恢复</text>
 <path d="M572 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
-<text class="label" x="719.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">授权检查</text>
+<text class="label" x="719.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">检查权限</text>
 <path d="M670 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
 <text class="label" x="817.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">并行读</text>
 <path d="M768 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
-<text class="label" x="915.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">再准备</text>
+<text class="label" x="915.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">汇总结果</text>
 <path d="M866 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
 <text class="label" x="1013.0" y="167.0" text-anchor="middle" style="font-size:20px;fill:#202b39">回答</text>
 <path d="M964 184v298" stroke="#bfc5c1" stroke-width="1.5" stroke-dasharray="4 6"/>
@@ -64,20 +64,20 @@
 <rect x="283" y="199" width="774" height="46" rx="9" fill="#c8bcff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
 <text class="label" x="670.0" y="229.0" text-anchor="middle" style="font-size:21px;fill:#202b39">持续持有 1 个接管名额</text>
 <rect x="283" y="269" width="88" height="46" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
-<text class="label" x="327.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
+<text class="label" x="327.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">第 1 步</text>
 <rect x="675" y="269" width="88" height="46" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
-<text class="label" x="719.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
+<text class="label" x="719.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">第 2 步</text>
 <rect x="871" y="269" width="88" height="46" rx="9" fill="#9cd5ff" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
-<text class="label" x="915.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
+<text class="label" x="915.0" y="299.0" text-anchor="middle" style="font-size:21px;fill:#202b39">第 3 步</text>
 <rect x="479" y="339" width="88" height="46" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
-<text class="label" x="523.0" y="369.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
+<text class="label" x="523.0" y="369.0" text-anchor="middle" style="font-size:21px;fill:#202b39">请求 1</text>
 <rect x="969" y="339" width="88" height="46" rx="9" fill="#91e4c3" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
-<text class="label" x="1013.0" y="369.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
+<text class="label" x="1013.0" y="369.0" text-anchor="middle" style="font-size:21px;fill:#202b39">请求 2</text>
 <rect x="773" y="409" width="41" height="46" rx="9" fill="#ff875a" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
 <text class="label" x="793.5" y="439.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
 <rect x="819" y="409" width="41" height="46" rx="9" fill="#ff875a" stroke="#202b39" stroke-width="2" stroke-dasharray="none"/>
 <text class="label" x="839.5" y="439.0" text-anchor="middle" style="font-size:21px;fill:#202b39">1</text>
 <path d="M180 501h980" fill="none" stroke="#202b39" stroke-width="2.5" marker-end="url(#arrow)"/>
 <text class="label" x="34.0" y="508.0" text-anchor="start" style="font-size:21px;fill:#202b39">执行顺序</text>
-<text class="label" x="34.0" y="553.0" text-anchor="start" style="font-size:21px;fill:#202b39">黄色列只保留接管名额，Agent 槽可供其他会话使用。两个文件同时读取时，每个调用各占一个工具槽。</text>
+<text class="label" x="34.0" y="553.0" text-anchor="start" style="font-size:21px;fill:#202b39">黄色列只保留接管名额，Agent 槽可供其他会话使用。每个色块占 1 个名额，两个并行调用各占 1 个工具槽。</text>
 </svg>

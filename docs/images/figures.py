@@ -813,7 +813,7 @@ def soak():
 
 
 def scheduling():
-    """Two worked examples for docs/scheduling.md. Widths show steps, not elapsed time."""
+    """Scheduling units, a resource timeline and per-user allocation examples."""
     def label(x, y, value, size=21, anchor="middle", color=INK):
         f.text(x, y, value, "label", anchor, f"font-size:{size}px;fill:{color}")
 
@@ -832,12 +832,79 @@ def scheduling():
         if label_text:
             label(x + width / 2, y + height / 2 + 7, label_text)
 
-    def arrow(x, y, length):
-        f.add(f'<path d="M{x} {y}h{length}" fill="none" stroke="{INK}" '
-              'stroke-width="2.5" marker-end="url(#arrow)"/>')
+    def path(d, end=False, color=INK):
+        marker = ' marker-end="url(#arrow)"' if end else ""
+        f.add(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="2.5"{marker}/>')
 
-    f = panel(580, "一次对话如何交接资源", "模型要求并行读两个文件，再根据结果回答。每列表示一个阶段，宽度不代表时长。")
-    stages = ["排队", "准备", "等模型", "推理", "等恢复", "授权检查", "并行读", "再准备", "回答", "结束"]
+    def arrow(x, y, length):
+        path(f"M{x} {y}h{length}", True)
+
+    # Follow the same turn from the user's queue to individual reservations.
+    f = panel(1136, "调度粒度  ·  从用户到单次调用",
+              "一个用户可以有多个会话。每个会话只推进当前轮，一轮可以多次申请执行槽、模型名额和工具槽。")
+    box(32, 130, 1136, 304, "#fffef8", stroke=LINE)
+    for x, title, note in [(60, "用户", "按人算份额"), (274, "会话", "新接管时主会话优先"),
+                           (548, "轮次", "同一会话依次推进，插话并入当前轮")]:
+        label(x, 176, title, 26, "start")
+        label(x + 63, 175, note, 18, "start", MUTED)
+    box(60, 232, 122, 56, "#fff1c8", "用户甲")
+    box(60, 350, 122, 56, "#fff1c8", "用户乙")
+    path("M182 260H222V222H267", True)
+    path("M222 260V300H267", True)
+    path("M182 378H267", True)
+    for y, name, turns in [
+        (222, "主会话 A", ["A1  当前轮", "A2  排队"]),
+        (300, "子会话 B", ["B1  当前轮"]),
+        (378, "主会话 C", ["C1  当前轮", "C2  排队", "C3  定时任务"]),
+    ]:
+        selected = name.endswith("C")
+        box(274, y - 28, 198, 56, "#eee9ff" if selected else PAPER, name)
+        arrow(472, y, 68)
+        for i, turn in enumerate(turns):
+            x = 548 + i * 204
+            if i:
+                path(f"M{x - 34} {y}h34", color=LINE)
+            box(x, y - 28, 170, 56, LILAC if selected and not i else PAPER, turn,
+                stroke=MUTED if i else INK, dash="6 5" if i else "")
+    path("M633 406V466", True)
+
+    box(32, 473, 1136, 366, "#fffef8", stroke=LINE)
+    box(58, 496, 1084, 54, LILAC, "展开 C1  ·  会话 C 从接管到交回，一直持有 1 个接管名额")
+    for x, step in [(220, "第 1 步   准备问题"), (600, "第 2 步   检查权限"), (980, "第 3 步   汇总结果")]:
+        box(x - 151, 580, 302, 59, BLUE, step)
+    path("M348 736H402V609H442", True)
+    path("M511 764V782H798V609H822", True)
+    path("M689 764V782")
+    for x, request in [(220, "模型请求 1"), (980, "模型请求 2")]:
+        path(f"M{x} 639v61", True)
+        box(x - 128, 708, 256, 56, MINT, request)
+        label(x, 815, "占 1 个模型名额", 21)
+    path("M600 639V690M600 690H511V701", True)
+    path("M600 690H689V701", True)
+    box(521, 653, 158, 35, PAPER, "同一工具批次", stroke=RULE)
+    for x, name in [(511, "读取文件 1"), (689, "读取文件 2")]:
+        box(x - 79, 708, 158, 56, CORAL, name)
+    label(600, 815, "共占 2 个槽，等两份结果", 20)
+
+    # One event loop drives both the agent and the model queues.
+    box(32, 873, 746, 229, "#fffef8", stroke=LINE)
+    box(800, 873, 368, 229, "#fffef8", stroke=LINE)
+    label(405, 917, "会话调度器   ·   共用一个事件循环", 24)
+    label(984, 917, "工具调度器   ·   独立事件循环", 22)
+    path("M405 944v134", color=RULE)
+    for x, color, title, unit, limit in [
+        (218, BLUE, "Agent 执行", "每推进一步申请 1 个槽", "全局上限和每用户上限"),
+        (592, MINT, "LLM 推理", "每个请求申请 1 个名额", "共享同一额度的用户轮转"),
+        (984, CORAL, "工具执行", "每次调用申请 1 个槽", "前台和后台共用工具槽"),
+    ]:
+        f.highlight(x - 65, 970, 130, color, 15)
+        label(x, 973, title, 25)
+        label(x, 1020, unit, 22)
+        label(x, 1063, limit, 20, color=MUTED)
+    f.save("scheduling-granularity-zh.svg")
+
+    f = panel(580, "C1 轮次如何交接资源", "从会话 C 的当前轮看每一步占用的名额。每列表示一个阶段，宽度不代表时长。")
+    stages = ["排队", "准备问题", "等模型", "推理", "等恢复", "检查权限", "并行读", "汇总结果", "回答", "结束"]
     left, step = 180, 98
     for i, stage in enumerate(stages):
         x = left + i * step
@@ -851,48 +918,69 @@ def scheduling():
         label(34, y + 8, resource, 23, "start")
         f.add(f'<path d="M{left} {y}h980" stroke="{RULE}" stroke-width="2" stroke-dasharray="4 6"/>')
     box(left + step + 5, 199, 8 * step - 10, 46, LILAC, "持续持有 1 个接管名额")
-    for i in (1, 5, 7):
-        box(left + i * step + 5, 269, step - 10, 46, BLUE, "1")
-    for i in (3, 8):
-        box(left + i * step + 5, 339, step - 10, 46, MINT, "1")
+    for n, i in enumerate((1, 5, 7), 1):
+        box(left + i * step + 5, 269, step - 10, 46, BLUE, f"第 {n} 步")
+    for n, i in enumerate((3, 8), 1):
+        box(left + i * step + 5, 339, step - 10, 46, MINT, f"请求 {n}")
     for i in range(2):
         box(left + 6 * step + 5 + 46 * i, 409, 41, 46, CORAL, "1")
     arrow(left, 501, step * 10)
     label(34, 508, "执行顺序", 21, "start")
-    label(34, 553, "黄色列只保留接管名额，Agent 槽可供其他会话使用。两个文件同时读取时，每个调用各占一个工具槽。", 21, "start")
+    label(34, 553, "黄色列只保留接管名额，Agent 槽可供其他会话使用。每个色块占 1 个名额，两个并行调用各占 1 个工具槽。", 21, "start")
     f.save("scheduling-handoff-zh.svg")
 
-    f = panel(780, "两名用户同时排队，谁先拿到名额？", "三个独立示例。蓝色代表甲，绿色代表乙，虚线框表示空位。正在执行的调用会继续运行。")
+    f = panel(1100, "名额由谁共享，下一次分给谁？",
+              "三个独立示例。紫色表示会话接管，蓝色表示 Agent 步骤，绿色表示模型请求，橙色表示工具调用。")
 
-    def row(top, title, explanation):
-        box(32, top, 1136, 190, "#fffef8", stroke=LINE)
-        label(58, top + 44, title, 26, "start")
-        label(58, top + 163, explanation, 20, "start", MUTED)
+    def row(top, height, title, note):
+        box(32, top, 1136, height, "#fffef8", stroke=LINE)
+        label(58, top + 46, title, 27, "start")
+        label(58, top + 87, note, 21, "start", MUTED)
 
-    def tokens(x, top, values, gap=10, width=66):
-        for i, value in enumerate(values):
-            pos = x + (gap + width) * i
-            if value:
-                box(pos, top, width, 48, BLUE if value.startswith("甲") else MINT, value)
-            else:
-                box(pos, top, width, 48, PAPER, "空", MUTED, "5 5")
+    row(130, 315, "01   按用户分接管名额，按步骤分 Agent 槽",
+        "接管上限为 6，每人的软份额为 3。甲占 4 个，乙占 1 个。两人都有同级会话排队，剩余名额给乙。")
+    for i, (user, state) in enumerate([
+        ("甲", "模型推理"), ("甲", "等模型"), ("甲", "执行步骤"),
+        ("甲", "等工具"), ("乙", "执行步骤"), ("乙", "执行步骤"),
+    ]):
+        x = 60 + 183 * i
+        box(x, 245, 160, 50, LILAC, f"{user} · 会话 {i + 1}")
+        path(f"M{x + 80} 295v18", color=LINE)
+        active = state == "执行步骤"
+        box(x, 313, 160, 50, BLUE if active else PAPER, state,
+            stroke=INK if active else LINE, dash="" if active else "6 5")
+    label(60, 414, "接管 6 个会话", 23, "start")
+    arrow(246, 406, 57)
+    label(326, 414, "只有 3 个会话在执行 Agent 步骤，其余 3 个会话暂时不占 Agent 槽。", 22, "start")
 
-    row(130, "01   会话接管  ·  先分配软份额，再借出空位",
-        "接管上限为 6，甲乙各分 3 个。甲已借用 1 个，乙还没用满。同级队列里即使甲先排队，空位也先给乙。")
-    tokens(58, 200, ["甲", "甲", "甲", "甲", "乙", ""])
-    arrow(530, 224, 70)
-    tokens(624, 200, ["甲", "甲", "甲", "甲", "乙", "乙"])
-    row(336, "02   共享模型  ·  用户之间轮转，同一用户按入队顺序",
-        "甲在队首。每次拿到一个模型名额就轮到下一人。乙的请求全部派发后，甲继续使用空出的名额。")
-    tokens(58, 406, ["甲1", "甲2", "甲3"])
-    tokens(312, 406, ["乙1", "乙2"])
-    arrow(530, 430, 70)
-    tokens(624, 406, ["甲1", "乙1", "甲2", "乙2", "甲3"], gap=26)
-    row(542, "03   工具调用  ·  优先分给占用较少的用户",
-        "甲占 2 个槽，乙占 1 个，下一槽给乙。占用相同时，更久没拿到槽的用户优先。前后台调用共用这组槽。")
-    tokens(58, 612, ["甲", "甲", "乙", ""], width=103)
-    arrow(530, 636, 70)
-    tokens(624, 612, ["甲", "甲", "乙", "乙"], width=103)
+    row(465, 296, "02   按共享额度分组，每次派发一个模型请求",
+        "甲和乙共用额度 X。用户间轮转，同一用户的请求按入队顺序派发。额度 Y 可以独立派发，无需等 X 空闲。")
+    label(374, 578, "按用户排队", 18, color=MUTED)
+    label(905, 578, "派发顺序", 18, color=MUTED)
+    for y, group, queued, order in [
+        (620, "额度 X", ["甲1", "甲2", "甲3", "乙1", "乙2"], ["甲1", "乙1", "甲2", "乙2", "甲3"]),
+        (700, "额度 Y", ["丙1", "丙2"], ["丙1", "丙2"]),
+    ]:
+        label(60, y + 8, group, 23, "start")
+        for i, request in enumerate(queued):
+            gap = 16 if request.startswith("乙") else 0
+            box(175 + i * 75 + gap, y - 24, 66, 48, TINT_2, request)
+        arrow(582, y, 67)
+        for i, request in enumerate(order):
+            box(677 + i * 96, y - 24, 76, 48, MINT, request)
+
+    row(781, 287, "03   工具按单次调用分槽，前台和后台共用上限",
+        "甲的前台批次含两次读取，乙有一个后台任务。共 4 个槽，甲已用 2 个，乙已用 1 个，空出的槽先给乙。")
+    label(60, 933, "前台", 22, "start")
+    label(60, 1009, "后台", 22, "start")
+    box(136, 901, 176, 48, ROSE_TINT, "甲 · 读取 1")
+    box(326, 901, 176, 48, ROSE_TINT, "甲 · 读取 2")
+    box(136, 977, 176, 48, ROSE_TINT, "乙 · 后台任务")
+    path("M502 925H554V963H636", True)
+    path("M312 1001H554V963")
+    for i, name in enumerate(["甲", "甲", "乙", "乙"]):
+        box(666 + i * 122, 939, 108, 48, CORAL, name if i < 3 else "乙 · 后台")
+    label(902, 1028, "4 个槽各运行 1 次调用", 20, color=MUTED)
     f.save("scheduling-fairness-zh.svg")
 
 
