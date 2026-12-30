@@ -147,6 +147,22 @@ func TestForegroundHoldsThreadButReleasesAgent(t *testing.T) {
 	}
 }
 
+func TestBackgroundReleasesAgentForPeer(t *testing.T) {
+	st := open(t)
+	p, _, _ := runPool(t, st, 1, 1)
+	queueCalls(t, st, "a", "background")
+	bg := receive(t, p.calls)
+	defer close(bg.release)
+	if got := receive(t, p.model); got != "a" {
+		t.Fatalf("expected background caller to resume, got %s", got)
+	}
+	// Keep the only tool slot occupied until another user reaches the model.
+	queueUserCalls(t, st, "peer", "b")
+	if got := receive(t, p.model); got != "b" {
+		t.Fatalf("expected peer's model call, got %s", got)
+	}
+}
+
 func TestSharedToolSlotAndQueuedCancellation(t *testing.T) {
 	st := open(t)
 	p, pool, _ := runPool(t, st, 1, 2)
