@@ -284,18 +284,17 @@ func (r *Runner) closeStranded(ctx context.Context, thread, expected string) err
 }
 
 type step struct {
-	action       agent.Action
-	th           store.Thread
-	workspace    account.Workspace
-	settings     account.Settings
-	v            conversation.View
-	items        []conversation.Item
-	turn         conversation.Turn
-	role         agent.Role
-	window       prompt.Window
-	client       llm.Client
-	reasoningCut bool
-	delegation   []llm.ChatMessage
+	action     agent.Action
+	th         store.Thread
+	workspace  account.Workspace
+	settings   account.Settings
+	v          conversation.View
+	items      []conversation.Item
+	turn       conversation.Turn
+	role       agent.Role
+	window     prompt.Window
+	client     llm.Client
+	delegation []llm.ChatMessage
 
 	set        tool.Set
 	checker    *policy.Checker

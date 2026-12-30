@@ -22,24 +22,29 @@ import (
 // A chat-only gateway may expose the upstream only on the first response.
 func TestAutomaticGenerationBudget(t *testing.T) {
 	type budget struct {
-		Output   int `json:"max_tokens"`
-		Thinking int `json:"thinking_token_budget"`
+		Output   int             `json:"max_tokens"`
+		Thinking json.RawMessage `json:"thinking_token_budget"`
+		Effort   string          `json:"reasoning_effort"`
 	}
 	for _, tc := range []struct {
 		name, listing, server string
 		limits                llm.Limits
-		first, next           budget
+		first, next           int
 	}{
-		{"direct", `{"id":"m","owned_by":"splash","context_length":131072}`, "", llm.Limits{Context: 131072}, budget{32768, 24576}, budget{32768, 16384}},
-		{"gateway", "", "Splash", llm.Limits{}, budget{8192, 0}, budget{32000, 16000}},
-		{"unknown", "", "", llm.Limits{}, budget{8192, 0}, budget{8192, 0}},
-		{"explicit", "", "Splash", llm.Limits{Output: 8192}, budget{8192, 0}, budget{8192, 4096}},
-		{"smaller window", `{"id":"m","max_model_len":32768,"owned_by":"splash"}`, "", llm.Limits{}, budget{8192, 6144}, budget{8192, 4096}},
-		{"reported cap", `{"id":"m","max_output_tokens":12000}`, "", llm.Limits{}, budget{12000, 0}, budget{12000, 0}},
+		{"direct", `{"id":"m","owned_by":"splash","context_length":131072}`, "", llm.Limits{Context: 131072}, 32768, 32768},
+		{"gateway", "", "Splash", llm.Limits{}, 8192, 32000},
+		{"unknown", "", "", llm.Limits{}, 8192, 8192},
+		{"explicit", "", "Splash", llm.Limits{Output: 8192}, 8192, 8192},
+		{"smaller window", `{"id":"m","max_model_len":32768,"owned_by":"splash"}`, "", llm.Limits{}, 8192, 8192},
+		{"reported cap", `{"id":"m","max_output_tokens":12000}`, "", llm.Limits{}, 12000, 12000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
+			ctx, err := llm.WithReasoningEffort(ctx, "high")
+			if err != nil {
+				t.Fatal(err)
+			}
 			var calls atomic.Int32
 			requests := make(chan budget, 2)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -115,10 +120,10 @@ func TestAutomaticGenerationBudget(t *testing.T) {
 			if _, _, err := h.App.Send(ctx, "u", th.ID, app.Input{Text: "hello"}); err != nil {
 				t.Fatal(err)
 			}
-			for i, want := range []budget{tc.first, tc.next} {
+			for i, want := range []int{tc.first, tc.next} {
 				select {
 				case got := <-requests:
-					if got != want {
+					if got.Output != want || got.Thinking != nil || got.Effort != "high" {
 						t.Errorf("request %d: got %+v want %+v", i, got, want)
 					}
 				case <-ctx.Done():

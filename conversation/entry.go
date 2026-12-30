@@ -115,7 +115,7 @@ type ModelResponded struct {
 type Truncation struct {
 	StoppedEmpty      bool `json:",omitempty"`
 	RequestedOutput   int
-	RequestedThinking int `json:",omitempty"`
+	RequestedThinking int `json:",omitempty"` // Legacy records only.
 	ReasoningTokens   int64
 	ReasoningRunes    int `json:",omitempty"`
 	Kind              string

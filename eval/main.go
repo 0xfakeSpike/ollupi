@@ -78,9 +78,6 @@ func main() {
 	if strings.TrimSpace(instruction) == "" {
 		log.Fatal("eval: provide OLLUPI_INSTRUCTION or -task-file")
 	}
-	if *effort == "default" {
-		*effort = ""
-	}
 	model := required("OLLUPI_MODEL")
 	key := required("OLLUPI_API_KEY")
 	baseURL := os.Getenv("OLLUPI_BASE_URL")
@@ -90,12 +87,12 @@ func main() {
 	if err := provider.Check(); err != nil {
 		log.Fatalf("eval: %v", err)
 	}
-	if *effort != "" && provider.API != account.OpenAI {
-		log.Fatal("eval: -reasoning-effort requires the OpenAI-compatible API")
-	}
 	base, err := llm.WithReasoningEffort(context.Background(), *effort)
 	if err != nil {
 		log.Fatalf("eval: %v", err)
+	}
+	if llm.ReasoningEffortOverride(base) != "" && provider.API != account.OpenAI {
+		log.Fatal("eval: -reasoning-effort requires the OpenAI-compatible API")
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -222,7 +219,7 @@ func main() {
 				return err
 			}
 			if *atif != "" {
-				trace, err = buildTrajectory(th.ID, v, *effort, r.View, r.Prompt)
+				trace, err = buildTrajectory(th.ID, v, llm.ReasoningEffortOverride(base), r.View, r.Prompt)
 				if err != nil {
 					return err
 				}

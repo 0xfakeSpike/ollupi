@@ -114,14 +114,13 @@ func (m Model) Clone() Model {
 }
 
 type ChatRequest struct {
-	Model        Model
-	Messages     []ChatMessage
-	Tools        []ToolSpec
-	ToolChoice   ToolChoice
-	InputTokens  int
-	OutputLimit  int  // Optional lower ceiling for this request.
-	Recovery     bool // Resuming a truncated or empty generation.
-	ReasoningCut bool // Last generation exhausted its budget without an answer.
+	Model       Model
+	Messages    []ChatMessage
+	Tools       []ToolSpec
+	ToolChoice  ToolChoice
+	InputTokens int
+	OutputLimit int  // Optional lower ceiling for this request.
+	Recovery    bool // Resuming a truncated or empty generation.
 }
 
 type Usage struct {
@@ -133,11 +132,10 @@ type Usage struct {
 }
 
 type ChatResponse struct {
-	Message           ChatMessage
-	FinishReason      string
-	RequestedOutput   int // Actual ceiling sent to the provider after applying all limits.
-	RequestedThinking int // Subset reserved as a reasoning ceiling, if supported.
-	Usage             Usage
+	Message         ChatMessage
+	FinishReason    string
+	RequestedOutput int // Actual ceiling sent to the provider after applying all limits.
+	Usage           Usage
 }
 
 // OutputLimited requires an explicit provider signal. A transport failure

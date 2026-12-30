@@ -49,9 +49,6 @@ type modelInfo struct {
 	Meta     struct {
 		Context int `json:"n_ctx"`
 	} `json:"meta"`
-	Reasoning struct {
-		Thinks *bool `json:"thinks"`
-	} `json:"reasoning"`
 }
 
 func (m modelInfo) fit(l Limits) Limits {
@@ -180,16 +177,4 @@ func (d *discovery) observe(model, server string) {
 		m.ID, m.Owner = model, "splash"
 		d.models[model] = m
 	}
-}
-
-func (m modelInfo) thinkingBudget(req ChatRequest, output int) int {
-	if !strings.EqualFold(m.Owner, "splash") || !req.Model.thinkingOn() || (m.Reasoning.Thinks != nil && !*m.Reasoning.Thinks) {
-		return 0
-	}
-	// Leave at least a quarter for a complete answer or tool arguments.
-	// After a reasoning-only cut, give visible output half the next request.
-	if req.ReasoningCut {
-		return output / 2
-	}
-	return output - (output+3)/4
 }

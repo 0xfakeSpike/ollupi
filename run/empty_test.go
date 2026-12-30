@@ -30,7 +30,7 @@ func TestAnEmptyResponseIsAskedForAgainOnce(t *testing.T) {
 				return stoppedEmpty(thought)
 			}
 			last := req.Messages[len(req.Messages)-1].Content
-			if !strings.Contains(last, "neither a tool call nor an answer") || strings.Contains(last, "Output limit") || !req.ReasoningCut {
+			if !strings.Contains(last, "neither a tool call nor an answer") || strings.Contains(last, "Output limit") || !req.Recovery {
 				t.Errorf("the retry was asked with %q", last)
 			}
 			return answer("done")

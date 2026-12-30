@@ -20,7 +20,6 @@ import (
 	"github.com/ollupi/ollupi/pkg/llm"
 	"github.com/ollupi/ollupi/pkg/sandbox"
 	"github.com/ollupi/ollupi/policy"
-	"github.com/ollupi/ollupi/prompt"
 	"github.com/ollupi/ollupi/skill"
 	"github.com/ollupi/ollupi/store"
 	"github.com/ollupi/ollupi/store/sqlite"
@@ -216,25 +215,17 @@ func TestATurnReadsAFileAndAnswers(t *testing.T) {
 	}
 }
 
-func TestProgressReminderIsTransientAndCountsResponses(t *testing.T) {
+func TestToolLoopDoesNotInjectCallCounts(t *testing.T) {
 	f := setup(t, func(tool.Call) tool.Result { return tool.Result{Output: json.RawMessage(`"ok"`)} })
 	f.ask("th", "inspect the files")
 	f.append("th", conversation.Entry{Turn: "t1", Body: conversation.ModelResponded{Response: "summary", Compaction: true}})
 	calls := 0
 	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
 		calls++
-		want := calls == 9 || calls == 21 || calls == 41
-		found := false
-		for i, m := range req.Messages {
-			if strings.HasPrefix(m.Content, "[runtime]") {
-				if i != len(req.Messages)-1 || m.Role != llm.RoleUser || req.ToolChoice != llm.ToolChoiceAuto {
-					t.Fatalf("unexpected runtime guidance on call %d: %+v", calls, m)
-				}
-				found = true
+		for _, m := range req.Messages {
+			if m.Role == llm.RoleUser && strings.HasPrefix(m.Content, "[runtime]") {
+				t.Fatalf("unexpected runtime guidance on call %d: %q", calls, m.Content)
 			}
-		}
-		if found != want {
-			t.Fatalf("call %d: reminder=%v, want %v", calls, found, want)
 		}
 		if calls == 42 {
 			return answer("done")
@@ -251,7 +242,7 @@ func TestProgressReminderIsTransientAndCountsResponses(t *testing.T) {
 	}
 }
 
-func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
+func TestRecoveryAndToolStopAfterMultipleResponses(t *testing.T) {
 	for _, recovering := range []bool{true, false} {
 		f := setup(t, nil)
 		f.ask("th", "finish")
@@ -274,32 +265,6 @@ func TestProgressReminderYieldsToRecoveryAndToolStop(t *testing.T) {
 			return answer("done")
 		}
 		f.run("th")
-	}
-}
-
-func TestProgressReminderStatesOnlyTheTurnsLengthToMainRoles(t *testing.T) {
-	s := step{sent: []prompt.Tool{{Name: agent.PlanTool}}, deferred: []prompt.Tool{{Name: string(agent.VerifySub)}}}
-	for _, name := range agent.Names {
-		s.role.Name = name
-		early, late, between := s.progressReminder(8), s.progressReminder(20), s.progressReminder(9)
-		if between != "" {
-			t.Errorf("%s reminded at 9 calls", name)
-		}
-		if name != agent.FullMain && name != agent.CompactMain {
-			if early != "" || late != "" {
-				t.Errorf("reminded %s", name)
-			}
-			continue
-		}
-		if !strings.Contains(early, "8 model calls") || !strings.Contains(late, "20 model calls") ||
-			strings.Contains(early, "approach") || !strings.Contains(late, "approach") {
-			t.Errorf("%s: early=%q, late=%q", name, early, late)
-		}
-		for _, hint := range []string{early, late} {
-			if strings.Contains(hint, agent.PlanTool) || strings.Contains(hint, string(agent.VerifySub)) {
-				t.Errorf("%s: the reminder repeats tool advice the rules give: %q", name, hint)
-			}
-		}
 	}
 }
 

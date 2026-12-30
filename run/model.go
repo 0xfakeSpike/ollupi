@@ -45,17 +45,10 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		if err := b.check(ctx, s.role.MaxModelCalls); err != nil {
 			return r.modelFailure(ctx, s, b, err, nil)
 		}
-		limit = b.limit(s.window.OutputLimit())
-		in.Tail = b.tail(ctx, a.NoTools || len(in.Tools) == 0, limit)
+		limit = int(min(int64(s.window.OutputLimit()), b.remaining))
+		in.Tail = b.tail(a.NoTools || len(in.Tools) == 0)
 	} else if !a.NoTools && len(in.Tools) > 0 {
 		in.Tail = append(in.Tail, s.delegation...)
-		hint := s.progressReminder(b.calls)
-		if review := s.acceptanceReminder(); review != "" {
-			hint = strings.TrimSpace(hint + " " + review)
-		}
-		if hint != "" {
-			in.Tail = append(in.Tail, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
-		}
 	}
 	req, err := s.window.Next(in)
 	if err != nil {
@@ -67,7 +60,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 	if req.NeedsCompaction {
 		return r.compact(ctx, s, req)
 	}
-	s.reasoningCut = b.kind == "reasoning" || b.kind == "empty"
+
 	choice := llm.ToolChoiceAuto
 	if a.NoTools {
 		choice = llm.ToolChoiceNone
@@ -102,7 +95,7 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 			// Reject the whole batch before prepare, approval or native replay. A
 			// syntactically valid prefix does not prove a streamed batch is complete.
 			record.Truncated = &conversation.Truncation{StoppedEmpty: empty, Kind: resp.CutKind(), Item: ans.message,
-				RequestedOutput: resp.RequestedOutput, RequestedThinking: resp.RequestedThinking,
+				RequestedOutput: resp.RequestedOutput,
 				ReasoningTokens: resp.Usage.ReasoningTokens, ReasoningRunes: utf8.RuneCountInString(resp.Message.ReasoningContent)}
 		} else {
 			err = checkResponse(resp, choice)
@@ -149,23 +142,6 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		}
 	}
 	return r.commitAnswer(ctx, s, b, record, entries)
-}
-
-// Count prior non-compaction responses in this turn. Tail keeps the reminder
-// out of subsequent requests and checkpoint summaries. The reminder states only
-// what is new, how long the turn has run: what to do about it is in the rules.
-func (s *step) progressReminder(calls int) string {
-	if s.role.Name != agent.FullMain && s.role.Name != agent.CompactMain {
-		return ""
-	}
-	if calls != 8 && (calls == 0 || calls%20 != 0) {
-		return ""
-	}
-	hint := fmt.Sprintf("[runtime] This turn has made %d model calls. Check what is done against the user's latest request.", calls)
-	if calls >= 20 {
-		hint += " Change any approach that has not worked."
-	}
-	return hint
 }
 
 // commitAnswer records a response unless the conversation moved on while it was
@@ -468,7 +444,7 @@ func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Requ
 	}
 	content, reasoning := redactor.Stream(), redactor.Stream()
 	resp, err := s.client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
-		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, Recovery: limit > 0, ReasoningCut: s.reasoningCut}, func(d llm.Delta) {
+		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, Recovery: limit > 0}, func(d llm.Delta) {
 		llm.Emit(onDelta, llm.Delta{Content: content.Write(d.Content), Reasoning: reasoning.Write(d.Reasoning)})
 	})
 	llm.Emit(onDelta, llm.Delta{Content: content.Flush(), Reasoning: reasoning.Flush()})

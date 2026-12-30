@@ -27,7 +27,6 @@ type recovery struct {
 	consecutive, stalled, total, calls int
 	remaining                          int64
 	guard, stoppedEmpty                bool
-	reasoningCuts                      int
 }
 
 func recoveryOf(s *step) recovery {
@@ -59,7 +58,7 @@ func recoveryOf(s *step) recovery {
 		cut := response.Truncated
 		if cut == nil {
 			b.kind, b.text, b.item, b.response = "", "", "", ""
-			b.consecutive, b.stalled, b.reasoningCuts, b.stoppedEmpty = 0, 0, 0, false
+			b.consecutive, b.stalled, b.stoppedEmpty = 0, 0, false
 			continue
 		}
 		// An empty response interrupted no call, so repeating one later, such
@@ -68,11 +67,6 @@ func recoveryOf(s *step) recovery {
 		b.guard = b.guard || !cut.StoppedEmpty
 		b.kind, b.item, b.response = cut.Kind, cut.Item, response.ID
 		b.consecutive++
-		if cut.Kind == "reasoning" && !cut.StoppedEmpty {
-			b.reasoningCuts++
-		} else {
-			b.reasoningCuts = 0
-		}
 		b.text += cut.Text
 		if cut.Kind == "text" && strings.TrimSpace(cut.Text) != "" {
 			b.stalled = 0
@@ -83,19 +77,6 @@ func recoveryOf(s *step) recovery {
 	return b
 }
 
-// After two reasoning-only length stops, allow one small action instead
-// of another full generation. Never extend empty stops or interrupted tools.
-func (b recovery) shortRetry() bool {
-	return b.reasoningCuts == 2 && b.stalled == 2 && b.text == ""
-}
-
-func (b recovery) limit(window int) int {
-	if b.shortRetry() {
-		window = min(window, 4096)
-	}
-	return int(min(int64(window), b.remaining))
-}
-
 func (b recovery) check(ctx context.Context, maxCalls int) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -104,7 +85,7 @@ func (b recovery) check(ctx context.Context, maxCalls int) error {
 	switch {
 	case b.stalled >= 2 && b.stoppedEmpty:
 		return errors.New("no progress: the model returned neither a tool call nor an answer after a retry")
-	case b.stalled >= 2 && !b.shortRetry():
+	case b.stalled >= 2:
 		return fmt.Errorf("no progress after %d truncated responses", b.stalled)
 	case b.consecutive > maxConsecutiveRecoveries:
 		return fmt.Errorf("consecutive recovery limit (%d)", maxConsecutiveRecoveries)
@@ -120,31 +101,16 @@ func (b recovery) check(ctx context.Context, maxCalls int) error {
 	return nil
 }
 
-func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatMessage {
+func (b recovery) tail(noTools bool) []llm.ChatMessage {
 	var messages []llm.ChatMessage
 	if b.text != "" {
 		messages = append(messages, llm.ChatMessage{Role: llm.RoleAssistant, Content: b.text})
 	}
-	left := min(maxConsecutiveRecoveries-b.consecutive, maxTurnRecoveries-b.total-1)
-	if b.stoppedEmpty || b.shortRetry() {
-		left = 0
-	}
-	cause := "Output limit reached."
+	hint := "[runtime] Output limit reached. "
 	if b.stoppedEmpty {
-		cause = "The last response ended with neither a tool call nor an answer."
-	}
-	hint := fmt.Sprintf("[runtime] "+cause+" This response has at most %d tokens and %d further retries. ", limit, left)
-	switch {
-	case b.stoppedEmpty:
-		hint += "Keep deliberation brief. "
-	case b.shortRetry():
-		hint += "Two generations ended before producing usable output. Skip planning and use the smallest independent step. "
-	case b.kind == "reasoning" && !noTools:
-		hint += "The last generation used the output budget without delivering an answer or tool call. Keep deliberation brief. Save the smallest useful result before continuing. "
-	case b.kind == "tools":
+		hint = "[runtime] The last response ended with neither a tool call nor an answer. "
+	} else if b.kind == "tools" {
 		hint += "No call from the interrupted batch ran. Discard its arguments. Save a large file one section per call. "
-	case b.kind == "reasoning" || b.kind == "empty":
-		hint += "No usable answer in the last generation. Keep deliberation brief. "
 	}
 	if b.text != "" && b.kind != "tools" {
 		hint += "Continue exactly at the last visible character. Preserve whitespace and open code blocks. Do not repeat the prefix. "
@@ -156,9 +122,6 @@ func (b recovery) tail(ctx context.Context, noTools bool, limit int) []llm.ChatM
 		hint += "Use completed results. If work remains, make the next call now. Otherwise give the answer."
 	default:
 		hint += "Use completed results. Never repeat a command or write. If work remains, issue one small complete call now. Check the current file before resuming with a targeted edit. Otherwise finish concisely."
-	}
-	if deadline, ok := ctx.Deadline(); ok {
-		hint += fmt.Sprintf(" At most %ds left in this run. Avoid repeated setup or exploration. Reserve time to verify and deliver.", max(0, int(time.Until(deadline).Seconds())))
 	}
 	return append(messages, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
 }
@@ -188,7 +151,7 @@ func novelText(previous, next string) string {
 
 func (b recovery) logCut(turn string, cut *conversation.Truncation, u conversation.Usage) {
 	b.consecutive++
-	b.log(turn, "truncated", cut.Kind, u, "requested_output", cut.RequestedOutput, "requested_thinking", cut.RequestedThinking, "reasoning_tokens", cut.ReasoningTokens,
+	b.log(turn, "truncated", cut.Kind, u, "requested_output", cut.RequestedOutput, "reasoning_tokens", cut.ReasoningTokens,
 		"reasoning_runes", cut.ReasoningRunes, "stopped_empty", cut.StoppedEmpty)
 }
 

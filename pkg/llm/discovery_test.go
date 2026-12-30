@@ -80,7 +80,7 @@ func TestDiscoveryDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
-func TestBudgetUsesFinalRequestLimit(t *testing.T) {
+func TestSplashRespectsExplicitThinkingAndOutputLimit(t *testing.T) {
 	fake := &fakeOpenAI{streams: [][]string{openAITurn(), openAITurn()}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
@@ -100,7 +100,7 @@ func TestBudgetUsesFinalRequestLimit(t *testing.T) {
 			t.Fatalf("%v %+v", err, resp)
 		}
 		got, sent := fake.bodies[i]["thinking_token_budget"]
-		if sent != thinking || sent && got != float64(384) {
+		if sent || fake.bodies[i]["enable_thinking"] != thinking || fake.bodies[i]["max_tokens"] != float64(512) {
 			t.Fatalf("thinking %t budget %v", thinking, got)
 		}
 	}

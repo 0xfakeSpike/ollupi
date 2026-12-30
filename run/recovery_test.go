@@ -122,8 +122,8 @@ func TestRecoveryWithoutVisibleOutput(t *testing.T) {
 					t.Fatal("empty or private message replayed")
 				}
 			}
-			if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "brief") {
-				t.Fatal("missing guidance")
+			if hint := req.Messages[len(req.Messages)-1].Content; !strings.HasPrefix(hint, "[runtime] Output limit reached.") || strings.Contains(hint, "deliberation") {
+				t.Fatalf("unexpected recovery guidance: %s", hint)
 			}
 			return answer("done")
 		}
@@ -343,7 +343,7 @@ func TestRecoveryTurnBudget(t *testing.T) {
 	}
 }
 
-func TestRecoveryAfterRestartKeepsToolStopAndDeadline(t *testing.T) {
+func TestRecoveryAfterRestartKeepsToolStopWithoutExposingDeadline(t *testing.T) {
 	f := setup(t, nil)
 	f.ask("th", "finish")
 	f.update(func(tx store.Tx) error {
@@ -354,7 +354,7 @@ func TestRecoveryAfterRestartKeepsToolStopAndDeadline(t *testing.T) {
 	})
 	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
 		last := req.Messages[len(req.Messages)-1]
-		if req.ToolChoice != llm.ToolChoiceNone || !strings.Contains(last.Content, "without tools") || !strings.Contains(last.Content, "left in this run") || req.Messages[len(req.Messages)-2].Content != "one " {
+		if req.ToolChoice != llm.ToolChoiceNone || !strings.Contains(last.Content, "without tools") || strings.Contains(last.Content, "left in this run") || strings.Contains(last.Content, "further retries") || req.Messages[len(req.Messages)-2].Content != "one " {
 			t.Fatalf("bad recovery %s", last.Content)
 		}
 		return answer("two")
@@ -427,7 +427,7 @@ func TestRecoveryInlineCode(t *testing.T) {
 
 func TestACutOffBatchIsToldToSaveALargeFileInSections(t *testing.T) {
 	for kind, want := range map[string]bool{"tools": true, "text": false, "reasoning": false} {
-		messages := recovery{kind: kind}.tail(t.Context(), false, 1_000)
+		messages := recovery{kind: kind}.tail(false)
 		if got := strings.Contains(messages[len(messages)-1].Content, "one section per call"); got != want {
 			t.Errorf("after a cut-off %s response: %v, want %v", kind, got, want)
 		}
@@ -440,15 +440,15 @@ func TestReasoningOnlyRecovery(t *testing.T) {
 		n := 0
 		f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
 			n++
-			if n > 3 {
+			if n > 2 {
 				t.Fatal("unbounded reasoning retry")
 			}
-			if req.Recovery != (n > 1) || req.ReasoningCut != (n > 1) {
+			if req.Recovery != (n > 1) {
 				t.Fatalf("unexpected recovery flags on call %d", n)
 			}
-			if n == 3 {
-				if req.OutputLimit != min(4096, limits.Output) || !strings.Contains(req.Messages[len(req.Messages)-1].Content, "smallest independent step") {
-					t.Fatalf("missing bounded recovery: %d", req.OutputLimit)
+			if n == 2 {
+				if req.OutputLimit != limits.Output || strings.Contains(req.Messages[len(req.Messages)-1].Content, "deliberation") {
+					t.Fatalf("unexpected reasoning intervention: %d", req.OutputLimit)
 				}
 				if success {
 					return answer("done")
@@ -461,24 +461,8 @@ func TestReasoningOnlyRecovery(t *testing.T) {
 		}
 		f.ask("th", "go")
 		err := f.r.Run(t.Context(), "th")
-		if n != 3 || (err == nil) != success || !success && !strings.Contains(err.Error(), "no progress") {
+		if n != 2 || (err == nil) != success || !success && !strings.Contains(err.Error(), "no progress") {
 			t.Fatalf("calls=%d err=%v", n, err)
 		}
-	}
-}
-
-func TestShortRetryHonorsRemainingBudget(t *testing.T) {
-	b := recovery{reasoningCuts: 2, stalled: 2, remaining: 123}
-	if b.limit(32768) != 123 {
-		t.Fatal("exceeded remaining allowance")
-	}
-	b.remaining = 65536
-	if b.limit(32768) != 4096 {
-		t.Fatal("short retry was not capped")
-	}
-	b.kind = "tools"
-	b.reasoningCuts = 0
-	if b.check(t.Context(), 100) == nil {
-		t.Fatal("extended interrupted tool recovery")
 	}
 }

@@ -21,7 +21,6 @@ type RequestMetrics struct {
 	FirstChunkMS   *int64 `json:"first_chunk_ms,omitempty"`
 	Attempts       []int  `json:"attempts,omitempty"`
 	MaxTokens      int    `json:"max_tokens"`
-	ThinkingBudget int    `json:"thinking_budget,omitempty"`
 	EstimatedInput int    `json:"estimated_input"`
 	Recovery       bool   `json:"recovery"`
 	Outcome        string `json:"outcome"`

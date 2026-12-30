@@ -41,7 +41,6 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		return ChatResponse{}, err
 	}
 	defer release()
-	info := c.discovery.info(req.Model.Name)
 	// Answer() reaches zero when the input already fills a window too small to
 	// reserve a quarter of it (Context under 4 tokens). Servers disagree about
 	// max_tokens 0 — some answer nothing, some ignore it as "no limit" — so the
@@ -69,20 +68,14 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	}
 
 	requestOptions := []option.RequestOption{option.WithJSONSet("stream", true)}
-	effort, _ := ctx.Value(effortKey{}).(string)
-	if effort != "" {
+	// Send only the explicit override or catalog switch. The endpoint owns
+	// the reasoning budget within max_tokens, including on retries.
+	if effort := ReasoningEffortOverride(ctx); effort != "" {
 		requestOptions = append(requestOptions, option.WithJSONSet("reasoning_effort", effort))
 	} else if req.Model.Thinking != nil {
 		requestOptions = append(requestOptions, option.WithJSONSet("enable_thinking", *req.Model.Thinking))
 	}
 
-	budget := 0
-	if effort == "" {
-		budget = info.thinkingBudget(req, maxTokens)
-	}
-	if budget > 0 {
-		requestOptions = append(requestOptions, option.WithJSONSet("thinking_token_budget", budget))
-	}
 	client := c.client
 	client.Options = append([]option.RequestOption(nil), client.Options...)
 	sent := &capture{limit: errorBodyLimit}
@@ -92,7 +85,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	var providerErr error
 	if obs, _ := ctx.Value(metricsKey{}).(*requestObserver); obs != nil {
 		metrics = &RequestMetrics{ID: obs.next.Add(1), StartMS: started.Sub(obs.start).Milliseconds(),
-			MaxTokens: maxTokens, ThinkingBudget: budget, EstimatedInput: req.InputTokens,
+			MaxTokens: maxTokens, EstimatedInput: req.InputTokens,
 			Recovery: req.Recovery, Outcome: "started"}
 		obs.emit(*metrics)
 		requestOptions = append(requestOptions, option.WithMiddleware(metrics.attempt))
@@ -134,7 +127,6 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	}
 	resp, err = acc.response()
 	resp.RequestedOutput = maxTokens
-	resp.RequestedThinking = budget
 	return resp, err
 }
 

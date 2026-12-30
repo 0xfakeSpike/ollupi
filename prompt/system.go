@@ -52,7 +52,13 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 			parts = append(parts, own)
 		}
 	}
-	parts = append(parts, s.Role.Rules, w.budgetHint())
+	parts = append(parts, s.Role.Rules)
+	// Keep the prefix stable across tool calls. A large file can fill a small
+	// output window even when the prompt fits.
+	const smallOutput = 8_192
+	if w.limits.Answer(w.inputTokens) <= smallOutput {
+		parts = append(parts, "Split longer work into small steps. Save a large file one section per call.")
+	}
 	if !s.Role.OwnBrowserRules && slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Provider == agent.BrowserProvider }) {
 		parts = append(parts, agent.BrowserRules)
 	}
