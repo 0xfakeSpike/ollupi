@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/ollupi/ollupi/pkg/sandbox"
@@ -26,6 +27,8 @@ type sessionArgs struct {
 }
 
 func (sessionArgs) Constrain(s *jsonschema.Schema) {
+	s.If = &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"write"}}}}
+	s.Then = &jsonschema.Schema{Required: []string{"input"}, Properties: map[string]*jsonschema.Schema{"input": {MinLength: jsonschema.Ptr(1)}}}
 	s.Properties["action"].Enum = []any{"status", "read", "cancel", "write", "eof"}
 	s.Properties["task"].MinLength = jsonschema.Ptr(1)
 	s.Properties["offset"].Minimum = jsonschema.Ptr(0.)
@@ -33,8 +36,12 @@ func (sessionArgs) Constrain(s *jsonschema.Schema) {
 }
 
 func sessionTool() kit.Spec {
-	return kit.Spec{Name: ToolSession, Description: "Inspect or cancel a background command, read its bounded live log, or write to interactive stdin. Final reports persist; live handles expire after 10 minutes after exit.", Serial: true,
-		InputSchema: kit.InputSchema[sessionArgs](), Annotations: tool.Annotations{DestructiveHint: new(true), OpenWorldHint: new(true)},
+	return kit.Spec{
+		Name:         ToolSession,
+		Description:  "Manage a background run_command task. Read logs, check status, cancel, or send input and EOF to interactive tasks. Handles expire 10 minutes after exit.",
+		Serial:       true,
+		ArgumentHint: `Use task and action. For write include nonempty input. Use eof to close stdin.`,
+		InputSchema:  kit.InputSchema[sessionArgs](), Annotations: tool.Annotations{DestructiveHint: new(true), OpenWorldHint: new(true)},
 		Content: func(_ context.Context, c tool.Call) (policy.Content, error) {
 			a, _ := kit.DecodeArguments[sessionArgs](c.Arguments)
 			return policy.Content{Text: a.Action + " task " + a.Task + " " + a.Input, Match: a.Action}, nil
@@ -61,6 +68,7 @@ type session struct {
 	owner  owner
 	state  string
 	exit   int
+	signal string
 	cancel context.CancelFunc
 	input  sandbox.CommandStream
 	log    []byte
@@ -81,6 +89,13 @@ func (s *session) Write(p []byte) (int, error) {
 		if drop := len(s.log) - logLimit; drop > 0 {
 			s.offset += drop
 			s.log = s.log[drop:]
+		}
+	}
+	// The rolling buffer can evict the first byte of a character.
+	if s.offset > 0 {
+		for len(s.log) > 0 && !utf8.RuneStart(s.log[0]) {
+			s.log = s.log[1:]
+			s.offset++
 		}
 	}
 	return n, nil
@@ -116,8 +131,9 @@ func (m *sessions) run(parent context.Context, c tool.Call, box sandbox.Box, cmd
 		s.mu.Lock()
 		s.input = nil
 		s.exit = res.ExitCode
+		s.signal = res.Signal
 		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		case res.TimedOut || errors.Is(ctx.Err(), context.DeadlineExceeded):
 			s.state = "timed_out"
 			err = fmt.Errorf("background command timed out after %s", cmd.Timeout)
 		case ctx.Err() != nil:
@@ -175,6 +191,9 @@ func (m *sessions) control(ctx context.Context, c tool.Call) (kit.Result, error)
 	if s.state == "exited" {
 		out["exit_code"] = s.exit
 	}
+	if s.signal != "" {
+		out["signal"] = s.signal
+	}
 	switch a.Action {
 	case "read":
 		start := max(a.Offset, s.offset)
@@ -182,12 +201,27 @@ func (m *sessions) control(ctx context.Context, c tool.Call) (kit.Result, error)
 			s.mu.Unlock()
 			return kit.Result{}, fmt.Errorf("offset beyond end of log")
 		}
-		end := start + min(16384, len(s.log)-(start-s.offset))
-		out["output"] = strings.ToValidUTF8(string(s.log[start-s.offset:end-s.offset]), "�")
+		data := s.log[start-s.offset:]
+		// The cursor is in bytes, but do not consume a partial rune at a
+		// page boundary or while waiting for the next stream write.
+		n := 0
+		for n < len(data) {
+			if (s.state == "running" || s.state == "cancelling") && !utf8.FullRune(data[n:]) {
+				out["pending_bytes"] = len(data) - n
+				break
+			}
+			_, width := utf8.DecodeRune(data[n:])
+			if n+width > 16<<10 {
+				break
+			}
+			n += width
+		}
+		end := start + n
+		out["output"] = strings.ToValidUTF8(string(data[:n]), "�")
 		out["offset"] = start
 		out["next_offset"] = end
 		out["dropped"] = start - a.Offset
-		out["more"] = end < s.offset+len(s.log)
+		out["more"] = n < len(data) && out["pending_bytes"] == nil
 	case "status":
 	case "cancel":
 		if s.state == "running" {

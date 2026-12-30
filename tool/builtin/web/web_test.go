@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -101,5 +102,34 @@ func TestAFetchGoesOutThroughTheCallersBox(t *testing.T) {
 	out := res.Output.(fetchOutput)
 	if strings.Join(asked, ",") != "u" || strings.Join(sent, ",") != "https://ollupi-test.invalid/page" || out.Title != "Hi" || out.Text != "through the box" {
 		t.Errorf("asked %v, sent %v, got %+v", asked, sent, out)
+	}
+}
+
+func TestPlainTextFeedback(t *testing.T) {
+	for _, body := range []string{"  4.7.1\r\n", "4.7.1", " \n", "\t中文\n"} {
+		r := httptest.NewRecorder()
+		r.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		r.WriteString(body)
+		_, text, err := bodyText(r.Result(), "text/plain")
+		if err != nil || text != body {
+			t.Errorf("got %q, want %q: %v", text, body, err)
+		}
+	}
+	if got := clipText("中文摘要", 3); got != "中文…" {
+		t.Fatalf("clipped %q", got)
+	}
+	if got := clipText("中文摘", 3); got != "中文摘" {
+		t.Fatalf("exact %q", got)
+	}
+}
+
+func TestEscapedTextStaysStructured(t *testing.T) {
+	for _, c := range []string{"<", "中", "a"} {
+		out := fetchOutput{Text: strings.Repeat(c, maxTextRunes)}
+		out.bound()
+		raw, err := json.Marshal(out)
+		if err != nil || len(raw) > 1<<20 || out.Truncated != (c == "<") {
+			t.Errorf("%q: %v, %d, %t", c, err, len(raw), out.Truncated)
+		}
 	}
 }

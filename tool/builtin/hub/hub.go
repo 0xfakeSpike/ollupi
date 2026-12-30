@@ -87,7 +87,7 @@ func (StartArgs) Constrain(s *jsonschema.Schema) {
 type SendArgs struct {
 	Connection   string `json:"connection,omitempty" jsonschema:"Exact provider/model connection from list_models for this and subsequent turns. Omit to continue with the conversation's model."`
 	Conversation string `json:"conversation" jsonschema:"Id of the conversation to write to."`
-	Message      string `json:"message"`
+	Message      string `json:"message" jsonschema:"Complete follow-up to send on the user’s behalf."`
 }
 
 func (SendArgs) Constrain(s *jsonschema.Schema) {
@@ -97,12 +97,13 @@ func (SendArgs) Constrain(s *jsonschema.Schema) {
 }
 
 type ListArgs struct {
+	After         string   `json:"after,omitempty" jsonschema:"For a workspace listing, pass nextAfter from its previous page."`
 	Conversations []string `json:"conversations,omitempty" jsonschema:"Ids of the conversations to look up."`
 	Workspace     string   `json:"workspace,omitempty" jsonschema:"Id of a workspace whose conversations to list, most recently updated first."`
 }
 
 type ReadArgs struct {
-	Conversation string `json:"conversation"`
+	Conversation string `json:"conversation" jsonschema:"Conversation ID from list_conversations."`
 	Turns        int    `json:"turns,omitempty" jsonschema:"How many of the latest turns to show."`
 }
 
@@ -172,6 +173,8 @@ type Workspaces struct {
 }
 
 type Conversations struct {
+	More          bool     `json:"more,omitempty"`
+	NextAfter     string   `json:"nextAfter,omitempty"`
 	Conversations []Status `json:"conversations"`
 }
 
@@ -456,14 +459,32 @@ func (p *Provider) list(ctx context.Context, c tool.Call) (kit.Result, error) {
 	if err != nil {
 		return kit.Result{}, err
 	}
+	if args.After != "" && (args.Workspace == "" || len(args.Conversations) > 0) {
+		return kit.Result{}, fmt.Errorf("after requires a workspace and no conversation ids")
+	}
 	out := Conversations{Conversations: []Status{}}
 	err = p.St.Read(ctx, func(r store.Reader) error {
 		ids := args.Conversations
 		switch {
 		case args.Workspace != "":
-			threads, _, err := r.Threads(c.User, store.ThreadFilter{Workspace: &args.Workspace, Limit: maxListed})
+			filter := store.ThreadFilter{Workspace: &args.Workspace, Limit: maxListed}
+			if args.After != "" {
+				th, err := owned(r, c.User, args.After)
+				if err != nil {
+					return err
+				}
+				if th.Workspace != args.Workspace {
+					return fmt.Errorf("after must belong to the requested workspace")
+				}
+				filter.After = &store.ThreadCursor{ID: th.ID, Updated: th.Updated, Created: th.Created}
+			}
+			threads, more, err := r.Threads(c.User, filter)
 			if err != nil {
 				return err
+			}
+			if more && len(threads) > 0 {
+				out.More = true
+				out.NextAfter = threads[len(threads)-1].ID
 			}
 			for _, th := range threads {
 				ids = append(ids, th.ID)

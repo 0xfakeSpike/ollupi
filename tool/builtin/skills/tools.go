@@ -134,10 +134,10 @@ type activateArgs struct {
 }
 
 type resourceArgs struct {
-	Skill       string `json:"skill"`
+	Skill       string `json:"skill" jsonschema:"Exact name used in activate_skill."`
 	Path        string `json:"path" jsonschema:"Resource path relative to the skill, as activate_skill listed it."`
-	OffsetRunes int    `json:"offset_runes,omitempty"`
-	LimitRunes  int    `json:"limit_runes,omitempty"`
+	OffsetRunes int    `json:"offset_runes,omitempty" jsonschema:"Zero-based character offset. Continue at next_offset_runes."`
+	LimitRunes  int    `json:"limit_runes,omitempty" jsonschema:"Characters to read, default 12000."`
 }
 
 func (resourceArgs) Constrain(s *jsonschema.Schema) {

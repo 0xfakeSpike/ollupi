@@ -110,6 +110,9 @@ func TestToolsRunOnTheUsersMachine(t *testing.T) {
 	for _, s := range specs {
 		spec[s.Name] = s
 	}
+	if _, ok := spec["claude"]; ok {
+		t.Fatal("removed claude tool is still registered")
+	}
 	as := func(user string) tool.Caller { return tool.Caller{User: user} }
 	read := func(user, name string, args map[string]any) any {
 		t.Helper()
@@ -265,5 +268,21 @@ func TestGrepReportsWhatItCouldNotRead(t *testing.T) {
 	}
 	if _, err := r.Invoke(ctx, tool.Call{Caller: caller, Tool: ToolGrep, Arguments: map[string]any{"pattern": "needle", "path": "b.txt"}}); err == nil {
 		t.Error("an unreadable file searched as one without matches")
+	}
+}
+
+func TestInvalidArgvReturnsAnArrayExampleWithoutExecuting(t *testing.T) {
+	m := machineWith(nil)
+	p, err := New(Options{Boxes: sandbox.Fixed(sandbox.Remote(m, []string{machineRoot}, "cloud"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := kit.New(t.Context(), nil, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := r.Invoke(t.Context(), tool.Call{Tool: ToolRunCommand, Arguments: map[string]any{"program": "python3", "args": "-m unittest"}})
+	if !strings.Contains(res.Error, `"args":["-m","unittest"]`) || len(m.ran) != 0 {
+		t.Fatalf("expected an argv correction without running: %+v; ran %d times", res, len(m.ran))
 	}
 }

@@ -150,16 +150,14 @@ type TracedItem struct {
 func (*Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{
 		{
-			Name: agent.FindConversationsTool,
-			Description: "Lists the user's conversations of a workspace, most recently updated first, with their id, how they stand and their last answer. " +
-				"Use it to find the conversation the user means by the workspace they name; the workspace may be given by id, name or folder.",
+			Name:        agent.FindConversationsTool,
+			Description: "Find the user's recent conversations in a workspace by ID, name or folder. Returns conversation IDs, status and last answers.",
 			InputSchema: kit.InputSchema[FindArgs](),
 			Annotations: tool.Annotations{Title: "Find conversations", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},
 		{
-			Name: agent.ReadTraceTool,
-			Description: "Shows what a conversation's turns did, item by item: the user's messages, the agent's messages, every tool call with its arguments and how it ended, " +
-				"model failures, and the reports of subagents. Use it to see what another conversation is working on, where it is stuck, or why a turn failed.",
+			Name:        agent.ReadTraceTool,
+			Description: "Inspect recent messages, tool calls, results, errors and reports in one of the user's conversations. Use its ID to diagnose a stalled or failed turn.",
 			InputSchema: kit.InputSchema[TraceArgs](),
 			Annotations: tool.Annotations{Title: "Read a conversation's trace", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 		},

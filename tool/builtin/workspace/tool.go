@@ -56,5 +56,5 @@ func (r *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) 
 }
 
 func (r *Provider) Tools(context.Context) ([]kit.Spec, error) {
-	return slices.Concat([]kit.Spec{r.commandTool(), sessionTool(), r.claudeTool()}, r.fileTools(), r.readTools()), nil
+	return slices.Concat([]kit.Spec{r.commandTool(), sessionTool()}, r.fileTools(), r.readTools()), nil
 }

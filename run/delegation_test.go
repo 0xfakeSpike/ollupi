@@ -430,3 +430,120 @@ func TestPendingPlanAfterLastReport(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectDelegationWithoutPlanTool(t *testing.T) {
+	reg, err := kit.New(t.Context(), nil, loader.Provider{}, subagent.Provider{}, &workspace.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []agent.Name{agent.GeneralSub, agent.ExploreSub, agent.VerifySub} {
+		t.Run(string(role), func(t *testing.T) {
+			f := setup(t, nil)
+			f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
+			f.ask("th", "Delegate to "+string(role))
+			n := 0
+			parent := func(req llm.ChatRequest) llm.ChatResponse {
+				n++
+				switch n {
+				case 1:
+					found := false
+					for _, spec := range req.Tools {
+						if spec.Name == agent.PlanTool {
+							t.Fatal("unavailable plan exposed")
+						}
+						found = found || spec.Name == string(role)
+					}
+					if !found {
+						t.Fatal("explicitly requested role not offered")
+					}
+					return reply("", llm.ToolCall{ID: "direct", Name: string(role), Arguments: `{"description":"Count files","prompt":"Count the files"}`},
+						llm.ToolCall{ID: "duplicate", Name: string(role), Arguments: `{"description":"Another title","prompt":" Count the files "}`})
+				case 2:
+					return answer("waiting")
+				case 3:
+					return answer("integrated")
+				default:
+					t.Fatalf("unexpected parent call %d", n)
+					return answer("")
+				}
+			}
+			f.m.answer = parent
+			f.run("th")
+			v := f.view("th")
+			if v.Waiting() != conversation.WaitReports || len(v.Items) != 4 {
+				t.Fatalf("expected one direct child and one rejection: %s", kinds(v))
+			}
+			launch, duplicate := v.Items[1], v.Items[2]
+			if launch.Child == "" || duplicate.Child != "" || !strings.Contains(duplicate.Error, "already working") {
+				t.Fatalf("child %q, duplicate %q: %s", launch.Child, duplicate.Child, duplicate.Error)
+			}
+			f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+				for _, spec := range req.Tools {
+					if agent.Reporting(spec.Name) {
+						t.Fatalf("nested delegation offered: %s", spec.Name)
+					}
+				}
+				return answer("42 files")
+			}
+			f.run(launch.Child)
+			f.m.answer = parent
+			f.run("th")
+			v = f.view("th")
+			if n != 3 || v.Status() != conversation.ThreadIdle || !v.Items[1].Reported || v.Items[4].Launch != launch.ID {
+				t.Fatalf("report lost: %s", kinds(v))
+			}
+		})
+	}
+}
+
+func TestDirectAndPlannedDelegationStaySeparate(t *testing.T) {
+	reg, err := kit.New(t.Context(), nil, plan.Provider{}, subagent.Provider{}, &workspace.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t, nil)
+	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
+	f.ask("th", "review")
+	n := 0
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		n++
+		if n > 1 {
+			return answer("wait")
+		}
+		return reply("",
+			llm.ToolCall{ID: "empty", Name: string(agent.VerifySub), Arguments: `{"step_id":"","description":"review","prompt":"check"}`},
+			llm.ToolCall{ID: "missing", Name: string(agent.VerifySub), Arguments: `{"step_id":"missing","description":"review","prompt":"check"}`},
+			llm.ToolCall{ID: "direct", Name: string(agent.VerifySub), Arguments: `{"description":"review","prompt":"check"}`},
+			llm.ToolCall{ID: "plan", Name: agent.PlanTool, Arguments: `{"plan":[{"id":"v","owner":"verify","step":"verify","status":"pending"}]}`},
+			llm.ToolCall{ID: "linked", Name: string(agent.VerifySub), Arguments: `{"step_id":"v","description":"verify","prompt":"check other files"}`},
+			llm.ToolCall{ID: "repeat", Name: string(agent.VerifySub), Arguments: `{"description":"verify","prompt":"check other files"}`})
+	}
+	f.run("th")
+	v := f.view("th")
+	if v.Waiting() != conversation.WaitReports || len(v.Items) != 8 {
+		t.Fatalf("unexpected items: %s", kinds(v))
+	}
+	for _, it := range v.Items[1:7] {
+		id := it.Call.Call
+		launched := id == "direct" || id == "linked"
+		if (it.Child != "") != launched || (it.Status == conversation.Done) != (launched || id == "plan") {
+			t.Errorf("%s: %s %s", id, it.Status, it.Error)
+		}
+	}
+}
+
+func TestDirectVerificationCanRepeatAfterReport(t *testing.T) {
+	start := conversation.Item{Turn: "t", Seq: 1, Kind: conversation.ItemToolCall, Status: conversation.Done, Child: "child",
+		Call: &conversation.ToolCall{Server: agent.SubagentsProvider, Tool: string(agent.VerifySub), Arguments: `{"description":"check","prompt":"verify the current version"}`}}
+	recheck := start
+	recheck.Seq = 3
+	recheck.Child = ""
+	v := conversation.View{Items: []conversation.Item{start}}
+	if err := checkPlan(v, recheck, true); err == nil {
+		t.Fatal("duplicate verification while original is pending")
+	}
+	v.Items[0].Reported = true
+	if err := checkPlan(v, recheck, true); err != nil {
+		t.Fatalf("recheck after report: %v", err)
+	}
+}

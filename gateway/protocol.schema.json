@@ -1402,6 +1402,15 @@
     "FileOutput": {
       "type": "object",
       "properties": {
+        "size": {
+          "type": "integer"
+        },
+        "finalNewline": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
         "path": {
           "type": "string"
         },
@@ -1419,6 +1428,8 @@
         }
       },
       "required": [
+        "size",
+        "finalNewline",
         "path",
         "added",
         "removed"
@@ -1555,7 +1566,7 @@
         },
         "include": {
           "type": "string",
-          "description": "Only files whose path relative to path matches this pattern, e.g. **/*.go or *.{ts,tsx}."
+          "description": "Match relative paths (the basename for a single file), e.g. **/*.go or *.{ts,tsx}."
         },
         "ignore_case": {
           "type": "boolean",
@@ -1605,6 +1616,12 @@
     "GrepLine": {
       "type": "object",
       "properties": {
+        "matchColumn": {
+          "type": "integer"
+        },
+        "shortened": {
+          "type": "boolean"
+        },
         "line": {
           "type": "integer"
         },
@@ -1624,6 +1641,15 @@
     "GrepOutput": {
       "type": "object",
       "properties": {
+        "skippedTooLarge": {
+          "type": "integer"
+        },
+        "skippedBinary": {
+          "type": "integer"
+        },
+        "excludedByInclude": {
+          "type": "boolean"
+        },
         "path": {
           "type": "string"
         },
@@ -1723,6 +1749,12 @@
     "HubConversations": {
       "type": "object",
       "properties": {
+        "more": {
+          "type": "boolean"
+        },
+        "nextAfter": {
+          "type": "string"
+        },
         "conversations": {
           "type": "array",
           "items": {
@@ -1738,6 +1770,10 @@
     "HubListConversations": {
       "type": "object",
       "properties": {
+        "after": {
+          "type": "string",
+          "description": "For a workspace listing, pass nextAfter from its previous page."
+        },
         "conversations": {
           "type": [
             "null",
@@ -1832,6 +1868,7 @@
       "properties": {
         "conversation": {
           "type": "string",
+          "description": "Conversation ID from list_conversations.",
           "minLength": 1
         },
         "turns": {
@@ -1861,6 +1898,7 @@
         },
         "message": {
           "type": "string",
+          "description": "Complete follow-up to send on the user’s behalf.",
           "minLength": 1
         }
       },
@@ -3111,6 +3149,7 @@
       "properties": {
         "explanation": {
           "type": "string",
+          "description": "Brief reason for the change.",
           "maxLength": 500
         },
         "plan": {
@@ -3118,6 +3157,7 @@
           "items": {
             "$ref": "#/$defs/PlanStep"
           },
+          "description": "Entire ordered plan, including completed steps.",
           "minItems": 1,
           "maxItems": 24
         }
@@ -3147,6 +3187,7 @@
         },
         "step": {
           "type": "string",
+          "description": "One action with an observable outcome.",
           "minLength": 1,
           "maxLength": 200
         },
@@ -3158,7 +3199,37 @@
         "step",
         "status"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "owner": {
+            "enum": [
+              "general",
+              "explore",
+              "verify"
+            ]
+          }
+        },
+        "required": [
+          "owner"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
     },
     "PlanStepStatus": {
       "type": "string",
@@ -3452,6 +3523,15 @@
         },
         "path": {
           "type": "string"
+        },
+        "finalNewline": {
+          "type": "string"
+        },
+        "shortenedLines": {
+          "type": "integer"
+        },
+        "nextOffset": {
+          "type": "integer"
         },
         "text": {
           "type": "string"
@@ -4173,7 +4253,7 @@
       "properties": {
         "step_id": {
           "type": "string",
-          "description": "The id of your pending step in update_plan."
+          "description": "Optional pending update_plan step assigned to this role. Omit for direct delegation."
         },
         "description": {
           "type": "string",
@@ -4183,7 +4263,7 @@
         },
         "prompt": {
           "type": "string",
-          "description": "The complete task for the subagent, self-contained.",
+          "description": "Self-contained task with inputs, constraints, stopping point and expected report.",
           "minLength": 1,
           "maxLength": 20000
         }

@@ -19,8 +19,8 @@ import (
 
 type commandArgs struct {
 	Interactive        bool              `json:"interactive,omitempty" jsonschema:"Keep stdin open with background=true. Use command_session for input and EOF."`
-	Program            string            `json:"program" jsonschema:"argv0: executable name or path (e.g. git, python3, npm, sh)"`
-	Args               []string          `json:"args,omitempty" jsonschema:"Arguments after program. Shell example: [\"-c\", \"script\"]; otherwise pass separate argv."`
+	Program            string            `json:"program" jsonschema:"Executable only, e.g. git, python3 or sh. Put flags and scripts in args."`
+	Args               []string          `json:"args,omitempty" jsonschema:"JSON array of separate strings, e.g. [\"-c\", \"print(1)\"] for python3. Never stringify the array."`
 	WorkDir            string            `json:"work_dir,omitempty" jsonschema:"Optional command directory, relative to the current project/default command directory; must stay within this turn's allowed directories"`
 	TimeoutSec         int               `json:"timeout_sec,omitempty" jsonschema:"Optional timeout in seconds"`
 	Env                map[string]string `json:"env,omitempty" jsonschema:"Optional environment variables"`
@@ -30,6 +30,13 @@ type commandArgs struct {
 
 func (commandArgs) Constrain(s *jsonschema.Schema) {
 	constrainRun(s)
+	s.Properties["program"].Pattern = `\S`
+	s.If = &jsonschema.Schema{Required: []string{"interactive"}, Properties: map[string]*jsonschema.Schema{"interactive": {Enum: []any{true}}}}
+	s.Then = &jsonschema.Schema{Required: []string{"background"}, Properties: map[string]*jsonschema.Schema{"background": {Enum: []any{true}}}}
+	s.DependentSchemas = map[string]*jsonschema.Schema{"sandbox_permissions": {
+		If:   &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"sandbox_permissions": {Enum: []any{sandboxRequireEscalated}}}},
+		Then: &jsonschema.Schema{Required: []string{"justification"}, Properties: map[string]*jsonschema.Schema{"justification": {Pattern: `\S`}, "interactive": {Enum: []any{false}}}},
+	}}
 	s.Properties["sandbox_permissions"].Enum = []any{sandboxUseDefault, sandboxRequireEscalated}
 }
 
@@ -221,14 +228,15 @@ const (
 )
 
 func (r *Provider) commandTool() kit.Spec {
-	desc := "Run argv in the project or environment folder. Nonzero exit_code is a result. Prefer read_file, glob and grep for files. Use command_session with the task returned by background=true. See ENVIRONMENT for command access."
+	desc := "Run a program in the project or environment folder. Check exit_code. Use command_session with the task from background=true. See ENVIRONMENT for access."
 
 	return kit.Spec{
-		Name:        ToolRunCommand,
-		Description: desc,
-		InputSchema: r.inputSchema(),
-		Annotations: tool.Annotations{DestructiveHint: new(true), OpenWorldHint: new(true)},
-		Background:  tool.BackgroundOptional,
+		Name:         ToolRunCommand,
+		Description:  desc,
+		InputSchema:  r.inputSchema(),
+		ArgumentHint: `Use separate arguments, e.g. {"program":"python3","args":["-m","unittest"]}. Interactive commands require background=true.`,
+		Annotations:  tool.Annotations{DestructiveHint: new(true), OpenWorldHint: new(true)},
+		Background:   tool.BackgroundOptional,
 
 		Content: permissionContent,
 		Prepare: r.locals()[ToolRunCommand].plan,

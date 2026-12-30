@@ -45,6 +45,14 @@ func launchStep(args string) string {
 // Check at ordered commit, before creating a child. Earlier calls in the
 // same response are already visible here, even if they ran in parallel.
 func checkPlan(v conversation.View, it conversation.Item, launching bool) error {
+	var id string
+	if launching {
+		var err error
+		id, err = checkedLaunchStep(v, it)
+		if err != nil || id == "" {
+			return err // Direct launches have no plan ownership or acceptance state.
+		}
+	}
 	var latest string
 	var stale bool
 	launched := map[string]*conversation.Item{}
@@ -80,9 +88,8 @@ func checkPlan(v conversation.View, it conversation.Item, launching bool) error 
 		}
 	}
 	if launching {
-		id := launchStep(it.Call.Arguments)
-		if id == "" || stale || latest == "" {
-			return fmt.Errorf("call update_plan first with a pending step for this role, then pass its id as step_id")
+		if stale || latest == "" {
+			return fmt.Errorf("step_id %q needs a current plan with a pending step for this role", id)
 		}
 		for _, s := range planSteps(latest) {
 			if s.ID != id {

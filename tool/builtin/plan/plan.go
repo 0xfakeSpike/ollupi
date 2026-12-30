@@ -26,15 +26,15 @@ const maxSteps = 24
 type Step struct {
 	ID     string `json:"id,omitempty" jsonschema:"Stable ID, required for delegated steps. Reuse it as step_id."`
 	Owner  string `json:"owner,omitempty" jsonschema:"Defaults to main. Set a subagent role before delegating."`
-	Step   string `json:"step"`
+	Step   string `json:"step" jsonschema:"One action with an observable outcome."`
 	Status Status `json:"status"`
 }
 
 func (s Step) Delegated() bool { return s.Owner != "" && s.Owner != "main" }
 
 type Plan struct {
-	Explanation string `json:"explanation,omitempty"`
-	Steps       []Step `json:"plan"`
+	Explanation string `json:"explanation,omitempty" jsonschema:"Brief reason for the change."`
+	Steps       []Step `json:"plan" jsonschema:"Entire ordered plan, including completed steps."`
 }
 
 func (p Plan) validate() error {
@@ -73,6 +73,8 @@ func (Status) Constrain(s *jsonschema.Schema) {
 }
 
 func (Step) Constrain(s *jsonschema.Schema) {
+	s.If = &jsonschema.Schema{Required: []string{"owner"}, Properties: map[string]*jsonschema.Schema{"owner": {Enum: []any{"general", "explore", "verify"}}}}
+	s.Then = &jsonschema.Schema{Required: []string{"id"}, Properties: map[string]*jsonschema.Schema{"id": {Type: "string"}, "status": {Enum: []any{Pending, Completed}}}}
 	s.Properties["id"].Pattern = `^\S{1,64}$`
 	s.Properties["owner"].Enum = []any{"main", "general", "explore", "verify"}
 	s.Properties["step"].MinLength, s.Properties["step"].MaxLength = jsonschema.Ptr(1), jsonschema.Ptr(200)
@@ -91,13 +93,11 @@ func (Provider) Name() (string, string) {
 
 func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{{
-		Name: agent.PlanTool,
-		Description: "Plan multi-step work and all delegation. Skip simple solo tasks. Each call replaces the whole plan. " +
-			"Give each delegated deliverable a unique id and owner before launch. Keep it pending until you check and accept its report, then mark it completed. " +
-			"Keep active assignments unchanged. Mark at most one of your own steps in_progress. " +
-			"For complex code, record the required interface and observable outcomes before editing. Keep these checks when updating their status.",
-		InputSchema: kit.InputSchema[Plan](),
-		Annotations: tool.Annotations{Title: "Plan", ReadOnlyHint: true, OpenWorldHint: new(false)},
+		Name:         agent.PlanTool,
+		Description:  "Replace the visible plan for multi-step work. Planning is optional for delegation. Keep at most one main step in_progress. Preserve active assignments and leave delegated steps pending until you accept their reports.",
+		InputSchema:  kit.InputSchema[Plan](),
+		ArgumentHint: "Each plan step needs step and status. For a delegated step include id and owner, and keep it pending until accepted.",
+		Annotations:  tool.Annotations{Title: "Plan", ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}}, nil
 }
 

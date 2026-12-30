@@ -203,7 +203,7 @@ func clipOutput(text string) string {
 	for cut > 0 && !utf8.RuneStart(text[cut]) {
 		cut--
 	}
-	return text[:cut] + fmt.Sprintf("\n[output truncated: %d of %d bytes shown]", cut, len(text))
+	return text[:cut] + fmt.Sprintf("\n[output truncated: %d of %d bytes kept. The remainder was not saved.]", cut, len(text))
 }
 
 // saveDeviceFiles saves files in the folder the thread's environment keeps

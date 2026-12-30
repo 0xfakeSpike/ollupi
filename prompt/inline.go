@@ -66,11 +66,6 @@ func (w Window) Inline(in *Context, system System, visible []Tool, core []string
 				want[name] = true
 			}
 		}
-		for _, t := range extra {
-			if want[t.Name] && t.Provider == agent.SubagentsProvider {
-				want[agent.PlanTool] = true
-			}
-		}
 		var added []Tool
 		added, extra = partition(extra, func(t Tool) bool { return want[t.Name] })
 		attach(last, added)

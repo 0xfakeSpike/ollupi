@@ -43,6 +43,9 @@ func (w *walker) dir(ctx context.Context, dir string, visit func(string, fs.File
 	}
 	entries, err := w.box.ReadDir(ctx, dir)
 	if err != nil {
+		if dir == w.root || ctx.Err() != nil {
+			return fmt.Errorf("workspace: read directory %s: %w", dir, err)
+		}
 		w.skipped++
 		return nil
 	}

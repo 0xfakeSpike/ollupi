@@ -668,10 +668,39 @@ func TestToolsFollowTheTaskAcrossAllWindows(t *testing.T) {
 		}
 		check("read_file", "load_tools", "web_search")
 		items = append(items, call("web_search", "{}"), call("activate_skill", "{}"), call("load_tools", `{"loaded":["general-sub-agent","hidden"]}`))
-		check("read_file", "load_tools", "web_search", "web_fetch", "update_plan", "read_skill_resource", "general-sub-agent")
+		check("read_file", "load_tools", "web_search", "web_fetch", "read_skill_resource", "general-sub-agent")
 		items = append(items, call("read_file", `{"truncated":true}`))
-		check("read_file", "web_search", "web_fetch", "update_plan", "read_skill_resource", "general-sub-agent", "read_tool_output")
+		check("read_file", "load_tools", "web_search", "web_fetch", "read_skill_resource", "general-sub-agent", "read_tool_output")
 		items = append(items, msg("next", "hello"))
 		check("read_file", "load_tools")
+	}
+}
+
+func TestIndependentVerificationOffer(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 32768, Output: 1024})
+	visible := []Tool{
+		{Name: agent.LoadToolsTool}, {Name: agent.ReadFileTool}, {Name: agent.PlanTool},
+		{Name: string(agent.GeneralSub), Provider: agent.SubagentsProvider},
+		{Name: string(agent.VerifySub), Provider: agent.SubagentsProvider},
+	}
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"请让验收子代理检查这次改动", true}, {"请独立复核结果", true},
+		{"Use independent verification for the release", true}, {"Verify subagent please", true}, {"verify sub-agent", true},
+		{"跑测试并修复", false}, {"Run tests locally", false}, {"请写一份验收标准", false}, {"Use a subagent", false},
+	} {
+		sent, _ := w.Offer(visible, []string{agent.ReadFileTool}, []conversation.Item{{Kind: conversation.ItemUserMessage, Turn: "t", Text: tc.text}})
+		var found bool
+		for _, s := range sent {
+			if s.Name == agent.PlanTool || s.Name == string(agent.GeneralSub) {
+				t.Errorf("%q: unnecessary %s", tc.text, s.Name)
+			}
+			found = found || s.Name == string(agent.VerifySub)
+		}
+		if found != tc.want {
+			t.Errorf("%q: got verifier %v", tc.text, found)
+		}
 	}
 }

@@ -47,12 +47,12 @@ func (createArgs) Constrain(s *jsonschema.Schema) {
 }
 
 type pauseArgs struct {
-	Name   string `json:"name"`
+	Name   string `json:"name" jsonschema:"Exact name from list_scheduled_jobs."`
 	Paused bool   `json:"paused" jsonschema:"true to pause, false to resume."`
 }
 
 type nameArgs struct {
-	Name string `json:"name"`
+	Name string `json:"name" jsonschema:"Exact name from list_scheduled_jobs."`
 }
 
 func (p Provider) Tools(context.Context) ([]kit.Spec, error) {

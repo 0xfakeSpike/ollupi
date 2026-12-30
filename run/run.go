@@ -446,6 +446,15 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 				delete(props, "justification")
 				spec.Schema = maps.Clone(spec.Schema)
 				spec.Schema["properties"] = props
+				if deps, ok := spec.Schema["dependentSchemas"].(map[string]any); ok {
+					deps = maps.Clone(deps)
+					delete(deps, "sandbox_permissions")
+					if len(deps) == 0 {
+						delete(spec.Schema, "dependentSchemas")
+					} else {
+						spec.Schema["dependentSchemas"] = deps
+					}
+				}
 			}
 		}
 		visible = append(visible, prompt.Tool{Name: spec.Name, Provider: spec.Provider, Description: spec.Description, Schema: spec.Schema})

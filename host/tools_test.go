@@ -41,7 +41,7 @@ func (m *turnModel) Chat(_ context.Context, req llm.ChatRequest, _ func(llm.Delt
 		var call llm.ToolCall
 		switch len(m.requests) {
 		case 1:
-			call = llm.ToolCall{ID: "load", Name: agent.LoadToolsTool, Arguments: `{"names":["weather"]}`}
+			call = llm.ToolCall{ID: "load", Name: agent.LoadToolsTool, Arguments: `{"names":["weather","find_conversations","read_conversation_trace"]}`}
 		case 2:
 			call = llm.ToolCall{ID: "forecast", Name: "weather", Arguments: "{}"}
 		}
@@ -127,6 +127,11 @@ func TestAMainAgentsToolsStayWithinTheWindow(t *testing.T) {
 	if !slices.ContainsFunc(tools, func(s llm.ToolSpec) bool { return s.Name == agent.LoadToolsTool }) {
 		t.Error("the loader was not sent, so a deferred tool could never come back")
 	}
+	for _, name := range []string{agent.FindConversationsTool, agent.ReadTraceTool} {
+		if !slices.ContainsFunc(requests[1].Tools, func(t llm.ToolSpec) bool { return t.Name == name }) {
+			t.Fatalf("load_tools did not expose %s", name)
+		}
+	}
 	raw, err := json.MarshalIndent(tools, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -134,11 +139,12 @@ func TestAMainAgentsToolsStayWithinTheWindow(t *testing.T) {
 	if cost, cap := llm.EstimateTokens(string(raw)), window.Input()*10/100; cost > cap {
 		t.Errorf("the tools cost %d tokens, more than the %d a tenth of the window allows", cost, cap)
 	}
-	for _, name := range []string{"create_scheduled_job", "explore-sub-agent", "find_conversations", "memory_search", "web_fetch"} {
+	for _, name := range []string{"create_scheduled_job", "explore-sub-agent", agent.FindConversationsTool, agent.ReadTraceTool, "memory_search", "web_fetch"} {
 		if slices.ContainsFunc(tools, func(s llm.ToolSpec) bool { return s.Name == name }) {
 			t.Errorf("%s was sent though it is not core", name)
 		}
-		if !strings.Contains(system, name) {
+		_, directory, ok := strings.Cut(system, "# DEFERRED TOOLS\n")
+		if !ok || !strings.Contains(directory, name) {
 			t.Errorf("the system prompt does not name the deferred %s", name)
 		}
 	}

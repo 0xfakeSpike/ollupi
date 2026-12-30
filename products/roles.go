@@ -49,14 +49,13 @@ type Profile struct{}
 func (Profile) Resolve(name agent.Name) (agent.Role, bool) { return RoleOf(name) }
 
 func (Profile) Configure(th store.Thread, ws account.Workspace, v conversation.View, turn conversation.Turn, role agent.Role, specs map[string]tool.Spec) agent.Role {
-	var x, claude bool
+	var x bool
 	for _, item := range v.Items {
 		if item.Turn != turn.ID || item.Kind != conversation.ItemUserMessage {
 			continue
 		}
 		text := strings.ToLower(item.Text)
 		x = x || strings.Contains(text, "x.com/") || strings.Contains(text, "twitter") || strings.Contains(text, "推特") || strings.Contains(text, "browser_x_") || strings.Contains(text, "x 平台") || strings.Contains(text, "x 上")
-		claude = claude || strings.Contains(text, "claude code") || strings.Contains(text, "claude cli") || strings.Contains(text, "调用claude") || strings.Contains(text, "调用 claude")
 	}
 	if !x {
 		for _, n := range []string{"browser_x_feed", "browser_x_photo"} {
@@ -64,9 +63,6 @@ func (Profile) Configure(th store.Thread, ws account.Workspace, v conversation.V
 				delete(specs, n)
 			}
 		}
-	}
-	if !claude && specs[agent.ClaudeTool].Provider == agent.WorkspaceProvider {
-		delete(specs, agent.ClaudeTool)
 	}
 	return role
 }

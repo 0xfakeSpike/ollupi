@@ -3,8 +3,8 @@ package workspace
 import (
 	"bufio"
 	"context"
-	"github.com/ollupi/ollupi/internal/harnessbox"
-	"github.com/ollupi/ollupi/pkg/sandbox"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ollupi/ollupi/internal/harnessbox"
+	"github.com/ollupi/ollupi/pkg/sandbox"
 	"github.com/ollupi/ollupi/policy"
 	"github.com/ollupi/ollupi/tool"
 	"github.com/ollupi/ollupi/tool/kit"
@@ -96,7 +98,7 @@ func TestReadFile(t *testing.T) {
 		t.Fatalf("absolute path: %v %+v", err, out)
 	}
 	out, err = call(ToolReadFile, map[string]any{"path": "image.png"})
-	if got := out.(ReadFileOutput); err != nil || !got.Binary || got.MimeType != "image/png" || got.Text != "" {
+	if got := out.(ReadFileOutput); err != nil || !got.Binary || got.FinalNewline != "" || got.MimeType != "image/png" || got.Text != "" {
 		t.Fatalf("binary: %v %+v", err, out)
 	}
 	for _, bad := range []map[string]any{
@@ -200,11 +202,11 @@ func TestIgnoreRules(t *testing.T) {
 
 func TestReadLineKeepsAtMostItsLimit(t *testing.T) {
 	br := bufio.NewReaderSize(strings.NewReader(strings.Repeat("x", 100_000)+"\nnext\n"), 16)
-	line, n, err := readLine(br, 10)
-	if err != nil || line != strings.Repeat("x", 10) || n != 100_001 {
+	line, ending, n, err := readLine(br, 10)
+	if err != nil || line != strings.Repeat("x", 10) || n != 100_001 || ending != "\n" {
 		t.Fatalf("a long line: %q %d %v", line, n, err)
 	}
-	if line, _, err := readLine(br, 10); err != nil || line != "next\n" {
+	if line, ending, _, err := readLine(br, 10); err != nil || line != "next" || ending != "\n" {
 		t.Errorf("the next line: %q %v", line, err)
 	}
 }
@@ -216,7 +218,134 @@ func TestReadFileShortensALineWithoutBreaks(t *testing.T) {
 	}
 	out, err := call(ToolReadFile, map[string]any{"path": "one-line.txt"})
 	got := out.(ReadFileOutput)
-	if err != nil || got.TotalLines != 1 || utf8.RuneCountInString(got.Text) > maxLineRunes+8 || !strings.HasSuffix(got.Text, "…\n") {
+	if err != nil || got.TotalLines != 1 || utf8.RuneCountInString(got.Text) > maxLineRunes+8 || got.FinalNewline != "none" || got.ShortenedLines != 1 || !strings.HasSuffix(got.Text, "…") {
 		t.Errorf("%v: %d lines, %d characters shown", err, got.TotalLines, utf8.RuneCountInString(got.Text))
+	}
+}
+
+func TestReadFileEndings(t *testing.T) {
+	root, call, _ := readFixture(t)
+	for _, tc := range []struct{ data, text, end string }{
+		{"", "", "none"}, {"4.7.1", "1\t4.7.1", "none"},
+		{"4.7.1\n", "1\t4.7.1\n", "LF"},
+		{"\r\n", "1\t\r\n", "CRLF"},
+		{"x\n\n", "1\tx\n2\t\n", "LF"},
+		{"x\r\r\ny\r", "1\tx\r\r\n2\ty\r", "none"},
+		{"中文\nend\r\n", "1\t中文\n2\tend\r\n", "CRLF"},
+	} {
+		if err := os.WriteFile(filepath.Join(root, "VERSION"), []byte(tc.data), 0644); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := call(ToolReadFile, map[string]any{"path": "VERSION"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := raw.(ReadFileOutput)
+		if got.Text != tc.text || got.FinalNewline != tc.end || got.Size != int64(len(tc.data)) || got.NextOffset != 0 || got.ShortenedLines != 0 {
+			t.Errorf("%q: %+v", tc.data, got)
+		}
+	}
+	var got ReadFileOutput
+	if err := page(t.Context(), bufio.NewReaderSize(strings.NewReader("a\nb\r\n"), 16), 1, 1, &got); err != nil || got.FinalNewline != "CRLF" || got.NextOffset != 2 || got.Text != "1\ta\n" {
+		t.Errorf("first window: %+v %v", got, err)
+	}
+	for _, size := range []int{15, 8191, 8192} {
+		line := strings.Repeat("x", size) + "\r\n"
+		got = ReadFileOutput{}
+		if err := page(t.Context(), bufio.NewReaderSize(strings.NewReader(line), 16), 1, 1, &got); err != nil || got.FinalNewline != "CRLF" || !strings.HasSuffix(got.Text, "\r\n") {
+			t.Errorf("boundary %d: %+v %v", size, got, err)
+		}
+	}
+}
+
+func TestReadFileEscapedPageResumesAtFirstOmittedLine(t *testing.T) {
+	data := strings.Repeat(strings.Repeat("<", maxLineRunes)+"\n", 150)
+	first := 1
+	for first <= 150 {
+		var got ReadFileOutput
+		if err := page(t.Context(), bufio.NewReader(strings.NewReader(data)), first, maxReadLines, &got); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(got)
+		if err != nil || len(raw) > 1<<20 || got.StartLine != first || got.EndLine < first || got.TotalLines != 150 || got.FinalNewline != "LF" {
+			t.Fatalf("invalid page at %d, %d bytes: %v", first, len(raw), err)
+		}
+		if got.EndLine == 150 {
+			if got.NextOffset != 0 {
+				t.Fatal("unexpected next page")
+			}
+			break
+		}
+		if got.NextOffset != got.EndLine+1 {
+			t.Fatal("lost row")
+		}
+		first = got.NextOffset
+	}
+}
+
+func TestReadFilePartialScanDoesNotInferFinalNewline(t *testing.T) {
+	chunk := strings.Repeat("x", 1<<20)
+	var parts []io.Reader
+	for range maxReadScan / len(chunk) {
+		parts = append(parts, strings.NewReader(chunk))
+	}
+	parts = append(parts, strings.NewReader("\nlast"))
+	var got ReadFileOutput
+	if err := page(t.Context(), bufio.NewReader(io.MultiReader(parts...)), 1, 1, &got); err != nil || !got.TotalLinesAtLeast || got.FinalNewline != "" || got.NextOffset != 2 || got.ShortenedLines != 1 {
+		t.Errorf("partial: %v %+v", err, got)
+	}
+}
+
+func TestGrepFeedback(t *testing.T) {
+	root, call, _ := readFixture(t)
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	search := func(path, include string) GrepOutput {
+		t.Helper()
+		res, err := call(ToolGrep, map[string]any{"path": path, "pattern": "target", "include": include})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.(GrepOutput)
+	}
+	write("hit.txt", strings.Repeat("中", 600)+"target"+strings.Repeat("文", 600))
+	got := search("hit.txt", "*.txt")
+	if got.Matches != 1 || len(got.Files) != 1 || len(got.Files[0].Lines) != 1 {
+		t.Fatal(got)
+	}
+	line := got.Files[0].Lines[0]
+	if line.MatchColumn != 601 || !line.Shortened || !strings.Contains(line.Text, "target") || !utf8.ValidString(line.Text) {
+		t.Fatal(line)
+	}
+	if g := search("hit.txt", "*.go"); !g.ExcludedByInclude || g.Skipped != 1 || g.Matches != 0 {
+		t.Fatal(g)
+	}
+	write("binary.txt", strings.Repeat("x", 4500)+"\x00target")
+	if g := search("binary.txt", ""); g.SkippedBinary != 1 || g.Skipped != 1 || g.Matches != 0 {
+		t.Fatal(g)
+	}
+	write("big.txt", "target"+strings.Repeat("x", maxGrepBytes))
+	if g := search("big.txt", ""); g.SkippedTooLarge != 1 || g.Skipped != 1 || g.Matches != 0 {
+		t.Fatal(g)
+	}
+	if g := search(".", "*.txt"); g.SkippedTooLarge != 1 || g.SkippedBinary != 1 || g.Skipped < 2 || g.Matches != 1 {
+		t.Fatal(g)
+	}
+	for _, n := range []int{maxGrepLines, maxGrepLines + 1} {
+		write("many.txt", strings.Repeat("target\n", n))
+		g := search("many.txt", "")
+		if g.Truncated != (n > maxGrepLines) || len(g.Files) != 1 || len(g.Files[0].Lines) != maxGrepLines {
+			t.Fatalf("%d hits: %d, truncated %t", n, g.Matches, g.Truncated)
+		}
+	}
+	write("escaped.txt", strings.Repeat("target\n"+strings.Repeat(strings.Repeat("<", 500)+"\n", 10), 200))
+	out, err := call(ToolGrep, map[string]any{"path": "escaped.txt", "pattern": "target", "context": 10})
+	data, _ := json.Marshal(out)
+	if err != nil || !out.(GrepOutput).Truncated || len(data) > 1<<20 {
+		t.Fatalf("large reply: %v %d", err, len(data))
 	}
 }

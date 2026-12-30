@@ -142,7 +142,7 @@ func omitted(from, to int) string {
 
 func readable(id string) func(from, to int) string {
 	return func(from, to int) string {
-		return fmt.Sprintf("\n[... characters %d-%d of this output omitted; call %s with output_id %q and offset %d to read them ...]\n", from, to, agent.ReadOutputTool, id, from)
+		return fmt.Sprintf("\n[... omitted %d characters [%d,%d). Read with %s using output_id %q and offset %d ...]\n", to-from, from, to, agent.ReadOutputTool, id, from)
 	}
 }
 
@@ -156,7 +156,6 @@ func AttachmentText(name, text string, budget int) string {
 }
 
 func clip(s string, budget int, spans func(string) [][2]int, marker func(from, to int) string) string {
-	s = strings.TrimSpace(s)
 	if s == "" || budget <= 0 || llm.EstimateTokens(s) <= budget {
 		return s
 	}
@@ -172,5 +171,5 @@ func clip(s string, budget int, spans func(string) [][2]int, marker func(from, t
 		}
 	}
 	head, tail := redact.Cuts(s, spans(s), 2*lo/3, len(runes)-(2*lo-2*lo/3))
-	return strings.TrimSpace(string(runes[:head])) + marker(head, tail) + strings.TrimSpace(string(runes[tail:]))
+	return string(runes[:head]) + marker(head, tail) + string(runes[tail:])
 }

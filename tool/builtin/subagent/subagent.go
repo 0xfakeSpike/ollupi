@@ -11,38 +11,30 @@ import (
 	"github.com/ollupi/ollupi/tool/kit"
 )
 
-// kind is what the tool menu says about a role. Whether it reports back comes from agent.Reporting,
-// so the role table stays the one place that decides it.
+// kind describes a reporting role in the tool menu.
 type kind struct {
 	title, description string
 }
 
 var kinds = map[agent.Name]kind{
 	agent.GeneralSub: {
-		title: "Subagent",
-		description: "Assign one independent deliverable that needs action, such as implementing a module against an agreed interface. " +
-			"Name the files it owns and the checks to run. Keep shared edits with one owner. " +
-			"Launch independent work together only when inputs are ready and write sets are disjoint. Only one agent may operate the browser at a time. " +
-			"For research use " + string(agent.ExploreSub) + ", for independent verification use " + string(agent.VerifySub) + ".",
-	},
-	agent.VerifySub: {
-		title: "Verify subagent",
-		description: "Independently check finished work, for example whether cancellation actually stops queued work. " +
-			"Give the version or paths, original criteria and whether you need a focused check or full audit. " +
-			"It reports evidence and a verdict per criterion, including unchecked cases. It cannot make repairs. Finish the changes before launching it.",
+		title:       "Subagent",
+		description: "Delegate implementation of one independent deliverable. Specify owned files, interfaces and checks. Avoid overlapping writes. Only one agent may operate the browser.",
 	},
 	agent.ExploreSub: {
-		title: "Explore subagent",
-		description: "Extract evidence from extensive code, documents or web sources, for example tracing a request across modules. " +
-			"Handle a few reads yourself. Give one question, the sources to check and when to stop. " +
-			"It only reads and returns cited findings, inferences and unknowns. An inconclusive search within scope is a valid report.",
+		title:       "Explore subagent",
+		description: "Investigate a focused question across code, documents or web sources. Specify sources and scope. Returns cited findings and unknowns without editing.",
+	},
+	agent.VerifySub: {
+		title:       "Verify subagent",
+		description: "Independently verify finished work against the original requirements. Specify paths, acceptance criteria and regression checks. Reports evidence per criterion (passed, failed or unchecked). No repairs.",
 	},
 }
 
 type Call struct {
-	StepID      string `json:"step_id,omitempty" jsonschema:"The id of your pending step in update_plan."`
+	StepID      string `json:"step_id,omitempty" jsonschema:"Optional pending update_plan step assigned to this role. Omit for direct delegation."`
 	Description string `json:"description" jsonschema:"A short (3-5 word) description of the task, shown to the user."`
-	Prompt      string `json:"prompt" jsonschema:"The complete task for the subagent, self-contained."`
+	Prompt      string `json:"prompt" jsonschema:"Self-contained task with inputs, constraints, stopping point and expected report."`
 }
 
 func (Call) Constrain(s *jsonschema.Schema) {
@@ -54,24 +46,18 @@ type Provider struct{}
 
 func (Provider) Name() (string, string) { return agent.SubagentsProvider, "Launches subagents." }
 
-const reporting = "First call update_plan with this role as owner and a stable id. Pass that id as step_id. Name the deliverable in description. In prompt, give inputs, use, boundaries, when to stop and what to report if blocked. " +
-	"The call returns immediately. Work only on your part or reply without tools to await the report. "
-
-const elsewhere = "It works in this conversation's workspace. Subagents cannot launch subagents."
+const reporting = " Runs asynchronously in this workspace. Reply without tools to await the report."
 
 func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	specs := make([]kit.Spec, 0, len(kinds))
 	for name, k := range kinds {
-		// Old timeline entries have no step_id. Require it for new calls only.
 		schema := kit.InputSchema[Call]()
-		schema.Required = append(schema.Required, "step_id")
-		description := k.description + " " + elsewhere
-		if agent.Reporting(string(name)) {
-			description = k.description + " " + reporting + elsewhere
-		}
+		// Validate explicit links on new launches without changing historical calls.
+		step := schema.Properties["step_id"]
+		step.Pattern = `^\S{1,64}$`
 		specs = append(specs, kit.Spec{
 			Name:        string(name),
-			Description: description,
+			Description: k.description + reporting,
 			InputSchema: schema,
 			Annotations: tool.Annotations{Title: k.title, ReadOnlyHint: true, OpenWorldHint: new(false)},
 		})

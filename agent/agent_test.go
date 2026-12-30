@@ -150,9 +150,12 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 		if !offers(Launchable(full), string(name)) {
 			t.Errorf("%s is not offered with a full toolbox", name)
 		}
-	}
-	if offers(Launchable(full[1:]), string(GeneralSub)) || offers(Launchable(append([]policy.Tool{plan}, launches...)), string(GeneralSub)) {
-		t.Error("delegation requires a plan and usable child tools")
+		if !offers(Launchable(full[1:]), string(name)) {
+			t.Errorf("%s should work without the plan tool", name)
+		}
+		if offers(Launchable(append([]policy.Tool{plan}, launches...)), string(name)) {
+			t.Errorf("%s has no usable child tools", name)
+		}
 	}
 	got := Launchable(append([]policy.Tool{plan, {Name: "web_search", Provider: WebProvider}, {Name: LoadToolsTool, Provider: LoaderProvider}}, launches...))
 	if !offers(got, string(GeneralSub)) || !offers(got, string(ExploreSub)) {
@@ -190,7 +193,6 @@ func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
 		{Name: RunCommandTool, Provider: WorkspaceProvider, Content: true},
 		{Name: WriteFileTool, Provider: WorkspaceProvider, Content: true},
 		{Name: EditFileTool, Provider: WorkspaceProvider, Content: true},
-		{Name: ClaudeTool, Provider: WorkspaceProvider, Content: true},
 		{Name: "browser_click", Provider: BrowserProvider},
 	}}
 	cases := map[Name][]string{

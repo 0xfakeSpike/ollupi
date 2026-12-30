@@ -61,7 +61,6 @@ func (r *Provider) locals() map[string]local {
 	file := local{r.prepareFile, r.runFile}
 	return map[string]local{
 		ToolRunCommand: {r.prepareCommand, r.runCommand},
-		ToolClaude:     {r.prepareClaude, r.runClaude},
 		ToolEditFile:   file,
 		ToolWriteFile:  file,
 	}

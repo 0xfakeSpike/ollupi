@@ -28,7 +28,7 @@ func (Provider) Name() (string, string) {
 }
 
 type readArgs struct {
-	OutputID string `json:"output_id"`
+	OutputID string `json:"output_id" jsonschema:"Copy the output_id from the omission marker."`
 	Offset   int    `json:"offset" jsonschema:"First character to read, counted from 0."`
 	Length   int    `json:"length,omitempty"`
 }
@@ -44,7 +44,7 @@ func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	return []kit.Spec{{
 		Name: agent.ReadOutputTool,
 		Description: "Reads characters of a tool output that the conversation shows shortened. " +
-			"A shortened output names its output_id and the offset of the omitted characters; read only the part you need.",
+			"Use the output_id and offset in the omission marker. Ranges are zero-based, end exclusive. Only saved text can be read.",
 		InputSchema: kit.InputSchema[readArgs](),
 		Annotations: tool.Annotations{Title: "Read tool output", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 	}}, nil
@@ -72,5 +72,5 @@ func (p Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 		return kit.Result{}, fmt.Errorf("offset %d is past the end of the output, which has %d characters", start, len(text))
 	}
 	end := min(len(text), start+cmp.Or(args.Length, defaultReadRunes))
-	return kit.Result{Output: fmt.Sprintf("Characters %d-%d of %d:\n%s", start, end, len(text), string(text[start:end]))}, nil
+	return kit.Result{Output: fmt.Sprintf("Characters [%d,%d) of %d:\n%s", start, end, len(text), string(text[start:end]))}, nil
 }

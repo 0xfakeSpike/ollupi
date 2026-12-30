@@ -63,3 +63,44 @@ func TestInlineToolsFollowWholeExchangeAndKeepPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineDelegationAndPlanHaveIndependentDeclarations(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 131072, Output: 1024})
+	core := []string{agent.ReadFileTool}
+	visible := []Tool{
+		{Name: agent.ReadFileTool}, {Name: agent.LoadToolsTool},
+		{Name: agent.PlanTool, Provider: agent.PlanProvider},
+		{Name: string(agent.VerifySub), Provider: agent.SubagentsProvider},
+		{Name: "another_tool"},
+	}
+	in := Context{Items: []conversation.Item{
+		{ID: "ask", Turn: "t", Kind: conversation.ItemUserMessage, Text: "Use a subagent to review this"},
+		{ID: "verify", Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done, Response: "one", Call: &conversation.ToolCall{Tool: agent.LoadToolsTool}, Result: &conversation.Result{Output: json.RawMessage(`{"loaded":["verify-sub-agent"]}`)}},
+		{ID: "plan", Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done, Response: "two", Call: &conversation.ToolCall{Tool: agent.LoadToolsTool}, Result: &conversation.Result{Output: json.RawMessage(`{"loaded":["update_plan"]}`)}},
+	}}
+	sent, _ := w.Offer(visible, core, in.Items)
+	if !w.Inline(&in, System{Tools: sent}, visible, core) {
+		t.Fatal("expected inline definitions")
+	}
+	if len(in.declarations["ask"].Tools) != 0 {
+		t.Fatal("plan automatically offered for a subagent request")
+	}
+	for id, name := range map[string]string{"verify": string(agent.VerifySub), "plan": agent.PlanTool} {
+		if tools := in.declarations[id].Tools; len(tools) != 1 || tools[0].Name != name {
+			t.Errorf("at %s got %+v", id, tools)
+		}
+	}
+}
+
+func TestHistoryAdviceRequiresBothAuthorizedTools(t *testing.T) {
+	w := NewWindow("m", llm.Limits{Context: 65536, Output: 4096})
+	role, _ := agent.RoleOf(agent.FullMain)
+	find := Tool{Name: agent.FindConversationsTool, Provider: agent.ConversationsProvider}
+	trace := Tool{Name: agent.ReadTraceTool, Provider: agent.ConversationsProvider}
+	if strings.Contains(w.System(System{Role: role}, []Tool{find}), trace.Name) {
+		t.Fatal("recommended unavailable trace tool")
+	}
+	if !strings.Contains(w.System(System{Role: role, Tools: []Tool{find, trace}}, nil), trace.Name) {
+		t.Fatal("missing advice for available history tools")
+	}
+}

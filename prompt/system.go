@@ -53,6 +53,15 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 		}
 	}
 	parts = append(parts, s.Role.Rules)
+	if s.Role.AnswersUser() {
+		available := func(name string) bool {
+			match := func(t Tool) bool { return t.Name == name && t.Provider == agent.ConversationsProvider }
+			return slices.ContainsFunc(s.Tools, match) || slices.ContainsFunc(deferred, match)
+		}
+		if available(agent.FindConversationsTool) && available(agent.ReadTraceTool) {
+			parts = append(parts, "For questions about another conversation, use "+agent.FindConversationsTool+" to identify it by workspace and "+agent.ReadTraceTool+" to check its recent actions or failures.")
+		}
+	}
 	// Keep the prefix stable across tool calls. A large file can fill a small
 	// output window even when the prompt fits.
 	const smallOutput = 8_192

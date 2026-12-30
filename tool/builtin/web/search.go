@@ -154,5 +154,8 @@ func (p *Provider) search(ctx context.Context, tr http.RoundTripper, c tool.Call
 
 func clipText(s string, n int) string {
 	r := []rune(strings.Join(strings.Fields(s), " "))
-	return string(r[:min(n, len(r))])
+	if len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return string(r)
 }

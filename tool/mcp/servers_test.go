@@ -299,3 +299,28 @@ func TestStdioServerRunsInThisMachinesBox(t *testing.T) {
 		t.Errorf("local: %+v", st)
 	}
 }
+
+func TestCombinedFeedback(t *testing.T) {
+	structured := map[string]any{"rows": 3}
+	reply := &mcp.CallToolResult{StructuredContent: structured}
+	for _, msg := range []string{"", `{ "rows": 3 }`, "partial results only\n"} {
+		reply.Content = []mcp.Content{&mcp.TextContent{Text: msg}}
+		res, err := callResult(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := res.Output.(map[string]any)
+		if strings.HasPrefix(msg, "partial") {
+			if out["content"] != msg || out["structuredContent"].(map[string]any)["rows"] != 3 {
+				t.Fatal(out)
+			}
+		} else if len(out) != 1 || out["rows"] != 3 {
+			t.Fatal(out)
+		}
+	}
+	reply.Content = nil
+	reply.IsError = true
+	if _, err := callResult(reply); err == nil || !strings.Contains(err.Error(), "rows") {
+		t.Fatal("lost structured error", err)
+	}
+}

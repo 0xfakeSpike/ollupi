@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -68,6 +69,9 @@ type ReadFileOutput struct {
 	PageCount         int    `json:"pageCount,omitempty"`
 	previewData       []byte
 	Path              string `json:"path"`
+	FinalNewline      string `json:"finalNewline,omitempty"`
+	ShortenedLines    int    `json:"shortenedLines,omitempty"`
+	NextOffset        int    `json:"nextOffset,omitempty"`
 	Text              string `json:"text,omitempty"`
 	StartLine         int    `json:"startLine,omitempty"`
 	EndLine           int    `json:"endLine,omitempty"`
@@ -98,7 +102,7 @@ type Grep struct {
 	Literal    bool   `json:"literal,omitempty" jsonschema:"Match pattern as plain text."`
 	Pattern    string `json:"pattern" jsonschema:"Regular expression to search for (Go RE2 syntax), matched against each line."`
 	Path       string `json:"path,omitempty" jsonschema:"File or folder to search, relative to the project root or absolute; default the project root."`
-	Include    string `json:"include,omitempty" jsonschema:"Only files whose path relative to path matches this pattern, e.g. **/*.go or *.{ts,tsx}."`
+	Include    string `json:"include,omitempty" jsonschema:"Match relative paths (the basename for a single file), e.g. **/*.go or *.{ts,tsx}."`
 	IgnoreCase bool   `json:"ignore_case,omitempty" jsonschema:"Match letters in either case."`
 	FilesOnly  bool   `json:"files_only,omitempty" jsonschema:"Return only the files that match, not their lines."`
 	Context    int    `json:"context,omitempty" jsonschema:"Lines to show before and after each matching line, at most 10."`
@@ -111,11 +115,14 @@ func (Grep) Constrain(s *jsonschema.Schema) {
 }
 
 type GrepOutput struct {
-	Path      string     `json:"path"`
-	Files     []GrepFile `json:"files"`
-	Matches   int        `json:"matches"`
-	Truncated bool       `json:"truncated,omitempty"`
-	Skipped   int        `json:"skipped,omitempty"`
+	SkippedTooLarge   int        `json:"skippedTooLarge,omitempty"`
+	SkippedBinary     int        `json:"skippedBinary,omitempty"`
+	ExcludedByInclude bool       `json:"excludedByInclude,omitempty"`
+	Path              string     `json:"path"`
+	Files             []GrepFile `json:"files"`
+	Matches           int        `json:"matches"`
+	Truncated         bool       `json:"truncated,omitempty"`
+	Skipped           int        `json:"skipped,omitempty"`
 }
 
 type GrepFile struct {
@@ -125,9 +132,11 @@ type GrepFile struct {
 }
 
 type GrepLine struct {
-	Line  int    `json:"line"`
-	Text  string `json:"text"`
-	Match bool   `json:"match,omitempty"`
+	MatchColumn int    `json:"matchColumn,omitempty"`
+	Shortened   bool   `json:"shortened,omitempty"`
+	Line        int    `json:"line"`
+	Text        string `json:"text"`
+	Match       bool   `json:"match,omitempty"`
 }
 
 func (r *Provider) readTools() []kit.Spec {
@@ -136,9 +145,8 @@ func (r *Provider) readTools() []kit.Spec {
 	}
 	closed := " Credential files and the agent's own data are never read, even with the sandbox off."
 	return []kit.Spec{{
-		Name: ToolReadFile,
-		Description: "Read a text file, its lines numbered. Reads up to 2000 lines from offset; for a longer file read the next window. " +
-			"Vision models receive image and PDF page previews. Other binaries return metadata." + closed,
+		Name:        ToolReadFile,
+		Description: "Read up to 2000 numbered lines. The line number and first tab are display only. Use nextOffset for more. Long lines may be shortened. Check finalNewline. Vision models can preview images and PDFs." + closed,
 		InputSchema: kit.InputSchema[ReadFile](),
 		Annotations: annotations("Read file"),
 		Content:     r.readContent,
@@ -150,10 +158,8 @@ func (r *Provider) readTools() []kit.Spec {
 		Annotations: annotations("Find files"),
 		Content:     r.readContent,
 	}, {
-		Name: ToolGrep,
-		Description: "Search file contents with a regular expression, skipping .git, what .gitignore ignores, and files that are not text. " +
-			"Returns matching lines with their line numbers, grouped by file, or with files_only just the files. " +
-			"Use this, not grep or rg in run_command, to search." + closed,
+		Name:        ToolGrep,
+		Description: "Search text by regex or literal. Skips .git, ignored paths, binaries and files over 8 MiB. Matches count lines. Check skipped and truncated. Use files_only for paths." + closed,
 		InputSchema: kit.InputSchema[Grep](),
 		Annotations: annotations("Search files"),
 		Content:     r.readContent,
@@ -179,18 +185,29 @@ func (r *Provider) readContent(ctx context.Context, c tool.Call) (policy.Content
 	return policy.Content{Text: text, Match: strings.ToLower(shown), Folded: true}, nil
 }
 
-func readLine(br *bufio.Reader, limit int) (string, int, error) {
+// Keep a bounded prefix but inspect the actual terminator, even when CRLF
+// straddles two buffers or the last line is too long to display.
+func readLine(br *bufio.Reader, limit int) (body, ending string, read int, err error) {
 	var kept []byte
-	read := 0
+	var prevCR bool
 	for {
-		chunk, err := br.ReadSlice('\n')
+		chunk, e := br.ReadSlice('\n')
 		read += len(chunk)
 		if room := limit - len(kept); room > 0 {
 			kept = append(kept, chunk[:min(len(chunk), room)]...)
 		}
-		if !errors.Is(err, bufio.ErrBufferFull) {
-			return strings.ToValidUTF8(string(kept), ""), read, err
+		if e == bufio.ErrBufferFull {
+			prevCR = chunk[len(chunk)-1] == '\r'
+			continue
 		}
+		if e == nil {
+			ending = "\n"
+			if bytes.HasSuffix(chunk, []byte("\r\n")) || (len(chunk) == 1 && prevCR) {
+				ending = "\r\n"
+			}
+		}
+		kept = kept[:min(len(kept), read-len(ending))]
+		return strings.ToValidUTF8(string(kept), ""), ending, read, e
 	}
 }
 
@@ -322,20 +339,55 @@ func readWithPreview(ctx context.Context, d dirs, args map[string]any, visual bo
 	return out, nil
 }
 
+func finalNewline(text string) string {
+	switch {
+	case strings.HasSuffix(text, "\r\n"):
+		return "CRLF"
+	case strings.HasSuffix(text, "\n"):
+		return "LF"
+	default:
+		return "none"
+	}
+}
+
+func numberedLine(num int, line, ending string, n int) (string, bool) {
+	runes := utf8.RuneCountInString(line)
+	short := len(line)+len(ending) < n || runes > maxLineRunes
+	if short {
+		line = string([]rune(line)[:min(maxLineRunes, runes)]) + "…"
+	}
+	return fmt.Sprintf("%d\t%s%s", num, line, ending), short
+}
+
 func page(ctx context.Context, br *bufio.Reader, start, limit int, out *ReadFileOutput) error {
 	var text strings.Builder
-	scanned := 0
+	var lastEnding string
+	scanned, encoded := 0, 0
+	full := false
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		line, n, err := readLine(br, maxLineRunes*utf8.UTFMax)
+		line, ending, n, err := readLine(br, maxLineRunes*utf8.UTFMax)
 		scanned += n
-		if line != "" {
+		if n > 0 {
+			lastEnding = ending
 			out.TotalLines++
-			if n := out.TotalLines; n >= start && n < start+limit && text.Len() < maxReadBytes {
-				fmt.Fprintf(&text, "%d\t%s\n", n, cut(strings.TrimRight(line, "\r\n"), maxLineRunes))
-				out.StartLine, out.EndLine = start, n
+			if num := out.TotalLines; num >= start && !full {
+				row, short := numberedLine(num, line, ending, n)
+				// Escaping alone can push a 256 KiB page over the JSON cap.
+				// Stop before the first omitted row so nextOffset can resume it.
+				if keep, size := prefix(row, maxStreamsBytes-encoded); keep < len(row) || text.Len()+len(row) > maxReadBytes {
+					full = true
+				} else {
+					encoded += size
+					text.WriteString(row)
+					if short {
+						out.ShortenedLines++
+					}
+					out.StartLine, out.EndLine = start, num
+					full = num-start+1 >= limit
+				}
 			}
 		}
 		if errors.Is(err, io.EOF) {
@@ -344,13 +396,25 @@ func page(ctx context.Context, br *bufio.Reader, start, limit int, out *ReadFile
 		if err != nil {
 			return err
 		}
-		if scanned > maxReadScan && (out.TotalLines >= start+limit-1 || text.Len() >= maxReadBytes) {
+		if scanned > maxReadScan && full {
+			if _, err := br.Peek(1); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				return err
+			}
 			out.TotalLinesAtLeast = true
 			break
 		}
 	}
 	if out.TotalLines > 0 && start > out.TotalLines {
 		return fmt.Errorf("workspace: %s has %d lines; offset %d is past its end", out.Path, out.TotalLines, start)
+	}
+	if !out.TotalLinesAtLeast {
+		out.Size = int64(scanned)
+		out.FinalNewline = finalNewline(lastEnding)
+	}
+	if out.EndLine < out.TotalLines || out.TotalLinesAtLeast {
+		out.NextOffset = out.EndLine + 1
 	}
 	out.Text = text.String()
 	return nil
@@ -416,7 +480,7 @@ func grep(ctx context.Context, d dirs, args map[string]any) (GrepOutput, error) 
 	}
 	out := GrepOutput{Path: d.display(path), Files: []GrepFile{}}
 	around := in.Context
-	shown, unreadable := 0, 0
+	shown, remaining := 0, maxStreamsBytes
 	var readErr error
 	search := func(abs string, info fs.FileInfo) error {
 		if out.Truncated {
@@ -424,11 +488,20 @@ func grep(ctx context.Context, d dirs, args map[string]any) (GrepOutput, error) 
 		}
 		if include != "" {
 			rel, _ := filepath.Rel(path, abs)
+			if abs == path {
+				rel = filepath.Base(abs)
+			}
 			if matched, _ := doublestar.Match(include, filepath.ToSlash(rel)); !matched {
+				if abs == path {
+					out.ExcludedByInclude = true
+					out.Skipped++
+				}
 				return nil
 			}
 		}
 		if info.Size() > maxGrepBytes {
+			out.Skipped++
+			out.SkippedTooLarge++
 			return nil
 		}
 		f, kept, err := grepFile(ctx, d.box, abs, re, around, in.FilesOnly, maxGrepLines-shown)
@@ -436,17 +509,47 @@ func grep(ctx context.Context, d dirs, args map[string]any) (GrepOutput, error) 
 			return ctx.Err()
 		}
 		if err != nil {
-			unreadable, readErr = unreadable+1, err
+			out.Skipped++
+			if errors.Is(err, errBinaryFile) {
+				out.SkippedBinary++
+			} else {
+				readErr = err
+			}
 			return nil
 		}
 		if f.Matches == 0 {
 			return nil
 		}
+		// Reaching the limit exactly does not mean a result was omitted.
+		if (in.FilesOnly && len(out.Files) >= maxGrepFiles) || (!in.FilesOnly && shown >= maxGrepLines) {
+			out.Truncated = true
+			return errStopWalk
+		}
 		f.Path = d.display(abs)
+		// Count encoded bytes, including context and JSON escapes, so the
+		// registry never has to replace a structured answer with a fragment.
+		lines := f.Lines
+		f.Lines = nil
+		header, _ := json.Marshal(f)
+		remaining -= len(header) + 16
+		if remaining < 0 {
+			out.Truncated = true
+			return errStopWalk
+		}
+		for i, line := range lines {
+			data, _ := json.Marshal(line)
+			remaining -= len(data) + 1
+			if remaining < 0 {
+				lines = lines[:i]
+				out.Truncated = true
+				break
+			}
+		}
+		f.Lines = lines
 		out.Files = append(out.Files, f)
 		out.Matches += f.Matches
 		shown += kept
-		if (in.FilesOnly && len(out.Files) >= maxGrepFiles) || (!in.FilesOnly && shown >= maxGrepLines) {
+		if !in.FilesOnly && f.Matches > kept {
 			out.Truncated = true
 		}
 		return nil
@@ -471,9 +574,12 @@ func grep(ctx context.Context, d dirs, args map[string]any) (GrepOutput, error) 
 	if err := w.walk(ctx, search); err != nil && !errors.Is(err, errStopWalk) {
 		return GrepOutput{}, err
 	}
-	out.Skipped, out.Truncated = w.skipped+unreadable, out.Truncated || w.truncated
+	out.Skipped += w.skipped
+	out.Truncated = out.Truncated || w.truncated
 	return out, nil
 }
+
+var errBinaryFile = errors.New("not a text file")
 
 func grepFile(ctx context.Context, box sandbox.Box, path string, re *regexp.Regexp, around int, filesOnly bool, room int) (GrepFile, int, error) {
 	f, err := box.Open(ctx, path)
@@ -481,9 +587,13 @@ func grepFile(ctx context.Context, box sandbox.Box, path string, re *regexp.Rege
 		return GrepFile{}, 0, err
 	}
 	defer f.Close()
-	br := bufio.NewReader(f)
-	if head, _ := br.Peek(binarySniffSize); !isText(head) {
-		return GrepFile{}, 0, nil
+	br := bufio.NewReaderSize(f, binarySniffSize)
+	head, err := br.Peek(binarySniffSize)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return GrepFile{}, 0, err
+	}
+	if !isText(head) {
+		return GrepFile{}, 0, errBinaryFile
 	}
 	var (
 		out     GrepFile
@@ -500,15 +610,22 @@ func grepFile(ctx context.Context, box sandbox.Box, path string, re *regexp.Rege
 			}
 			return GrepFile{}, 0, err
 		}
-		text := strings.TrimRight(line, "\r\n")
-		match := re.MatchString(text)
+		text := line
+		if strings.HasSuffix(line, "\n") {
+			text = strings.TrimSuffix(line[:len(line)-1], "\r")
+		}
+		loc := re.FindStringIndex(text)
+		match := loc != nil
 		if match {
 			out.Matches++
 		}
 		if !filesOnly {
-			g := GrepLine{Line: n, Text: cut(text, maxGrepRunes), Match: match}
+			if match && kept >= room {
+				break
+			}
+			g := grepLine(n, text, loc)
 			switch {
-			case match && kept < room:
+			case match:
 				for _, b := range before {
 					if b.Line > printed {
 						out.Lines = append(out.Lines, b)
@@ -527,6 +644,9 @@ func grepFile(ctx context.Context, box sandbox.Box, path string, re *regexp.Rege
 			}
 		}
 		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				return GrepFile{}, 0, err
+			}
 			break
 		}
 	}
@@ -543,9 +663,35 @@ func isText(head []byte) bool {
 	return utf8.Valid(head)
 }
 
-func cut(s string, runes int) string {
-	if utf8.RuneCountInString(s) <= runes {
-		return s
+// Center a bounded excerpt on the first match. Keep complete UTF-8 runes
+// without allocating a rune slice for a potentially multi-megabyte line.
+func grepLine(number int, text string, loc []int) GrepLine {
+	g := GrepLine{Line: number, Text: text, Match: loc != nil}
+	if len(text) <= maxGrepRunes || utf8.RuneCountInString(text) <= maxGrepRunes {
+		return g
 	}
-	return string([]rune(s)[:runes]) + "…"
+	g.Shortened = true
+	start := 0
+	if loc != nil {
+		g.MatchColumn = 1 + utf8.RuneCountInString(text[:loc[0]])
+		width := utf8.RuneCountInString(text[loc[0]:loc[1]])
+		start = loc[0]
+		for i := 0; i < (maxGrepRunes-width)/2 && start > 0; i++ {
+			_, n := utf8.DecodeLastRuneInString(text[:start])
+			start -= n
+		}
+	}
+	end := start
+	for i := 0; i < maxGrepRunes && end < len(text); i++ {
+		_, n := utf8.DecodeRuneInString(text[end:])
+		end += n
+	}
+	g.Text = text[start:end]
+	if start > 0 {
+		g.Text = "…" + g.Text
+	}
+	if end < len(text) {
+		g.Text += "…"
+	}
+	return g
 }

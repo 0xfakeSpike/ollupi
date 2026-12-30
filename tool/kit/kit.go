@@ -25,11 +25,13 @@ type Spec struct {
 	Name        string
 	Description string
 	InputSchema any
-	Annotations tool.Annotations
-	Content     func(ctx context.Context, c tool.Call) (policy.Content, error)
-	Prepare     func(ctx context.Context, c tool.Call) (tool.Plan, error)
-	Serial      bool
-	Background  tool.Background
+	// ArgumentHint gives a short correction after schema validation fails.
+	ArgumentHint string
+	Annotations  tool.Annotations
+	Content      func(ctx context.Context, c tool.Call) (policy.Content, error)
+	Prepare      func(ctx context.Context, c tool.Call) (tool.Plan, error)
+	Serial       bool
+	Background   tool.Background
 	// Client is a tool one of the user's devices runs: a call waits in the
 	// conversation for the device, and Invoke is never asked. Its Content,
 	// when set, says only that the device describes the call.
@@ -136,6 +138,9 @@ func (r *Registry) check(c tool.Call) (entry, error) {
 		return entry{}, fmt.Errorf("tool registry: %w %q", ErrUnknownTool, c.Tool)
 	}
 	if err := validate(e.schema, c.Arguments); err != nil {
+		if e.spec.ArgumentHint != "" {
+			err = fmt.Errorf("%s %w", e.spec.ArgumentHint, err)
+		}
 		return entry{}, fmt.Errorf("tool registry: %w for %q: %v", ErrInvalidArguments, c.Tool, err)
 	}
 	return e, nil
@@ -217,7 +222,7 @@ func clip(text string, limit int, what string) string {
 	for cut > 0 && !utf8.RuneStart(text[cut]) {
 		cut--
 	}
-	return text[:cut] + fmt.Sprintf("\n[%s truncated: %d of %d bytes shown]", what, cut, len(text))
+	return text[:cut] + fmt.Sprintf("\n[%s truncated: %d of %d bytes kept. The remainder was not saved.]", what, cut, len(text))
 }
 
 const (

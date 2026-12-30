@@ -3,11 +3,37 @@ package run
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/ollupi/ollupi/agent"
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/tool/builtin/subagent"
 )
+
+// Compare in-flight work at ordered commit. Two explicit step IDs have
+// their own ownership rules. Direct work can be repeated after its report.
+func checkedLaunchStep(v conversation.View, it conversation.Item) (string, error) {
+	var next subagent.Call
+	if err := json.Unmarshal([]byte(it.Call.Arguments), &next); err != nil {
+		return "", fmt.Errorf("decode delegation: %w", err)
+	}
+	for i := range v.Items {
+		prev := &v.Items[i]
+		if prev.Turn != it.Turn || prev.Seq >= it.Seq || prev.Child == "" || !prev.AwaitsReport() ||
+			prev.Call == nil || prev.Call.Tool != it.Call.Tool {
+			continue
+		}
+		var prior subagent.Call
+		if json.Unmarshal([]byte(prev.Call.Arguments), &prior) != nil || (prior.StepID != "" && next.StepID != "") {
+			continue
+		}
+		if strings.TrimSpace(prior.Prompt) == strings.TrimSpace(next.Prompt) {
+			return "", fmt.Errorf("%s is already working on this task; wait for its report", it.Call.Tool)
+		}
+	}
+	return next.StepID, nil
+}
 
 // Capture ownership before the model window summarizes older exchanges.
 // The launch item is authoritative, even if the child has since taken another turn.

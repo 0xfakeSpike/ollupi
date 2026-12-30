@@ -37,7 +37,6 @@ const (
 	WriteFileTool         = "write_file"
 	GrepTool              = "grep"
 	GlobTool              = "glob"
-	ClaudeTool            = "claude"
 	PlanTool              = "update_plan"
 	AskTool               = "request_user_input"
 	ReadOutputTool        = "read_tool_output"
@@ -87,7 +86,7 @@ type Limits struct {
 
 var standard = Limits{MaxModelCalls: 200, MaxToolCalls: 400, MaxConsecutiveFailures: 10}
 
-var readOnly = policy.Settings{Rules: policy.Rules{Deny: []string{EditFileTool, WriteFileTool, ClaudeTool}}}
+var readOnly = policy.Settings{Rules: policy.Rules{Deny: []string{EditFileTool, WriteFileTool}}}
 
 var deep = Limits{MaxModelCalls: 400, MaxToolCalls: 1_200, MaxConsecutiveFailures: 10}
 
@@ -260,9 +259,6 @@ func responses(v conversation.View, turn string) int {
 // Which roles there are comes from the table, not from a list repeated here.
 func Launchable(visible []policy.Tool) []policy.Tool {
 	out := slices.Clone(visible)
-	canPlan := slices.ContainsFunc(visible, func(t policy.Tool) bool {
-		return t.Provider == PlanProvider && t.Name == PlanTool
-	})
 	for _, role := range roles {
 		if role.Kind == MainKind {
 			continue
@@ -270,7 +266,7 @@ func Launchable(visible []policy.Tool) []policy.Tool {
 		workable := slices.ContainsFunc(visible, func(t policy.Tool) bool {
 			return t.Provider != PlanProvider && t.Provider != OutputsProvider && t.Provider != LoaderProvider && policy.Kept(role.Own, t)
 		})
-		if !canPlan || !workable {
+		if !workable {
 			out = slices.DeleteFunc(out, func(t policy.Tool) bool { return t.Name == string(role.Name) })
 		}
 	}

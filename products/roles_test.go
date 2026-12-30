@@ -41,7 +41,6 @@ func TestOnlyTheHubHandsOutWork(t *testing.T) {
 		{Name: agent.ReadFileTool, Provider: agent.WorkspaceProvider},
 		{Name: agent.WriteFileTool, Provider: agent.WorkspaceProvider, Content: true},
 		{Name: agent.EditFileTool, Provider: agent.WorkspaceProvider, Content: true},
-		{Name: agent.ClaudeTool, Provider: agent.WorkspaceProvider, Content: true},
 		{Name: string(agent.GeneralSub), Provider: agent.SubagentsProvider},
 		{Name: agent.RunCommandTool, Provider: agent.WorkspaceProvider, Content: true},
 	}}

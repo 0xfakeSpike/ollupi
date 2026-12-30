@@ -100,6 +100,18 @@ func TestFileTools(t *testing.T) {
 		return res, p, err
 	}
 
+	for i, tc := range []struct{ text, end string }{{"中", "none"}, {"中\n", "LF"}, {"中\r\n", "CRLF"}, {"", "none"}} {
+		path := fmt.Sprintf("case%d.txt", i)
+		result, _, err := run(ToolWriteFile, map[string]any{"path": path, "content": tc.text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := os.ReadFile(filepath.Join(root, path))
+		got := result.Output.(FileOutput)
+		if err != nil || string(body) != tc.text || got.Size != len(body) || got.FinalNewline != tc.end || got.Truncated {
+			t.Fatalf("write feedback: %+v %v", got, err)
+		}
+	}
 	if _, p, err := run(ToolWriteFile, map[string]any{"path": "src/a.go", "content": "package a\n"}); err != nil || p.Files[0].Before != "" || !strings.HasPrefix(p.Files[0].Diff, "--- /dev/null") {
 		t.Fatalf("write: %v %+v", err, p)
 	}
@@ -116,7 +128,7 @@ func TestFileTools(t *testing.T) {
 	if _, err := r.locals()[ToolEditFile].run(ctx, tool.Call{Caller: caller, Tool: ToolEditFile, Arguments: args}, p); err == nil || !strings.Contains(err.Error(), "changed after") {
 		t.Errorf("edit of a changed file: %v", err)
 	}
-	if res, _, err := run(ToolEditFile, args); err != nil || res.Output.(FileOutput).Added != 1 || !strings.Contains(res.Output.(FileOutput).Diff, "+package b") {
+	if res, _, err := run(ToolEditFile, args); err != nil || res.Output.(FileOutput).Size != len("package b\n// changed\n") || res.Output.(FileOutput).FinalNewline != "LF" || res.Output.(FileOutput).Added != 1 || !strings.Contains(res.Output.(FileOutput).Diff, "+package b") {
 		t.Fatalf("edit, with its diff: %v %+v", err, res)
 	}
 	if body, _ := os.ReadFile(filepath.Join(root, "src/a.go")); string(body) != "package b\n// changed\n" {
@@ -206,5 +218,13 @@ func TestAChangeIsShownRelativeToItsWorkspaceAndWholeWithoutOne(t *testing.T) {
 	// Without one the client has no root to join a relative path to.
 	if got, want := write(tool.Caller{}), filepath.Join(scratch, "notes/report.md"); got != want {
 		t.Errorf("without a workspace the change names %q, want %q", got, want)
+	}
+}
+
+func TestVersionMismatchDoesNotAssumeConcurrentEdit(t *testing.T) {
+	call := tool.Call{Tool: ToolEditFile, Arguments: map[string]any{"version": "copied-incorrectly", "edits": []any{map[string]any{"old_text": "a", "new_text": "b"}}}}
+	_, err := newContent(fileChange{exists: true, rel: "x", before: "a"}, call)
+	if err == nil || !strings.Contains(err.Error(), "version mismatch") || strings.Contains(err.Error(), "changed since read_file") {
+		t.Fatal(err)
 	}
 }

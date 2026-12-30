@@ -33,12 +33,15 @@ type Edit struct {
 }
 
 type EditFile struct {
-	Version string `json:"version,omitempty" jsonschema:"Version returned by read_file."`
+	Version string `json:"version,omitempty" jsonschema:"Required for line ranges. Optional for exact old_text. If supplied, copy the entire read_file version verbatim."`
 	Path    string `json:"path" jsonschema:"File to edit, relative to the project root or absolute inside it."`
-	Edits   []Edit `json:"edits" jsonschema:"Replacements applied in order, each to the result of the previous one."`
+	Edits   []Edit `json:"edits" jsonschema:"Apply in order to the same path. Each edit uses the previous result."`
 }
 
 func (Edit) Constrain(s *jsonschema.Schema) {
+	s.If = &jsonschema.Schema{Required: []string{"old_text"}}
+	s.Then = &jsonschema.Schema{Not: &jsonschema.Schema{AnyOf: []*jsonschema.Schema{{Required: []string{"start_line"}}, {Required: []string{"end_line"}}}}}
+	s.Else = &jsonschema.Schema{Required: []string{"start_line"}, Properties: map[string]*jsonschema.Schema{"replace_all": {Enum: []any{false}}}}
 	s.Properties["start_line"].Minimum = jsonschema.Ptr(1.)
 	s.Properties["end_line"].Minimum = jsonschema.Ptr(1.)
 	s.Properties["old_text"].MinLength = jsonschema.Ptr(1)
@@ -47,11 +50,14 @@ func (Edit) Constrain(s *jsonschema.Schema) {
 func (EditFile) Constrain(s *jsonschema.Schema) {
 	s.Properties["path"].MinLength = jsonschema.Ptr(1)
 	s.Properties["edits"].MinItems = jsonschema.Ptr(1)
+	s.Properties["version"].MinLength = jsonschema.Ptr(1)
+	s.If = &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"edits": {Contains: &jsonschema.Schema{Required: []string{"start_line"}}}}}
+	s.Then = &jsonschema.Schema{Required: []string{"version"}, Properties: map[string]*jsonschema.Schema{"edits": {MaxItems: jsonschema.Ptr(1)}}}
 }
 
 type WriteFile struct {
 	Path    string `json:"path" jsonschema:"File to create or overwrite, relative to the project root or absolute inside it; missing folders are created."`
-	Content string `json:"content" jsonschema:"The whole new content of the file."`
+	Content string `json:"content" jsonschema:"Whole file, including any required final newline."`
 }
 
 func (WriteFile) Constrain(s *jsonschema.Schema) {
@@ -59,29 +65,32 @@ func (WriteFile) Constrain(s *jsonschema.Schema) {
 }
 
 type FileOutput struct {
-	Path    string `json:"path"`
-	Created bool   `json:"created,omitempty"`
-	Added   int    `json:"added"`
-	Removed int    `json:"removed"`
-	Diff    string `json:"diff,omitempty"`
+	Size         int    `json:"size"`
+	FinalNewline string `json:"finalNewline"`
+	Truncated    bool   `json:"truncated,omitempty"`
+	Path         string `json:"path"`
+	Created      bool   `json:"created,omitempty"`
+	Added        int    `json:"added"`
+	Removed      int    `json:"removed"`
+	Diff         string `json:"diff,omitempty"`
 }
 
 func (r *Provider) fileTools() []kit.Spec {
 	annotations := func(title string) tool.Annotations {
 		return tool.Annotations{Title: title, DestructiveHint: new(true), OpenWorldHint: new(false)}
 	}
-	where := "Writes only inside the project (outside a project: inside the environment's folder), never to protected settings files. "
+	where := "Writes stay inside the project or environment folder. Protected settings are excluded."
 	return []kit.Spec{{
-		Name: ToolEditFile,
-		Description: "Edit text by exact replacements or one versioned line range. Read the file first so old_text matches it exactly. " + where +
-			"Prefer this over shell commands for changing files: the user sees the diff.",
-		InputSchema: kit.InputSchema[EditFile](),
-		Annotations: annotations("Edit file"),
-		Content:     r.fileContent,
-		Prepare:     r.locals()[ToolEditFile].plan,
+		Name:         ToolEditFile,
+		Description:  "Read first. Edit one existing text file using exact replacements or one versioned line range. Prefer this tool for local changes. " + where,
+		ArgumentHint: `Use {"path":"file","edits":[{"old_text":"before","new_text":"after"}]}. For a line range supply version and one start_line edit instead of old_text.`,
+		InputSchema:  kit.InputSchema[EditFile](),
+		Annotations:  annotations("Edit file"),
+		Content:      r.fileContent,
+		Prepare:      r.locals()[ToolEditFile].plan,
 	}, {
 		Name:        ToolWriteFile,
-		Description: "Create a text file or replace all of its content. " + where + "To change part of an existing file use " + ToolEditFile + ".",
+		Description: "Create or overwrite a whole text file. For partial changes use " + ToolEditFile + ". " + where,
 		InputSchema: kit.InputSchema[WriteFile](),
 		Annotations: annotations("Write file"),
 		Content:     r.fileContent,
@@ -156,7 +165,7 @@ func newContent(c fileChange, call tool.Call) (string, error) {
 	}
 	text := c.before
 	if e.Version != "" && e.Version != sha(text) {
-		return "", fmt.Errorf("workspace: %s changed since read_file; reread before editing", c.rel)
+		return "", fmt.Errorf("workspace: %s version mismatch. The file may have changed or the version was copied incorrectly. Nothing was written. Reread before editing.", c.rel)
 	}
 	for i, edit := range e.Edits {
 		if edit.Start != 0 || edit.End != 0 {
@@ -402,9 +411,10 @@ func (r *Provider) runFile(ctx context.Context, call tool.Call, p *Prepared) (ki
 	if err := d.box.WriteFile(ctx, c.abs, []byte(c.after), c.mode); err != nil {
 		return kit.Result{}, err
 	}
-	out := FileOutput{Path: want.Path, Created: !c.exists, Added: want.Added, Removed: want.Removed}
+	out := FileOutput{Path: want.Path, Created: !c.exists, Added: want.Added, Removed: want.Removed,
+		Size: len(c.after), FinalNewline: finalNewline(c.after)}
 	if call.Tool == ToolEditFile {
-		out.Diff = want.Diff
+		out.Diff, out.Truncated = keepEnds(want.Diff, "diff", maxStreamsBytes)
 	}
 	return kit.Result{Output: out}, nil
 }

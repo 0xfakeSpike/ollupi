@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -81,7 +82,7 @@ func (*Provider) Name() (string, string) { return "web", "Searches and reads pub
 func (p *Provider) Tools(context.Context) ([]kit.Spec, error) {
 	specs := []kit.Spec{{
 		Name: Tool,
-		Description: "Read a public web page and return its text; HTML comes back as Markdown-like text with its links. " +
+		Description: "Fetch decoded text, preserving whitespace for plain text. HTML is converted to Markdown-like text with links. " +
 			"Only http and https on public addresses. A redirect to another host is reported, not followed: fetch the new URL to follow it. " +
 			"For downloads, APIs that need headers or methods other than GET, or local servers, use run_command.",
 		InputSchema: kit.InputSchema[fetchArgs](),
@@ -128,7 +129,7 @@ func bodyText(resp *http.Response, mediaType string) (title, text string, err er
 		return htmlText(decoded, resp.Request.URL)
 	}
 	b, err := io.ReadAll(decoded)
-	return "", strings.TrimSpace(strings.ToValidUTF8(string(b), "\uFFFD")), err
+	return "", strings.ToValidUTF8(string(b), "\uFFFD"), err
 }
 
 func parseURL(raw string) (*url.URL, error) {
@@ -224,8 +225,25 @@ func fetchOnce(ctx context.Context, transport http.RoundTripper, raw string) (fe
 	if out.Title, out.Text, err = bodyText(resp, mediaType); err != nil {
 		return fetchOutput{}, fmt.Errorf("web: %s: %w", out.URL, err)
 	}
+	out.bound()
+	return out, nil
+}
+
+// Keep the truncation flag and source metadata intact, even if every
+// character of a text response needs a six-byte JSON escape.
+func (out *fetchOutput) bound() {
+	if utf8.RuneCountInString(out.Title) > 1024 {
+		out.Title = clipText(out.Title, 1024)
+		out.Truncated = true
+	}
 	if utf8.RuneCountInString(out.Text) > maxTextRunes {
 		out.Text, out.Truncated = string([]rune(out.Text)[:maxTextRunes]), true
 	}
-	return out, nil
+	const safeTextBytes = 960 << 10
+	if len(out.Text) > safeTextBytes/6 {
+		if encoded, _ := json.Marshal(out.Text); len(encoded) > safeTextBytes {
+			out.Text = string([]rune(out.Text)[:safeTextBytes/6])
+			out.Truncated = true
+		}
+	}
 }

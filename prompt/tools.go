@@ -34,11 +34,6 @@ func (w Window) Offer(visible []Tool, core []string, transcript []conversation.I
 	for _, name := range loaded(transcript) {
 		needed[name] = true
 	}
-	for _, t := range deferred {
-		if needed[t.Name] && t.Provider == agent.SubagentsProvider {
-			needed[agent.PlanTool] = true
-		}
-	}
 	var extra []Tool
 	extra, deferred = partition(deferred, func(t Tool) bool { return needed[t.Name] })
 	sent = append(sent, extra...)
@@ -150,7 +145,18 @@ func contextual(items []conversation.Item) map[string]bool {
 				want["activate_skill"] = true
 				want[agent.ListSkillsTool] = true
 			}
-			if has("计划", "规划", "委派", "子代理", "delegate", "plan ", "subagent", "分步骤", "多步骤", "分阶段", "分工", "implement and test") {
+			for _, role := range []agent.Name{agent.GeneralSub, agent.ExploreSub, agent.VerifySub} {
+				if has(string(role)) {
+					want[string(role)] = true
+				}
+			}
+			// Expose the verifier for explicit independent checks. Ordinary tests
+			// and self-checks should not carry a subagent schema.
+			if has("独立验收", "独立复核", "独立验证", "验收子代理", "验证子代理",
+				"independent verification", "independent acceptance check", "verification subagent", "verify subagent", "verify sub-agent") {
+				want[string(agent.VerifySub)] = true
+			}
+			if has("计划", "规划", agent.PlanTool, "plan ", "分步骤", "多步骤", "分阶段", "分工", "implement and test") {
 				want[agent.PlanTool] = true
 			}
 			if has("问我", "先确认", "ask me", "澄清", "request_user_input") {

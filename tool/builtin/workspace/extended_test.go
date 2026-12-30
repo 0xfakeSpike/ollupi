@@ -77,3 +77,44 @@ func TestCommandLogIsBoundedAndIsolated(t *testing.T) {
 		t.Fatal("cross-thread access")
 	}
 }
+
+func TestLogReadKeepsUTF8AcrossPagesAndWrites(t *testing.T) {
+	c := tool.Call{Caller: tool.Caller{Thread: "t"}, Arguments: map[string]any{"task": "x", "action": "read"}}
+	s := &session{owner: owned(c), state: "running"}
+	m := sessions{live: map[string]*session{"x": s}}
+	read := func(offset int) map[string]any {
+		t.Helper()
+		c.Arguments["offset"] = offset
+		res, err := m.control(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Output.(map[string]any)
+	}
+	first := strings.Repeat("a", 16383)
+	s.Write([]byte(first + "中b"))
+	a := read(0)
+	b := read(a["next_offset"].(int))
+	if a["output"] != first || a["more"] != true || b["output"] != "中b" || b["more"] != false {
+		t.Fatal("split character")
+	}
+	offset := b["next_offset"].(int)
+	buf := []byte("🌍")
+	s.Write(buf[:2])
+	if g := read(offset); g["pending_bytes"] != 2 || g["next_offset"] != offset || g["more"] != false || g["output"] != "" {
+		t.Fatal(g)
+	}
+	s.Write(buf[2:])
+	if g := read(offset); g["output"] != "🌍" || g["next_offset"] != offset+4 {
+		t.Fatal(g)
+	}
+	s.Write([]byte("中" + strings.Repeat("b", logLimit-2)))
+	if g := read(0); g["dropped"] != offset+4+len("中") || !strings.HasPrefix(g["output"].(string), "b") {
+		t.Fatalf("lost alignment: %d", g["dropped"])
+	}
+	s.Write([]byte{0xff, 0xe4})
+	s.state = "exited"
+	if g := read(s.offset + len(s.log) - 2); g["output"] != "�" || g["more"] != false || g["pending_bytes"] != nil {
+		t.Fatal(g)
+	}
+}

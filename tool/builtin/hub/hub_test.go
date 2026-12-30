@@ -400,3 +400,52 @@ func TestHubSelectsModelsPerConversation(t *testing.T) {
 		t.Fatalf("stale model %+v", sent)
 	}
 }
+
+func TestWorkspaceConversationPagination(t *testing.T) {
+	f := setup(t)
+	w := f.workspace("notes")
+	home, err := f.a.StartHub(f.ctx, "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub, err := f.a.StartThread(f.ctx, "u", home.ID, "", "pages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for range maxListed + 1 {
+		th, err := f.a.StartThread(f.ctx, "u", w.ID, "", "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[th.ID] = true
+	}
+	args := map[string]any{"workspace": w.ID}
+	for i, n := range []int{maxListed, 1} {
+		raw, err := f.call(hub.ID, hubrole.ListConversationsTool, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page Conversations
+		if err := json.Unmarshal(raw, &page); err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Conversations) != n || page.More != (i == 0) || (page.NextAfter != "") != page.More {
+			t.Fatalf("page %d: %d rows, more %t", i, len(page.Conversations), page.More)
+		}
+		for _, item := range page.Conversations {
+			if !want[item.ID] {
+				t.Fatalf("unexpected or repeated %q", item.ID)
+			}
+			delete(want, item.ID)
+		}
+		args["after"] = page.NextAfter
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing %v", want)
+	}
+	args["after"] = hub.ID
+	if _, err := f.call(hub.ID, hubrole.ListConversationsTool, args); err == nil {
+		t.Error("accepted another workspace's cursor")
+	}
+}

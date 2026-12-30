@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -155,17 +156,46 @@ func (s *Session) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
 		}
 		return kit.Result{}, err
 	}
+	return callResult(res)
+}
+
+func callResult(res *mcp.CallToolResult) (kit.Result, error) {
+	text := joinTextContent(res.Content)
 	if res.IsError {
-		msg := joinTextContent(res.Content)
+		msg := text
+		if msg == "" && res.StructuredContent != nil {
+			data, _ := json.Marshal(res.StructuredContent)
+			msg = string(data)
+		}
 		if msg == "" {
 			msg = "tool error"
 		}
 		return kit.Result{Output: msg}, errors.New(msg)
 	}
-	if res.StructuredContent != nil {
-		return kit.Result{Output: res.StructuredContent}, nil
+	if res.StructuredContent == nil {
+		return kit.Result{Output: text}, nil
 	}
-	return kit.Result{Output: joinTextContent(res.Content)}, nil
+	// Servers often repeat the structured payload as JSON for compatibility.
+	// Keep independent notes (including warnings) without duplicating that echo.
+	if text != "" && !echoesJSON(text, res.StructuredContent) {
+		return kit.Result{Output: map[string]any{"structuredContent": res.StructuredContent, "content": text}}, nil
+	}
+	return kit.Result{Output: res.StructuredContent}, nil
+}
+
+func echoesJSON(text string, value any) bool {
+	if !json.Valid([]byte(text)) {
+		return false
+	}
+	var parsed any
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
+	if dec.Decode(&parsed) != nil {
+		return false
+	}
+	actual, _ := json.Marshal(parsed)
+	expected, err := json.Marshal(value)
+	return err == nil && string(actual) == string(expected)
 }
 
 func joinTextContent(content []mcp.Content) string {
