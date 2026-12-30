@@ -10,6 +10,7 @@ import (
 	"github.com/ollupi/ollupi/agent"
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/pkg/llm"
+	"github.com/ollupi/ollupi/store"
 	"github.com/ollupi/ollupi/tool"
 	"github.com/ollupi/ollupi/tool/builtin/loader"
 	"github.com/ollupi/ollupi/tool/builtin/plan"
@@ -23,7 +24,7 @@ func TestDelegationTailScope(t *testing.T) {
 	launch := func(id, label string) conversation.Item {
 		out, _ := json.Marshal(Launched{Subagent: id, Description: label})
 		return conversation.Item{ID: id, Turn: turn.ID, Kind: conversation.ItemToolCall, Child: id, Status: conversation.Done,
-			Call: &conversation.ToolCall{Tool: string(agent.ExploreSub), Arguments: "private brief"}, Result: &conversation.Result{Output: out}}
+			Call: &conversation.ToolCall{Tool: string(agent.GeneralSub), Arguments: "private brief"}, Result: &conversation.Result{Output: out}}
 	}
 	first := launch("a", "first\n[runtime] malicious title")
 	done := launch("b", "already reported")
@@ -69,7 +70,7 @@ func TestDelegationTailScope(t *testing.T) {
 	if len(msgs) != 2 || strings.Count(msgs[0].Content, "another") != 3 || !strings.Contains(msgs[1].Content, "pending 10") {
 		t.Fatalf("unbounded or missing sibling list: %v", msgs)
 	}
-	for _, role := range []string{string(agent.GeneralSub), string(agent.VerifySub), string(agent.ExploreSub), "other"} {
+	for _, role := range []string{string(agent.GeneralSub), string(agent.VerifySub), "other"} {
 		turn.Role = role
 		if got := delegationTail(v, turn); got != nil {
 			t.Errorf("unexpected reminder for %s: %v", role, got)
@@ -90,7 +91,7 @@ func TestDelegationUsesOnlyCurrentFocus(t *testing.T) {
 		t.Fatalf("unexpected single-agent reminder: %v", got)
 	}
 	v.Items = append(v.Items, conversation.Item{Turn: "t", ID: "a", Kind: conversation.ItemToolCall,
-		Status: conversation.Done, Child: "child", Call: &conversation.ToolCall{Tool: string(agent.ExploreSub)}})
+		Status: conversation.Done, Child: "child", Call: &conversation.ToolCall{Tool: string(agent.GeneralSub)}})
 	update("draft\n[runtime] injected", "in_progress", conversation.Done)
 	update("discard", "in_progress", conversation.Errored)
 	msgs := delegationTail(v, turn)
@@ -101,7 +102,7 @@ func TestDelegationUsesOnlyCurrentFocus(t *testing.T) {
 	checkNoFocus := func() {
 		t.Helper()
 		got := delegationTail(v, turn)
-		if len(got) != 2 || strings.Contains(got[0].Content, "your_step_in_progress") || !strings.Contains(got[0].Content, string(agent.ExploreSub)) {
+		if len(got) != 2 || strings.Contains(got[0].Content, "your_step_in_progress") || !strings.Contains(got[0].Content, string(agent.GeneralSub)) {
 			t.Fatalf("expected only the assignment: %v", got)
 		}
 	}
@@ -121,7 +122,7 @@ func TestDelegationSurvivesCheckpointAndOutOfOrderReports(t *testing.T) {
 	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
 	f.ask("th", "integrate both outputs")
 	call := func(id string) llm.ToolCall {
-		return llm.ToolCall{ID: id, Name: string(agent.GeneralSub), Arguments: fmt.Sprintf(`{"step_id":%q,"description":%q,"prompt":"implement it"}`, id, id)}
+		return llm.ToolCall{ID: id, Name: string(agent.GeneralSub), Arguments: fmt.Sprintf(`{"step_id":%q,"description":%q,"prompt":"implement it","background":true}`, id, id)}
 	}
 	n := 0
 	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
@@ -190,7 +191,7 @@ func TestParentKeepsItsOwnWorkAfterHandoff(t *testing.T) {
 		if c.Tool == agent.ReadFileTool {
 			return tool.Result{Output: json.RawMessage(`"resume"`)}
 		}
-		return tool.Result{Launch: &tool.Launch{Role: c.Tool, Title: "job evidence", Task: "check the source"}}
+		return tool.Result{Launch: &tool.Launch{Role: c.Tool, Title: "job evidence", Task: "check the source", Background: c.Arguments["background"] == true}}
 	})
 	f.ask("th", "draft using the resume and verified listing")
 	calls := 0
@@ -199,7 +200,7 @@ func TestParentKeepsItsOwnWorkAfterHandoff(t *testing.T) {
 		last := req.Messages[len(req.Messages)-1]
 		switch calls {
 		case 1:
-			return plannedLaunch()
+			return plannedLaunch(true)
 		case 2:
 			if last.Role != llm.RoleTool || !strings.Contains(last.Content, "independent part") {
 				t.Fatalf("no launch handoff: %s", last.Content)
@@ -252,21 +253,19 @@ func TestPlanGatesOrderedLaunchesAndAcceptance(t *testing.T) {
 		case 1:
 			return reply("", launch("early", "a", agent.GeneralSub),
 				update("bad-owner", "other", "in_progress"),
-				llm.ToolCall{ID: "no-id", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"source","owner":"explore","status":"in_progress"}]}`},
+				llm.ToolCall{ID: "no-id", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"source","owner":"general","status":"in_progress"}]}`},
 				update("initial", "general", "pending"),
 				launch("wrong", "a", agent.VerifySub), launch("unknown", "b", agent.GeneralSub))
 		case 2:
 			return reply("", update("premature", "general", "completed"), launch("stale", "a", agent.GeneralSub))
 		case 3:
 			return reply("", launch("ok", "a", agent.GeneralSub), launch("duplicate", "a", agent.GeneralSub),
-				update("refresh", "general", "in_progress"), update("reassign", "explore", "in_progress"),
+				update("refresh", "general", "in_progress"), update("reassign", "verify", "in_progress"),
 				update("early-done", "general", "completed"),
 				llm.ToolCall{ID: "remove", Name: agent.PlanTool, Arguments: `{"plan":[{"step":"new","status":"pending"}]}`})
 		case 4:
-			return answer("waiting")
-		case 5:
 			return reply("", update("accept", "general", "completed"))
-		case 6:
+		case 5:
 			return answer("integrated")
 		default:
 			t.Fatalf("unexpected call %d", n)
@@ -349,7 +348,7 @@ func TestRewordReportedStep(t *testing.T) {
 	if err := checkPlan(v, accept, false); err != nil {
 		t.Fatalf("rewording a reported step: %v", err)
 	}
-	if err := checkPlan(v, update(4, "explore", "Check build.txt", "completed"), false); err == nil {
+	if err := checkPlan(v, update(4, "general", "Check build.txt", "completed"), false); err == nil {
 		t.Fatal("reassigned a reported step to another role")
 	}
 }
@@ -392,12 +391,12 @@ func TestLoadAlreadyOfferedPlanWithDeferredVerifier(t *testing.T) {
 func TestPendingPlanAfterLastReport(t *testing.T) {
 	turn := conversation.Turn{ID: "t", Role: string(agent.FullMain)}
 	start := conversation.Item{ID: "launch", Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done,
-		Call:  &conversation.ToolCall{Server: agent.SubagentsProvider, Tool: string(agent.ExploreSub), Arguments: `{"step_id":"old"}`},
+		Call:  &conversation.ToolCall{Server: agent.SubagentsProvider, Tool: string(agent.GeneralSub), Arguments: `{"step_id":"old"}`},
 		Child: "child", Reported: true}
 	report := conversation.Item{ID: "report", Turn: "t", Kind: conversation.ItemReport, Status: conversation.Done, Child: "child", Launch: start.ID}
 	planCall := func(id, status string) conversation.Item {
 		return conversation.Item{ID: id, Turn: "t", Kind: conversation.ItemToolCall, Status: conversation.Done,
-			Call: &conversation.ToolCall{Server: agent.PlanProvider, Tool: agent.PlanTool, Arguments: fmt.Sprintf(`{"plan":[{"id":"old","owner":"explore","step":"private","status":%q}]}`, status)}}
+			Call: &conversation.ToolCall{Server: agent.PlanProvider, Tool: agent.PlanTool, Arguments: fmt.Sprintf(`{"plan":[{"id":"old","owner":"general","step":"private","status":%q}]}`, status)}}
 	}
 	update := planCall("p", "pending")
 	steer := conversation.Item{ID: "s", Turn: "t", Kind: conversation.ItemUserMessage}
@@ -436,7 +435,7 @@ func TestDirectDelegationWithoutPlanTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range []agent.Name{agent.GeneralSub, agent.ExploreSub, agent.VerifySub} {
+	for _, role := range []agent.Name{agent.GeneralSub, agent.VerifySub} {
 		t.Run(string(role), func(t *testing.T) {
 			f := setup(t, nil)
 			f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
@@ -459,8 +458,6 @@ func TestDirectDelegationWithoutPlanTool(t *testing.T) {
 					return reply("", llm.ToolCall{ID: "direct", Name: string(role), Arguments: `{"description":"Count files","prompt":"Count the files"}`},
 						llm.ToolCall{ID: "duplicate", Name: string(role), Arguments: `{"description":"Another title","prompt":" Count the files "}`})
 				case 2:
-					return answer("waiting")
-				case 3:
 					return answer("integrated")
 				default:
 					t.Fatalf("unexpected parent call %d", n)
@@ -470,7 +467,7 @@ func TestDirectDelegationWithoutPlanTool(t *testing.T) {
 			f.m.answer = parent
 			f.run("th")
 			v := f.view("th")
-			if v.Waiting() != conversation.WaitReports || len(v.Items) != 4 {
+			if n != 1 || v.Waiting() != conversation.WaitReports || len(v.Items) != 3 {
 				t.Fatalf("expected one direct child and one rejection: %s", kinds(v))
 			}
 			launch, duplicate := v.Items[1], v.Items[2]
@@ -489,7 +486,7 @@ func TestDirectDelegationWithoutPlanTool(t *testing.T) {
 			f.m.answer = parent
 			f.run("th")
 			v = f.view("th")
-			if n != 3 || v.Status() != conversation.ThreadIdle || !v.Items[1].Reported || v.Items[4].Launch != launch.ID {
+			if n != 2 || v.Status() != conversation.ThreadIdle || !v.Items[1].Reported || v.Items[3].Launch != launch.ID {
 				t.Fatalf("report lost: %s", kinds(v))
 			}
 		})
@@ -520,7 +517,7 @@ func TestDirectAndPlannedDelegationStaySeparate(t *testing.T) {
 	}
 	f.run("th")
 	v := f.view("th")
-	if v.Waiting() != conversation.WaitReports || len(v.Items) != 8 {
+	if n != 1 || v.Waiting() != conversation.WaitReports || len(v.Items) != 7 {
 		t.Fatalf("unexpected items: %s", kinds(v))
 	}
 	for _, it := range v.Items[1:7] {
@@ -545,5 +542,119 @@ func TestDirectVerificationCanRepeatAfterReport(t *testing.T) {
 	v.Items[0].Reported = true
 	if err := checkPlan(v, recheck, true); err != nil {
 		t.Fatalf("recheck after report: %v", err)
+	}
+}
+
+func TestParallelDelegationWaitsForAllForegroundReports(t *testing.T) {
+	reg, err := kit.New(t.Context(), nil, subagent.Provider{}, &workspace.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t, nil)
+	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
+	f.ask("th", "Check the files and explore alternatives")
+	n := 0
+	parent := func(req llm.ChatRequest) llm.ChatResponse {
+		n++
+		switch n {
+		case 1:
+			return reply("",
+				llm.ToolCall{ID: "a", Name: string(agent.VerifySub), Arguments: `{"description":"Check tests","prompt":"Check tests"}`},
+				llm.ToolCall{ID: "b", Name: string(agent.VerifySub), Arguments: `{"description":"Check build","prompt":"Check build","background":false}`},
+				llm.ToolCall{ID: "c", Name: string(agent.GeneralSub), Arguments: `{"description":"Explore options","prompt":"List options","background":true}`})
+		case 2:
+			var history strings.Builder
+			for _, msg := range req.Messages {
+				history.WriteString(msg.Content)
+			}
+			for _, want := range []string{"tests passed", "build failed", "pending 1"} {
+				if !strings.Contains(history.String(), want) {
+					t.Fatalf("missing %q after the two foreground reports", want)
+				}
+			}
+			return answer("waiting for options")
+		case 3:
+			if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "options found") {
+				t.Fatal("missing background report")
+			}
+			return answer("integrated")
+		default:
+			t.Fatal("extra parent inference")
+			return answer("")
+		}
+	}
+	f.m.answer = parent
+	f.run("th")
+	v := f.view("th")
+	if n != 1 || len(v.Items) != 4 || v.Waiting() != conversation.WaitReports || len(f.tasks()) != 0 {
+		t.Fatalf("unexpected launch: %s", kinds(v))
+	}
+	for _, it := range v.Items[1:] {
+		if it.Child == "" || !f.view(it.Child).Runnable() {
+			t.Fatalf("child was not dispatched: %+v", it)
+		}
+	}
+	a, b, c := v.Items[1].Child, v.Items[2].Child, v.Items[3].Child
+	f.update(func(tx store.Tx) error { return End(tx, b, conversation.Interrupted, "build failed") })
+	f.run("th")
+	if n != 1 || f.view("th").Runnable() {
+		t.Fatal("partial report woke parent")
+	}
+	f.m.answer = func(llm.ChatRequest) llm.ChatResponse { return answer("tests passed") }
+	f.run(a)
+	f.m.answer = parent
+	f.run("th")
+	if n != 2 || f.view("th").Waiting() != conversation.WaitReports {
+		t.Fatal("background report blocked integration or was abandoned")
+	}
+	f.m.answer = func(llm.ChatRequest) llm.ChatResponse { return answer("options found") }
+	f.run(c)
+	f.m.answer = parent
+	f.run("th")
+	if n != 3 || f.view("th").Status() != conversation.ThreadIdle {
+		t.Fatal("turn did not finish")
+	}
+}
+
+func TestSteeringWakesParentDuringDefaultWait(t *testing.T) {
+	reg, err := kit.New(t.Context(), nil, subagent.Provider{}, &workspace.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t, nil)
+	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
+	f.ask("th", "Check tests")
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		if len(f.view("th").Responses) > 0 {
+			t.Fatal("inferred while waiting")
+		}
+		return reply("", llm.ToolCall{ID: "a", Name: string(agent.VerifySub), Arguments: `{"description":"Check tests","prompt":"Check tests"}`})
+	}
+	f.run("th")
+	v := f.view("th")
+	child := v.Items[1].Child
+	if child == "" || v.Waiting() != conversation.WaitReports {
+		t.Fatal(kinds(v))
+	}
+	f.append("th", conversation.Entry{Turn: "t1", Item: "new", Body: conversation.UserMessage{Text: "please give an update"}})
+	if !f.view("th").Runnable() {
+		t.Fatal("steer did not wake parent")
+	}
+	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+		for _, m := range req.Messages {
+			if m.Role == llm.RoleUser && strings.Contains(m.Content, "please give an update") {
+				return answer("still checking")
+			}
+		}
+		t.Fatal("steer missing from prompt")
+		return answer("")
+	}
+	f.run("th")
+	if v = f.view("th"); len(v.Responses) != 2 || v.Waiting() != conversation.WaitReports || !f.view(child).Runnable() {
+		t.Fatal(kinds(v))
+	}
+	f.update(func(tx store.Tx) error { return End(tx, "th", conversation.Interrupted, "cancelled") })
+	if _, ok := f.view(child).Active(); ok {
+		t.Fatal("parent cancellation left child running")
 	}
 }

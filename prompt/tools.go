@@ -145,7 +145,7 @@ func contextual(items []conversation.Item) map[string]bool {
 				want["activate_skill"] = true
 				want[agent.ListSkillsTool] = true
 			}
-			for _, role := range []agent.Name{agent.GeneralSub, agent.ExploreSub, agent.VerifySub} {
+			for _, role := range []agent.Name{agent.GeneralSub, agent.VerifySub} {
 				if has(string(role)) {
 					want[string(role)] = true
 				}

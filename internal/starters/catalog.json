@@ -26,24 +26,10 @@
     ]
   },
   "subagents": {
-    "explore-sub-agent": [
-      "accessibility-review",
-      "change-brief",
-      "csv-check",
-      "design-critique",
-      "diff-review",
-      "metric-audit",
-      "product-compare",
-      "research-synthesis",
-      "seo-audit",
-      "source-check",
-      "sql-queries",
-      "statistical-analysis",
-      "user-research"
-    ],
     "general-sub-agent": [
       "accessibility-review",
       "agent-eval",
+      "change-brief",
       "csv-check",
       "data-chart",
       "design-critique",
@@ -53,6 +39,7 @@
       "metric-audit",
       "pdf",
       "pdf-proof",
+      "product-compare",
       "release-check",
       "reproduce-bug",
       "research-synthesis",

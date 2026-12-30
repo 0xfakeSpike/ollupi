@@ -73,10 +73,10 @@ func (Status) Constrain(s *jsonschema.Schema) {
 }
 
 func (Step) Constrain(s *jsonschema.Schema) {
-	s.If = &jsonschema.Schema{Required: []string{"owner"}, Properties: map[string]*jsonschema.Schema{"owner": {Enum: []any{"general", "explore", "verify"}}}}
+	s.If = &jsonschema.Schema{Required: []string{"owner"}, Properties: map[string]*jsonschema.Schema{"owner": {Enum: []any{"general", "verify"}}}}
 	s.Then = &jsonschema.Schema{Required: []string{"id"}, Properties: map[string]*jsonschema.Schema{"id": {Type: "string"}, "status": {Enum: []any{Pending, Completed}}}}
 	s.Properties["id"].Pattern = `^\S{1,64}$`
-	s.Properties["owner"].Enum = []any{"main", "general", "explore", "verify"}
+	s.Properties["owner"].Enum = []any{"main", "general", "verify"}
 	s.Properties["step"].MinLength, s.Properties["step"].MaxLength = jsonschema.Ptr(1), jsonschema.Ptr(200)
 }
 

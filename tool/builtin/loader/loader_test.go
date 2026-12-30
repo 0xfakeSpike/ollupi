@@ -69,13 +69,21 @@ func TestVerifierDiscoveryWithOtherRoles(t *testing.T) {
 			c.DeferredInfo[spec.Name] = spec.Provider + " " + spec.Description
 		}
 	}
-	verify := string(agent.VerifySub)
+	general, verify := string(agent.GeneralSub), string(agent.VerifySub)
+	for _, query := range []string{"调查", "探索", "调研", "研究", "研究代码", "查一下代码", "explore", "investigate", "research", "explore-sub-agent", "实施功能"} {
+		if got := search(c, query); !slices.Equal(got, []string{general}) {
+			t.Errorf("%q: want only General, got %v", query, got)
+		}
+	}
+	if got := search(c, "子代理"); !slices.Equal(got, []string{general, verify}) {
+		t.Errorf("subagents: %v", got)
+	}
 	for _, query := range []string{"验收", "独立验收", "验收子代理", "验证", "跑测试", "交付物复核", "复测", "交叉检查", "回归检查", "verification", "independent verification", "acceptance tests", "regression tests", "verifier", "qa", "cross-check", "verify-sub-agent"} {
 		if got := search(c, query); !slices.Equal(got, []string{verify}) {
 			t.Errorf("%q: want only verifier, got %v", query, got)
 		}
 	}
-	for _, query := range []string{"latest", "contest", "explore-sub-agent", "general-sub-agent", "实施功能", "计划"} {
+	for _, query := range []string{"latest", "contest", "general-sub-agent", "计划"} {
 		if got := search(c, query); slices.Contains(got, verify) {
 			t.Errorf("%q: unrelated verifier match: %v", query, got)
 		}
@@ -93,6 +101,15 @@ func TestDiscoveryDoesNotSubstituteAnotherAction(t *testing.T) {
 		_, err := (Provider{}).Invoke(t.Context(), c)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: expected no load and hint %q, got %v", q, want, err)
+		}
+	}
+}
+
+func TestVerifyCannotDiscoverFileWriters(t *testing.T) {
+	for _, args := range []map[string]any{{"names": []any{"write_file"}}, {"query": "edit_file"}} {
+		c := tool.Call{Caller: tool.Caller{Role: string(agent.VerifySub)}, Arguments: args}
+		if _, err := (Provider{}).Invoke(t.Context(), c); err == nil || !strings.Contains(err.Error(), "INCONCLUSIVE") {
+			t.Errorf("unexpected hint: %v", err)
 		}
 	}
 }

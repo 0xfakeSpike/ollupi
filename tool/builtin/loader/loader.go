@@ -49,6 +49,9 @@ func (Provider) Invoke(_ context.Context, c tool.Call) (kit.Result, error) {
 		return kit.Result{}, fmt.Errorf("supply names or query, exactly one")
 	}
 	if q != "" {
+		if reason := agent.VerificationRestriction(agent.Name(c.Role), q); reason != "" {
+			return kit.Result{}, fmt.Errorf("%s: %s", agent.LoadToolsTool, reason)
+		}
 		args.Names = search(c, q)
 		if len(args.Names) == 0 {
 			visible := c
@@ -61,6 +64,9 @@ func (Provider) Invoke(_ context.Context, c tool.Call) (kit.Result, error) {
 	}
 	loaded := make([]string, 0, len(args.Names))
 	for _, name := range args.Names {
+		if reason := agent.VerificationRestriction(agent.Name(c.Role), name); reason != "" {
+			return kit.Result{}, fmt.Errorf("%s: %s", agent.LoadToolsTool, reason)
+		}
 		// Exact requests may mix tools already offered with deferred peers.
 		// Both lists come from the current policy-filtered menu.
 		if !slices.Contains(c.Deferred, name) && !slices.Contains(c.Offered, name) {
@@ -144,8 +150,7 @@ var aliases = map[string]string{
 	"glob":                    "查找文件 文件列表 文件名",
 	"grep":                    "搜索文件内容 搜索代码",
 	"run_command":             "运行命令 执行命令",
-	string(agent.ExploreSub):  "调查 探索 调研 研究代码 查一下代码 explore investigate research",
-	string(agent.GeneralSub):  "委派 实现功能 实施功能 delegate implement",
+	string(agent.GeneralSub):  "委派 实现功能 实施功能 调查 探索 调研 研究 研究代码 查一下代码 delegate implement explore investigate investigation research",
 	string(agent.VerifySub):   "验收 验证 测试 复核 复测 独立检查 交叉检查 回归检查 检查实现 审核结果 审查 verify verifier verification acceptance regression qa test tests review",
 	"browser_open":            "新标签页",
 	"browser_tabs":            "标签页",
@@ -203,7 +208,7 @@ func search(c tool.Call, text string) []string {
 	}
 	if text == "子代理" || text == "subagent" || text == "sub-agent" {
 		var roles []string
-		for _, n := range []agent.Name{agent.GeneralSub, agent.ExploreSub, agent.VerifySub} {
+		for _, n := range []agent.Name{agent.GeneralSub, agent.VerifySub} {
 			roles = append(roles, only(string(n))...)
 		}
 		return roles

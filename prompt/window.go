@@ -27,6 +27,7 @@ func NewWindow(model string, limits llm.Limits) Window {
 
 const (
 	// Applies to the input budget after output reservation and MaxInput.
+	countAtPercent     = 60
 	autoCompactPercent = 80
 	compactMinPercent  = 10
 	// compactionPercent is the part of the window a summary request may take.
@@ -57,10 +58,13 @@ func (w Window) artifactBudget() int { return percentOf(w.inputTokens, artifactP
 type Context struct {
 	// Later declarations follow a complete exchange. Summary requests omit them.
 	declarations map[string]llm.ChatMessage
-	Connection   string
-	OmitMemory   bool
-	Items        []conversation.Item
-	Responses    []conversation.Response
+	// CountTokens measures a complete candidate with the active provider.
+	// Nil or a nonpositive result leaves local calibration in effect.
+	CountTokens func(Request) int `json:"-"`
+	Connection  string
+	OmitMemory  bool
+	Items       []conversation.Item
+	Responses   []conversation.Response
 	// Parts is the system prompt, as Window.SystemParts gives it: kept apart
 	// so that the parts of a request can be stored and told apart by part.
 	Parts []string
@@ -136,6 +140,19 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 		stats.Connection, stats.CalibratedTokens = in.Connection, calibrate(stats.EstimatedTokens)
 		return stats
 	}
+	// The pressure view can fall below the counting threshold even when
+	// it still exceeds the budget. Verify it once the regular view was counted.
+	check := func(messages []llm.ChatMessage, stats *conversation.ContextStats, force bool) bool {
+		if in.CountTokens == nil || (!force && stats.CalibratedTokens*100 < w.inputTokens*countAtPercent) {
+			return false
+		}
+		n := in.CountTokens(Request{System: system, SystemParts: in.Parts, Messages: messages, Stats: *stats})
+		if n <= 0 {
+			return false
+		}
+		stats.CalibratedTokens = n
+		return true
+	}
 	var recall *conversation.Item
 	if !in.OmitMemory {
 		recall = latestRecall(in.Items)
@@ -166,16 +183,22 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 		}
 		messages := join(history)
 		stats := measure(messages)
-		// Try a cheaper replay before committing to a checkpoint. Preserve
-		// the latest exchange and keep hard-limit recovery independent.
-		if stats.CalibratedTokens > stats.CompactAtTokens && stats.CalibratedTokens <= w.inputTokens && limit > endedObservationTokens {
+		counted := check(messages, &stats, limit < maxObservationTokens)
+		// A measured oversize prompt may still fit by shortening only old
+		// results. Keep the old hard-limit fallback for estimate-only clients.
+		if stats.CalibratedTokens > stats.CompactAtTokens && (counted || stats.CalibratedTokens <= w.inputTokens) && limit > endedObservationTokens {
 			short, err := w.transcript(in, start, obs, limit, true)
 			if err != nil {
 				return Request{}, err
 			}
 			clipped := join(short)
-			if m := measure(clipped); m.CalibratedTokens <= m.CompactAtTokens {
-				messages, stats = clipped, m
+			// Pressure changes tool and report text only.
+			if !slices.EqualFunc(messages, clipped, func(a, b llm.ChatMessage) bool { return a.Content == b.Content }) {
+				m := measure(clipped)
+				verified := counted && check(clipped, &m, true)
+				if m.CalibratedTokens <= m.CompactAtTokens && (verified || stats.CalibratedTokens <= w.inputTokens) {
+					messages, stats = clipped, m
+				}
 			}
 		}
 		compact := false
@@ -194,6 +217,9 @@ func (w Window) build(in Context, automatic bool) (Request, error) {
 				excerpt := clip(prior, budget, redact.Spans, omitted)
 				messages[len(prefix)-1].Content = w.compactedHistory(obs, in.Items[:min(start, checkpoint)], excerpt)
 				stats = measure(messages)
+				if stats.CalibratedTokens <= w.inputTokens {
+					check(messages, &stats, true)
+				}
 			}
 		}
 		if compact || stats.CalibratedTokens <= w.inputTokens {

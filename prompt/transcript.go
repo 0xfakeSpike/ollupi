@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode/utf8"
 
+	"github.com/ollupi/ollupi/agent"
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/pkg/llm"
 )
@@ -21,6 +23,7 @@ func (w Window) transcript(in Context, start int, obs *observations, limit int, 
 	natives := nativesOf(in.Responses)
 	out := make([]exchange, 0, len(items)-start)
 	shorter := make(map[*llm.ChatMessage]string)
+	reads := make(fileReads)
 	last := len(items) - 1
 	for last >= start {
 		switch items[last].Kind {
@@ -32,6 +35,9 @@ func (w Window) transcript(in Context, start int, obs *observations, limit int, 
 	}
 	for i := start; i < len(items); {
 		it := items[i]
+		if it.Kind == conversation.ItemUserMessage || it.Kind == conversation.ItemReport || (i > start && items[i-1].Turn != it.Turn) {
+			clear(reads)
+		}
 		j := i + 1
 		var messages []llm.ChatMessage
 		switch it.Kind {
@@ -61,7 +67,7 @@ func (w Window) transcript(in Context, start int, obs *observations, limit int, 
 			if pressure && j <= last {
 				budget = min(limit, endedObservationTokens)
 			}
-			messages = w.response(obs, natives[it.Response], items[i:j], budget, ended)
+			messages = w.response(obs, reads, natives[it.Response], items[i:j], budget, ended)
 			// Keep tool calls contiguous. Send visual observations only on the
 			// next inference so long scrolling sessions do not replay old images.
 			if j > last && it.Turn == items[last].Turn {
@@ -102,14 +108,25 @@ func (w Window) report(obs *observations, items []conversation.Item, it conversa
 	if launch := slices.IndexFunc(items, launched); launch >= 0 {
 		kind, call = items[launch].Call.Tool, items[launch].Call.Call
 	}
-	header := fmt.Sprintf("[report of the %s launched by call %s, %q: %s]\n", kind, call, it.Text, it.Status)
-	if it.Task != "" {
+	var header string
+	switch {
+	case it.Task != "":
 		header = fmt.Sprintf("[result of the %s call %s, run in the background: %s]\n", kind, call, it.Status)
+	case kind == string(agent.VerifySub):
+		// Completion is not a verdict. Historical reports may have the
+		// entire brief in place of a short launch description.
+		title := ""
+		if it.Text != "" && utf8.RuneCountInString(it.Text) <= 80 {
+			title = fmt.Sprintf(" %q", it.Text)
+		}
+		header = fmt.Sprintf("[verification report for call %s%s]\n", call, title)
+	default:
+		header = fmt.Sprintf("[report of the %s launched by call %s, %q: %s]\n", kind, call, it.Text, it.Status)
 	}
 	return llm.ChatMessage{Role: llm.RoleUser, Content: header + obs.callResult(it, w.observationBudget(1, limit))}
 }
 
-func (w Window) response(obs *observations, native []byte, parts []conversation.Item, budget int, ended map[*llm.ChatMessage]string) []llm.ChatMessage {
+func (w Window) response(obs *observations, reads fileReads, native []byte, parts []conversation.Item, budget int, ended map[*llm.ChatMessage]string) []llm.ChatMessage {
 	n := 0
 	for _, part := range parts {
 		if part.Kind == conversation.ItemToolCall {
@@ -130,8 +147,12 @@ func (w Window) response(obs *observations, native []byte, parts []conversation.
 			assistant.ToolCalls = append(assistant.ToolCalls, llm.ToolCall{ID: part.Call.Call, Name: part.Call.Tool, Arguments: part.Call.Arguments})
 			text := obs.callResult(part, perObservation)
 			messages = append(messages, llm.ChatMessage{Role: llm.RoleTool, ToolCallID: part.Call.Call, Content: text})
-			if ended != nil && llm.EstimateTokens(text) > endedObservationTokens {
-				ended[&messages[len(messages)-1]] = obs.callResult(part, endedObservationTokens)
+			result := &messages[len(messages)-1]
+			if part.Call.Tool == agent.ReadFileTool && len(native) == 0 {
+				reads.observe(part, result, obs.texts[part.ID], ended)
+			}
+			if ended != nil && result.Content == text && llm.EstimateTokens(text) > endedObservationTokens {
+				ended[result] = obs.callResult(part, endedObservationTokens)
 			}
 		}
 	}

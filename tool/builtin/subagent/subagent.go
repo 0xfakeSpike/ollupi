@@ -18,20 +18,17 @@ type kind struct {
 
 var kinds = map[agent.Name]kind{
 	agent.GeneralSub: {
-		title:       "Subagent",
-		description: "Delegate implementation of one independent deliverable. Specify owned files, interfaces and checks. Avoid overlapping writes. Only one agent may operate the browser.",
-	},
-	agent.ExploreSub: {
-		title:       "Explore subagent",
-		description: "Investigate a focused question across code, documents or web sources. Specify sources and scope. Returns cited findings and unknowns without editing.",
+		title:       "General subagent",
+		description: "Delegate one independent deliverable or investigation. For implementation, specify owned files, interfaces and checks. For research, specify the question and sources. Expect cited findings and unknowns. Avoid overlapping writes and concurrent browser use.",
 	},
 	agent.VerifySub: {
 		title:       "Verify subagent",
-		description: "Independently verify finished work against the original requirements. Specify paths, acceptance criteria and regression checks. Reports evidence per criterion (passed, failed or unchecked). No repairs.",
+		description: "Independently check finished work for missed requirements or counterexamples. Returns PASS, FAIL or INCONCLUSIVE with key evidence. Cannot create test files, edit the project, install dependencies or repair defects.",
 	},
 }
 
 type Call struct {
+	Background  bool   `json:"background,omitempty" jsonschema:"Set true only to continue independent work while this subagent runs. Default false waits for its report."`
 	StepID      string `json:"step_id,omitempty" jsonschema:"Optional pending update_plan step assigned to this role. Omit for direct delegation."`
 	Description string `json:"description" jsonschema:"A short (3-5 word) description of the task, shown to the user."`
 	Prompt      string `json:"prompt" jsonschema:"Self-contained task with inputs, constraints, stopping point and expected report."`
@@ -46,12 +43,15 @@ type Provider struct{}
 
 func (Provider) Name() (string, string) { return agent.SubagentsProvider, "Launches subagents." }
 
-const reporting = " Runs asynchronously in this workspace. Reply without tools to await the report."
+const reporting = " Runs in this workspace. Waits by default. Launch independent subagents together in one response."
 
 func (Provider) Tools(context.Context) ([]kit.Spec, error) {
 	specs := make([]kit.Spec, 0, len(kinds))
 	for name, k := range kinds {
 		schema := kit.InputSchema[Call]()
+		if name == agent.VerifySub {
+			schema.Properties["prompt"].Description = "Target and question to check, paths, baseline if available, and any missing original constraints. Let Verify derive expectations and select checks."
+		}
 		// Validate explicit links on new launches without changing historical calls.
 		step := schema.Properties["step_id"]
 		step.Pattern = `^\S{1,64}$`
@@ -70,5 +70,5 @@ func (Provider) Invoke(_ context.Context, c tool.Call) (kit.Result, error) {
 	if strings.TrimSpace(args.Prompt) == "" || strings.TrimSpace(args.Description) == "" {
 		return kit.Result{}, fmt.Errorf("description and prompt must not be blank")
 	}
-	return kit.Result{Launch: &tool.Launch{Role: c.Tool, Title: strings.TrimSpace(args.Description), Task: args.Prompt}}, nil
+	return kit.Result{Launch: &tool.Launch{Role: c.Tool, Title: strings.TrimSpace(args.Description), Task: args.Prompt, Background: args.Background}}, nil
 }

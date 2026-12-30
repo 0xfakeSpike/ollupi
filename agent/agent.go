@@ -14,11 +14,10 @@ const (
 	FullMain    Name = "full-main-agent"
 	CompactMain Name = "compact-main-agent"
 	GeneralSub  Name = "general-sub-agent"
-	ExploreSub  Name = "explore-sub-agent"
 	VerifySub   Name = "verify-sub-agent"
 )
 
-var Names = []Name{FullMain, CompactMain, GeneralSub, ExploreSub, VerifySub}
+var Names = []Name{FullMain, CompactMain, GeneralSub, VerifySub}
 
 // Kind says where a role's reply goes: back to the agent that launched it, or to the user.
 type Kind string
@@ -103,9 +102,6 @@ var roles = map[Name]Role{
 		Own: []policy.Layer{{Of: "the main agent's role"}}, Limits: standard},
 	GeneralSub: {Name: GeneralSub, Kind: ReportingKind, Rules: generalSubRules, Recalls: true, Core: coreTools,
 		Own: []policy.Layer{{Of: "the general subagent's role", Without: []string{SubagentsProvider, CronProvider, ConversationsProvider}}}, Limits: deep},
-	ExploreSub: {Name: ExploreSub, Kind: ReportingKind, Rules: exploreSubRules, Recalls: true, Core: readCoreTools,
-		Own: []policy.Layer{{Of: "the explore subagent's role", Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
-			Settings: readOnly}}, Limits: deep},
 	VerifySub: {Name: VerifySub, Kind: ReportingKind, Rules: verifySubRules, Recalls: true, Core: readCoreTools,
 		Own: []policy.Layer{{Of: "the verify subagent's role", Providers: []string{WorkspaceProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
 			Settings: readOnly}}, Limits: standard},
@@ -254,6 +250,29 @@ func responses(v conversation.View, turn string) int {
 	return n
 }
 
+// VerificationSource identifies ways to observe the deliverable. A skill,
+// a plan or a handle to a command in another session cannot supply evidence.
+func VerificationSource(t policy.Tool) bool {
+	if !policy.Kept(roles[VerifySub].Own, t) {
+		return false
+	}
+	switch t.Provider {
+	case WorkspaceProvider:
+		return t.Name == ReadFileTool || t.Name == GlobTool || t.Name == GrepTool || t.Name == RunCommandTool
+	case BrowserProvider:
+		return t.Name == "browser_snapshot" || t.Name == "browser_screenshot" || t.Name == "browser_tabs"
+	}
+	return false
+}
+
+// VerificationRestriction is shared by direct calls and deferred discovery.
+func VerificationRestriction(role Name, tool string) string {
+	if role == VerifySub && (tool == WriteFileTool || tool == EditFileTool) {
+		return "Verify cannot create or edit files. Use available observations, existing tests or a short inline check. If blocked, report INCONCLUSIVE."
+	}
+	return ""
+}
+
 // Launchable drops the subagent tools whose role could not work here at all: a subagent is offered
 // only when the tools it would keep are still visible, since the rest it could only fail with.
 // Which roles there are comes from the table, not from a list repeated here.
@@ -264,6 +283,9 @@ func Launchable(visible []policy.Tool) []policy.Tool {
 			continue
 		}
 		workable := slices.ContainsFunc(visible, func(t policy.Tool) bool {
+			if role.Name == VerifySub {
+				return VerificationSource(t)
+			}
 			return t.Provider != PlanProvider && t.Provider != OutputsProvider && t.Provider != LoaderProvider && policy.Kept(role.Own, t)
 		})
 		if !workable {
@@ -271,4 +293,36 @@ func Launchable(visible []policy.Tool) []policy.Tool {
 		}
 	}
 	return out
+}
+
+// Old threads retain their stored role as a permission boundary. It is never
+// registered as a tool or accepted as a role for a new delegation.
+const legacyInvestigator = "explore-sub-agent"
+
+// CurrentName maps stored roles to the current wire and skill catalog names.
+func CurrentName(name Name) Name {
+	if name == legacyInvestigator {
+		return GeneralSub
+	}
+	return name
+}
+
+func RestrictedCommands(name Name) bool {
+	return name == VerifySub || name == legacyInvestigator
+}
+
+// ResolveTurn applies the original restrictions when resuming an investigation.
+func ResolveTurn(name Name, resolve func(Name) (Role, bool)) (Role, bool) {
+	r, ok := resolve(CurrentName(name))
+	if !ok || name != legacyInvestigator {
+		return r, ok
+	}
+	r.Name = name
+	r.Core = readCoreTools
+	r.Rules = generalTask + readOnlySubRules + generalReport
+	r.Own = append(slices.Clone(r.Own), policy.Layer{
+		Of: "the original investigation", Settings: readOnly,
+		Providers: []string{WorkspaceProvider, WebProvider, BrowserProvider, OutputsProvider, SkillsProvider, PlanProvider, LoaderProvider},
+	})
+	return r, true
 }

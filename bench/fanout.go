@@ -94,11 +94,17 @@ func fanout(args []string) {
 	children := *parents * *n
 	bound := max(2*(*latency)+child,
 		time.Duration(children)*child/time.Duration(*slots),
-		time.Duration(*parents*3+children*(*rounds+1))*(*latency)/time.Duration(*calls))
+		time.Duration(*parents*2+children*(*rounds+1))*(*latency)/time.Duration(*calls))
+	// Count persisted parent responses only. Provider traffic also includes
+	// catalog probes and the children’s own model calls.
+	var parentResponses int64
+	if err := g.Raw(`SELECT count(*) FROM responses r JOIN threads t ON t.id = r.thread_id WHERE t.parent_id IS NULL`).Scan(&parentResponses).Error; err != nil {
+		log.Fatal(err)
+	}
 	took := tr.took(ids)
 	fmt.Printf("parents=%d n=%d subagents=%d slots=%d calls=%d total_s=%.1f bound_s=%.1f efficiency=%.2f p50_s=%.1f max_s=%.1f "+
-		"failed_turns=%d turns_ended=%d parents_holding_slot_peak=%d parents_waiting_peak=%d refused_429=%d\n",
+		"failed_turns=%d turns_ended=%d parent_responses=%d parents_holding_slot_peak=%d parents_waiting_peak=%d refused_429=%d\n",
 		*parents, *n, children, *slots, *calls, total.Seconds(), bound.Seconds(), bound.Seconds()/total.Seconds(),
-		pct(took, .5).Seconds(), pct(took, 1).Seconds(), tr.failed.Load(), tr.ended.Load(), holding.Load(), waiting.Load(), p.refused.Load())
+		pct(took, .5).Seconds(), pct(took, 1).Seconds(), tr.failed.Load(), tr.ended.Load(), parentResponses, holding.Load(), waiting.Load(), p.refused.Load())
 	e.stop()
 }

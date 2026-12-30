@@ -139,7 +139,7 @@ func TestAMainAgentsToolsStayWithinTheWindow(t *testing.T) {
 	if cost, cap := llm.EstimateTokens(string(raw)), window.Input()*10/100; cost > cap {
 		t.Errorf("the tools cost %d tokens, more than the %d a tenth of the window allows", cost, cap)
 	}
-	for _, name := range []string{"create_scheduled_job", "explore-sub-agent", agent.FindConversationsTool, agent.ReadTraceTool, "memory_search", "web_fetch"} {
+	for _, name := range []string{"create_scheduled_job", "general-sub-agent", agent.FindConversationsTool, agent.ReadTraceTool, "memory_search", "web_fetch"} {
 		if slices.ContainsFunc(tools, func(s llm.ToolSpec) bool { return s.Name == name }) {
 			t.Errorf("%s was sent though it is not core", name)
 		}

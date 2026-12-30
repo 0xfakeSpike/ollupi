@@ -302,3 +302,24 @@ func validIPv4(s string) bool {
 	a, err := netip.ParseAddr(s)
 	return err == nil && a.Is4()
 }
+
+// WithoutCredentials removes recognized credentials from a copy that will
+// be persisted in another thread. Keep ordinary values (e.g. IPs) intact
+// for comparison. No reversible mapping is saved with the copy.
+func WithoutCredentials(s string) string {
+	var b strings.Builder
+	prev := 0
+	for _, sp := range findSpans(s) {
+		if sp.category != catSecret && sp.category != catJWT {
+			continue
+		}
+		b.WriteString(s[prev:sp.start])
+		b.WriteString("[credential omitted]")
+		prev = sp.end
+	}
+	if prev == 0 {
+		return s
+	}
+	b.WriteString(s[prev:])
+	return b.String()
+}

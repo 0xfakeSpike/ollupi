@@ -54,18 +54,21 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 	}
 	parts = append(parts, s.Role.Rules)
 	if s.Role.AnswersUser() {
-		available := func(name string) bool {
-			match := func(t Tool) bool { return t.Name == name && t.Provider == agent.ConversationsProvider }
+		available := func(provider, name string) bool {
+			match := func(t Tool) bool { return t.Name == name && t.Provider == provider }
 			return slices.ContainsFunc(s.Tools, match) || slices.ContainsFunc(deferred, match)
 		}
-		if available(agent.FindConversationsTool) && available(agent.ReadTraceTool) {
+		if available(agent.SubagentsProvider, string(agent.VerifySub)) {
+			parts = append(parts, agent.VerificationGuidance)
+		}
+		if available(agent.ConversationsProvider, agent.FindConversationsTool) && available(agent.ConversationsProvider, agent.ReadTraceTool) {
 			parts = append(parts, "For questions about another conversation, use "+agent.FindConversationsTool+" to identify it by workspace and "+agent.ReadTraceTool+" to check its recent actions or failures.")
 		}
 	}
 	// Keep the prefix stable across tool calls. A large file can fill a small
 	// output window even when the prompt fits.
 	const smallOutput = 8_192
-	if w.limits.Answer(w.inputTokens) <= smallOutput {
+	if s.Role.Name != agent.VerifySub && w.limits.Answer(w.inputTokens) <= smallOutput {
 		parts = append(parts, "Split longer work into small steps. Save a large file one section per call.")
 	}
 	if !s.Role.OwnBrowserRules && slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Provider == agent.BrowserProvider }) {

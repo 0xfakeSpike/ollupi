@@ -35,12 +35,43 @@ func NewOpenAI(baseURL, apiKey string, calls int, limits map[string]Limits) *Ope
 	return &OpenAI{connection: conn, client: openai.NewClient(opts...)}
 }
 
-func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (resp ChatResponse, err error) {
-	maxTokens, release, err := c.begin(ctx, req)
-	if err != nil {
-		return ChatResponse{}, err
+func (c *OpenAI) TokenCounter(model string) TokenCounter {
+	if !strings.EqualFold(c.discovery.info(model).Owner, "splash") {
+		return nil
 	}
-	defer release()
+	return func(ctx context.Context, req ChatRequest) (int, error) {
+		if req.Model.Name != model {
+			return 0, fmt.Errorf("llm: unexpected model for token count")
+		}
+		limits, err := c.Limits(model)
+		if err != nil {
+			return 0, err
+		}
+		// Counting runs during prompt preparation. The scheduler's reservation
+		// must remain available to the subsequent streaming call.
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		params, opts, err := chatParams(ctx, req, limits.outputFor(req))
+		if err != nil {
+			return 0, err
+		}
+		var result struct {
+			Input int `json:"input_tokens"`
+		}
+		opts = append(opts, option.WithMaxRetries(0))
+		client := c.client
+		client.Options = append([]option.RequestOption(nil), client.Options...)
+		if err := client.Post(ctx, "chat/completions/count_tokens", params, &result, opts...); err != nil {
+			return 0, err
+		}
+		if result.Input <= 0 {
+			return 0, fmt.Errorf("llm: invalid count_tokens response")
+		}
+		return result.Input, nil
+	}
+}
+
+func chatParams(ctx context.Context, req ChatRequest, maxTokens int) (openai.ChatCompletionNewParams, []option.RequestOption, error) {
 	// Answer() reaches zero when the input already fills a window too small to
 	// reserve a quarter of it (Context under 4 tokens). Servers disagree about
 	// max_tokens 0 — some answer nothing, some ignore it as "no limit" — so the
@@ -57,7 +88,7 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 	for i, message := range req.Messages {
 		converted, err := toMessageParam(message)
 		if err != nil {
-			return ChatResponse{}, fmt.Errorf("llm.OpenAI: message %d: %w", i, err)
+			return params, nil, fmt.Errorf("llm.OpenAI: message %d: %w", i, err)
 		}
 		params.Messages = append(params.Messages, converted)
 	}
@@ -76,6 +107,19 @@ func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta))
 		requestOptions = append(requestOptions, option.WithJSONSet("enable_thinking", *req.Model.Thinking))
 	}
 
+	return params, requestOptions, nil
+}
+
+func (c *OpenAI) Chat(ctx context.Context, req ChatRequest, onDelta func(Delta)) (resp ChatResponse, err error) {
+	maxTokens, release, err := c.begin(ctx, req)
+	if err != nil {
+		return ChatResponse{}, err
+	}
+	defer release()
+	params, requestOptions, err := chatParams(ctx, req, maxTokens)
+	if err != nil {
+		return ChatResponse{}, err
+	}
 	client := c.client
 	client.Options = append([]option.RequestOption(nil), client.Options...)
 	sent := &capture{limit: errorBodyLimit}

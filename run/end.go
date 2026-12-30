@@ -148,6 +148,14 @@ func report(tx store.Tx, th store.Thread, v conversation.View, turn conversation
 		return nil
 	}
 	body := conversation.ChildReported{Launch: th.ParentItem, Child: th.ID}
+	// The verification brief includes quoted user messages. Only send the
+	// short task title back to the parent and the desktop report card.
+	if th.Role == string(agent.VerifySub) {
+		body.Task = th.Title
+		if body.Task == "" {
+			body.Task = "Verify"
+		}
+	}
 	var answer string
 	for _, it := range v.ItemsOf(turn.ID) {
 		switch {

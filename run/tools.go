@@ -170,6 +170,9 @@ func (r *Runner) decide(ctx context.Context, s *step, response string, call llm.
 }
 
 func unavailableReason(s *step, name string) string {
+	if reason := agent.VerificationRestriction(s.role.Name, name); reason != "" {
+		return reason
+	}
 	sent := slices.ContainsFunc(s.sent, func(t prompt.Tool) bool { return t.Name == name })
 	deferred := slices.ContainsFunc(s.deferred, func(t prompt.Tool) bool { return t.Name == name })
 	switch {
@@ -459,12 +462,17 @@ func (s *ToolBatch) recordResult(tx store.Tx, it conversation.Item, res tool.Res
 			entry.Body = conversation.ToolResult{Error: err.Error()}
 			return tx.Advance(s.th.ID, entry)
 		}
+		if res.Launch != nil {
+			l := *res.Launch
+			if l.Role == string(agent.VerifySub) {
+				l.Task = s.window.VerificationTask(v.Items, it, l.Task)
+			}
+			return launch(tx, s, it, l)
+		}
 	}
 	switch {
 	case res.Ask != nil:
 		entry.Body = conversation.InputAsked{Request: res.Ask}
-	case res.Launch != nil:
-		return launch(tx, s, it, *res.Launch)
 	case res.Error != "":
 		entry.Body = conversation.ToolResult{Error: res.Error}
 	default:
@@ -509,9 +517,12 @@ func launch(tx store.Tx, s *ToolBatch, it conversation.Item, l tool.Launch) erro
 	if err != nil {
 		return err
 	}
-	note := "The subagent owns this work. Continue only your independent part. If none remains, reply without tools to wait for its report."
+	note := "The subagent owns this work. The runtime waits for its report automatically."
+	if l.Background {
+		note = "The subagent owns this work. Continue only your independent part. If none remains, reply without tools to wait for its report."
+	}
 	output, _ := json.Marshal(Launched{Subagent: child.ID, Description: l.Title, Note: note})
 	return tx.Advance(s.th.ID,
 		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ChildLaunched{Child: child.ID}},
-		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Output: output}})
+		conversation.Entry{Turn: s.turn.ID, Item: it.ID, Body: conversation.ToolResult{Output: output, WaitForReport: !l.Background}})
 }

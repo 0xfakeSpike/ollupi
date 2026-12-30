@@ -7,7 +7,6 @@
         "full-main-agent",
         "compact-main-agent",
         "general-sub-agent",
-        "explore-sub-agent",
         "verify-sub-agent",
         "hub-main-agent"
       ]
@@ -3181,7 +3180,6 @@
           "enum": [
             "main",
             "general",
-            "explore",
             "verify"
           ]
         },
@@ -3205,7 +3203,6 @@
           "owner": {
             "enum": [
               "general",
-              "explore",
               "verify"
             ]
           }
@@ -4251,6 +4248,10 @@
     "SubagentCall": {
       "type": "object",
       "properties": {
+        "background": {
+          "type": "boolean",
+          "description": "Set true only to continue independent work while this subagent runs. Default false waits for its report."
+        },
         "step_id": {
           "type": "string",
           "description": "Optional pending update_plan step assigned to this role. Omit for direct delegation."
@@ -6991,14 +6992,6 @@
     "edit_file": {
       "output": {
         "$ref": "#/$defs/FileOutput"
-      }
-    },
-    "explore-sub-agent": {
-      "arguments": {
-        "$ref": "#/$defs/SubagentCall"
-      },
-      "output": {
-        "$ref": "#/$defs/SubagentLaunched"
       }
     },
     "find_conversations": {

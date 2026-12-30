@@ -83,7 +83,7 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 	if err != nil {
 		return nil, err
 	}
-	if a.Interactive && (call.Role == string(agent.ExploreSub) || call.Role == string(agent.VerifySub)) {
+	if a.Interactive && agent.RestrictedCommands(agent.Name(call.Role)) {
 		return nil, fmt.Errorf("interactive input unavailable for read-only roles")
 	}
 	if a.Interactive && (call.Arguments[tool.BackgroundArgument] != true || a.SandboxPermissions == sandboxRequireEscalated || !d.box.Enforced() || len(r.blacklist) > 0) {

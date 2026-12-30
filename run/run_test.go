@@ -468,9 +468,9 @@ func TestACommandWaitsForApprovalAndRunsOnceAccepted(t *testing.T) {
 	}
 }
 
-func plannedLaunch() llm.ChatResponse {
+func plannedLaunch(background bool) llm.ChatResponse {
 	return reply("", llm.ToolCall{ID: "p", Name: agent.PlanTool, Arguments: `{"plan":[{"id":"work","owner":"general","step":"task","status":"pending"}]}`},
-		llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{"step_id":"work","description":"task","prompt":"count the files"}`})
+		llm.ToolCall{ID: "call_1", Name: string(agent.GeneralSub), Arguments: `{"step_id":"work","description":"task","prompt":"count the files","background":` + strconv.FormatBool(background) + `}`})
 }
 
 func TestASubagentReportsToTheTurnThatLaunchedIt(t *testing.T) {
@@ -487,7 +487,7 @@ func TestASubagentReportsToTheTurnThatLaunchedIt(t *testing.T) {
 		case last.Role == llm.RoleTool:
 			return answer("a subagent is counting")
 		}
-		return plannedLaunch()
+		return plannedLaunch(false)
 	}
 	f.ask("th", "how many files?")
 	f.run("th")
@@ -498,7 +498,7 @@ func TestASubagentReportsToTheTurnThatLaunchedIt(t *testing.T) {
 	}
 	f.run(child)
 	v = f.view("th")
-	if len(v.Items) < 5 || v.Items[4].Kind != conversation.ItemReport || !strings.Contains(string(v.Items[4].Result.Output), "42 files") || !v.Runnable() {
+	if len(v.Items) != 4 || v.Items[3].Kind != conversation.ItemReport || !strings.Contains(string(v.Items[3].Result.Output), "42 files") || !v.Runnable() {
 		t.Fatalf("the report: %s", kinds(v))
 	}
 	f.run("th")
@@ -515,7 +515,7 @@ func TestASubagentWorksAtThePermissionSettingsOfItsThread(t *testing.T) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == llm.RoleTool {
 			return answer("a subagent is counting")
 		}
-		return plannedLaunch()
+		return plannedLaunch(false)
 	}
 	loose := policy.Settings{ApprovalPolicy: string(policy.Never), Rules: policy.Rules{Allow: []string{"run_command(make)"}}}
 	f.update(func(tx store.Tx) error {
@@ -548,13 +548,13 @@ func TestASubagentWorksAtThePermissionSettingsOfItsThread(t *testing.T) {
 
 func TestEndingATurnStopsItsSubagentsAndClosesItsCalls(t *testing.T) {
 	f := setup(t, func(c tool.Call) tool.Result {
-		return tool.Result{Launch: &tool.Launch{Role: string(agent.GeneralSub), Task: "wait"}}
+		return tool.Result{Launch: &tool.Launch{Role: string(agent.GeneralSub), Task: "wait", Background: c.Arguments["background"] == true}}
 	})
 	f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == llm.RoleTool {
 			return reply("", llm.ToolCall{ID: "call_2", Name: agent.RunCommandTool, Arguments: `{"command":"make"}`})
 		}
-		return plannedLaunch()
+		return plannedLaunch(true)
 	}
 	f.ask("th", "go")
 	f.run("th")
@@ -587,7 +587,7 @@ func TestASubagentReportsOnlyTheTurnItWasLaunchedFor(t *testing.T) {
 			return answer("counted")
 		case !launched:
 			launched = true
-			return plannedLaunch()
+			return plannedLaunch(false)
 		}
 		return answer("done")
 	}

@@ -38,7 +38,7 @@ func threadRow(t store.Thread) ThreadRow {
 	return ThreadRow{
 		HubHistory: t.WorkspaceCurrent != nil && !*t.WorkspaceCurrent,
 		ID:         t.ID, NextConnection: t.NextConnection, WorkspaceID: t.Workspace, EnvironmentID: t.Environment, Title: t.Title, Settings: t.Settings.Canonical(),
-		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.Name(t.Role), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
+		ParentThreadID: t.Parent, ParentItemID: t.ParentItem, Role: agent.CurrentName(agent.Name(t.Role)), Status: t.Status, CreatedAt: t.Created, UpdatedAt: t.Updated,
 		ArchivedAt: t.Archived, RepliedAt: t.Replied, ReadAt: t.Read,
 	}
 }
@@ -76,7 +76,7 @@ type ResponseRow struct {
 }
 
 func turnRow(thread string, t conversation.Turn, running bool) TurnRow {
-	row := TurnRow{ID: t.ID, ThreadID: thread, Status: TurnQueued, Model: t.Model, Agent: agent.Name(t.Role), Usage: t.Usage,
+	row := TurnRow{ID: t.ID, ThreadID: thread, Status: TurnQueued, Model: t.Model, Agent: agent.CurrentName(agent.Name(t.Role)), Usage: t.Usage,
 		CronJobID: t.CronJob, QueuedAt: t.QueuedAt, Responses: make([]ResponseRow, len(t.Responses))}
 	for i, r := range t.Responses {
 		row.Responses[i] = ResponseRow{ID: r.Response, Usage: r.Usage, ContextStats: r.Stats}

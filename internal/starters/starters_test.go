@@ -66,7 +66,7 @@ func TestOfflineCatalog(t *testing.T) {
 			}
 		}
 	}
-	for role, want := range map[string]int{"full-main-agent": 60, "compact-main-agent": 60, "explore-sub-agent": 13, "general-sub-agent": 26, "verify-sub-agent": 9} {
+	for role, want := range map[string]int{"full-main-agent": 60, "compact-main-agent": 60, "general-sub-agent": 28, "verify-sub-agent": 9} {
 		if counts[role] != want {
 			t.Errorf("%s has %d skills, want %d", role, counts[role], want)
 		}

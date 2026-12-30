@@ -56,12 +56,12 @@ func TestACallReachesOnlyItsUsersSkillsOfItsRole(t *testing.T) {
 	ts, st, _ := setup(t)
 	put(t, st, "u", skill.Package{Name: "deploy", Description: "How to deploy.", Instructions: "Deploy.", Roles: []string{"full-main-agent"},
 		Files: []skill.File{{Path: "docs/guide.md", Body: []byte("guide")}}})
-	put(t, st, "u", skill.Package{Name: "site-login", Description: "How to log in.", Instructions: "Log in.", Roles: []string{"explore-sub-agent"}})
+	put(t, st, "u", skill.Package{Name: "site-login", Description: "How to log in.", Instructions: "Log in.", Roles: []string{"verify-sub-agent"}})
 	if _, err := call(ts, "full-main-agent", toolActivateSkill, map[string]any{"name": "deploy"}); err != nil {
 		t.Errorf("a role's own skill: %v", err)
 	}
-	if _, err := call(ts, "explore-sub-agent", toolActivateSkill, map[string]any{"name": "deploy"}); err == nil {
-		t.Error("the explore subagent activated a skill of the main agent")
+	if _, err := call(ts, "verify-sub-agent", toolActivateSkill, map[string]any{"name": "deploy"}); err == nil {
+		t.Error("the verify subagent activated a skill of the main agent")
 	}
 	if _, err := call(ts, "general-sub-agent", toolActivateSkill, map[string]any{"name": "deploy"}); err == nil {
 		t.Error("the general subagent activated a skill given only to the main agent")
@@ -73,12 +73,12 @@ func TestACallReachesOnlyItsUsersSkillsOfItsRole(t *testing.T) {
 	if _, err := callAs(ts, "v", "full-main-agent", toolActivateSkill, map[string]any{"name": "review"}); err != nil {
 		t.Errorf("v's own skill: %v", err)
 	}
-	if _, err := call(ts, "explore-sub-agent", toolReadResource, map[string]any{"skill": "deploy", "path": "docs/guide.md"}); err == nil {
-		t.Error("the explore subagent read a resource of the main agent")
+	if _, err := call(ts, "verify-sub-agent", toolReadResource, map[string]any{"skill": "deploy", "path": "docs/guide.md"}); err == nil {
+		t.Error("the verify subagent read a resource of the main agent")
 	}
-	listed, err := call(ts, "explore-sub-agent", toolListSkills, map[string]any{})
+	listed, err := call(ts, "verify-sub-agent", toolListSkills, map[string]any{})
 	if got := listed.Output.(map[string]any)["skills"].([]skill.Summary); err != nil || len(got) != 1 || got[0].Name != "site-login" {
-		t.Errorf("the explore subagent's list: %+v %v", listed, err)
+		t.Errorf("the verify subagent's list: %+v %v", listed, err)
 	}
 	args := map[string]any{"skill": "deploy", "path": "docs/guide.md"}
 	if _, err := call(ts, "full-main-agent", toolReadResource, args); err == nil {

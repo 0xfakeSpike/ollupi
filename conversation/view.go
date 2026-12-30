@@ -116,7 +116,9 @@ type Item struct {
 	Task        string
 	Reported    bool
 	Launch      string
-	Through     int64
+	// WaitForReport blocks the next model call until this tool reports or the user steers.
+	WaitForReport bool `json:",omitempty"`
+	Through       int64
 	// ThroughSeq is the seq the summary reaches: what follows it in the history is
 	// kept verbatim, so the newest turns survive a compaction.
 	ThroughSeq int64
@@ -241,6 +243,7 @@ func (v *View) Apply(e Entry) {
 			default:
 				it.finish(Done, e.At)
 				it.Attachments = b.Attachments
+				it.WaitForReport = b.WaitForReport
 				it.Result = &Result{Output: b.Output, Artifacts: b.Artifacts}
 			}
 		})
@@ -367,10 +370,29 @@ func (v View) Waiting() Wait {
 		return WaitInput
 	case slices.ContainsFunc(items, Item.WaitsForClient):
 		return WaitClient
-	case v.Answered(active.ID) && slices.ContainsFunc(items, Item.AwaitsReport):
+	case slices.ContainsFunc(items, Item.AwaitsReport) && (waitsForToolResults(items) || v.Answered(active.ID)):
 		return WaitReports
 	}
 	return WaitNone
+}
+
+// Finish dispatching all calls in the response, even across tool batches.
+// A user message releases the immediate wait for earlier launches. They
+// still owe a report before the turn can end, like background calls.
+func waitsForToolResults(items []Item) bool {
+	wait := false
+	for i := range items {
+		it := &items[i]
+		switch {
+		case it.Open():
+			return false
+		case it.Kind == ItemUserMessage:
+			wait = false
+		case it.WaitForReport && it.AwaitsReport():
+			wait = true
+		}
+	}
+	return wait
 }
 
 func (v View) Requests() []Item {

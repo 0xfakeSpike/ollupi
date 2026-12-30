@@ -98,6 +98,9 @@ func Check(v View, e Entry) error {
 			return refuse("call %s does not wait for a description", it.ID)
 		}
 	case ToolResult:
+		if b.WaitForReport && (!it.AwaitsReport() || b.Error != "" || b.Declined) {
+			return refuse("call %s cannot wait without a successful launch", it.ID)
+		}
 		if !it.Open() || it.WaitsForInput() {
 			return refuse("call %s cannot end now", it.ID)
 		}

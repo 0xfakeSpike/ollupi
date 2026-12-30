@@ -71,11 +71,38 @@ func (w Window) olderHistory(history []exchange) []exchange {
 	return history[:min(cut, last)]
 }
 
+// Pack locally first. Only measure complete summaries, never the individual
+// groups or the steps of an excerpt search. Repack on exchange boundaries
+// when the rendered summary exceeds its share of the window.
+func (w Window) summary(in Context, checkpoint int, older []exchange) (Request, error) {
+	target := min(w.inputTokens, percentOf(w.inputTokens, compactionPercent))
+	budget := target
+	for {
+		r, err := w.summaryCandidate(in, checkpoint, older, budget)
+		if err != nil || in.CountTokens == nil {
+			return r, err
+		}
+		n := in.CountTokens(r)
+		if n <= 0 {
+			return r, nil
+		}
+		if n <= target {
+			r.Stats.CalibratedTokens = n
+			return r, nil
+		}
+		// Always make progress, even when a small overrun leaves the same
+		// whole exchanges in place. Use the candidate's local cost as the base.
+		budget = min(budget*3/4, r.Stats.CalibratedTokens*target/n)
+		if budget < minOutputTokens {
+			return Request{}, fmt.Errorf("prompt: summary needs %d tokens; summary budget is %d", n, target)
+		}
+	}
+}
+
 // Walk forward once, stopping before the first exchange that won't fit.
 // Charging each group as a separate JSON array slightly overestimates the
 // joined array. The saved stats describe the actual joined request.
-func (w Window) summary(in Context, checkpoint int, older []exchange) (Request, error) {
-	target := min(w.inputTokens, percentOf(w.inputTokens, compactionPercent))
+func (w Window) summaryCandidate(in Context, checkpoint int, older []exchange, target int) (Request, error) {
 	calibrate := w.calibration(in, true)
 	instruction := llm.ChatMessage{Role: llm.RoleUser, Content: compactionInstructions}
 	var prefix []llm.ChatMessage

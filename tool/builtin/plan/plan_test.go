@@ -53,7 +53,7 @@ func TestPlanOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	main := map[string]any{"step": "integrate", "status": "in_progress"}
-	delegate := map[string]any{"id": "docs", "owner": "explore", "step": "sources", "status": "pending"}
+	delegate := map[string]any{"id": "docs", "owner": "general", "step": "sources", "status": "pending"}
 	for _, tc := range []struct {
 		name         string
 		steps        []any
@@ -64,6 +64,7 @@ func TestPlanOwners(t *testing.T) {
 		{"child delegation", []any{delegate}, true, false},
 		{"duplicate", []any{delegate, delegate}, false, false},
 		{"no id", []any{map[string]any{"owner": "general", "step": "x", "status": "pending"}}, false, false},
+		{"retired owner", []any{map[string]any{"id": "a", "owner": "explore", "step": "x", "status": "pending"}}, false, false},
 		{"unknown owner", []any{map[string]any{"id": "a", "owner": "other", "step": "x", "status": "pending"}}, false, false},
 		{"invalid id", []any{map[string]any{"id": " ", "owner": "general", "step": "x", "status": "pending"}}, false, false},
 		{"invented progress", []any{map[string]any{"id": "a", "owner": "general", "step": "x", "status": "in_progress"}}, false, false},

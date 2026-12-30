@@ -45,6 +45,7 @@ func (*Provider) Name() (string, string) {
 }
 
 func (p *Provider) Invoke(ctx context.Context, c tool.Call) (kit.Result, error) {
+	c.Role = string(agent.CurrentName(agent.Name(c.Role)))
 	switch c.Tool {
 	case toolListSkills:
 		return p.list(ctx, c)

@@ -1040,3 +1040,12 @@ func TestAtomicFirstMessageAndRetry(t *testing.T) {
 		t.Fatal("steer repeated")
 	}
 }
+
+func TestRetiredInvestigatorUsesGeneralOnWire(t *testing.T) {
+	const old = "explore-sub-agent"
+	thread := threadRow(store.Thread{Thread: account.Thread{ID: "child", Parent: "parent", Role: old}})
+	turn := turnRow(thread.ID, conversation.Turn{ID: "t", Role: old}, true)
+	if thread.Role != agent.GeneralSub || turn.Agent != agent.GeneralSub || thread.ParentThreadID != "parent" || turn.ThreadID != thread.ID {
+		t.Fatalf("migrated thread and turn: %+v %+v", thread, turn)
+	}
+}

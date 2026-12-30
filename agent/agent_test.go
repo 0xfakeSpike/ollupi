@@ -136,7 +136,6 @@ func TestStoredMainRolesUseTheSameCore(t *testing.T) {
 func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 	launches := []policy.Tool{
 		{Name: string(GeneralSub), Provider: SubagentsProvider},
-		{Name: string(ExploreSub), Provider: SubagentsProvider},
 		{Name: string(VerifySub), Provider: SubagentsProvider},
 	}
 	plan := policy.Tool{Name: PlanTool, Provider: PlanProvider}
@@ -146,7 +145,7 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 		{Name: RunCommandTool, Provider: WorkspaceProvider, Content: true},
 		{Name: "browser_click", Provider: BrowserProvider},
 	}, launches...)
-	for _, name := range []Name{GeneralSub, ExploreSub, VerifySub} {
+	for _, name := range []Name{GeneralSub, VerifySub} {
 		if !offers(Launchable(full), string(name)) {
 			t.Errorf("%s is not offered with a full toolbox", name)
 		}
@@ -158,8 +157,8 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 		}
 	}
 	got := Launchable(append([]policy.Tool{plan, {Name: "web_search", Provider: WebProvider}, {Name: LoadToolsTool, Provider: LoaderProvider}}, launches...))
-	if !offers(got, string(GeneralSub)) || !offers(got, string(ExploreSub)) {
-		t.Errorf("with only web tools, the roles that can search should stay: %+v", got)
+	if !offers(got, string(GeneralSub)) {
+		t.Errorf("with only web tools, General should stay: %+v", got)
 	}
 	if offers(got, string(VerifySub)) {
 		t.Errorf("with only web tools, the verifier has nothing to work with: %+v", got)
@@ -167,16 +166,13 @@ func TestSubagentsAppearOnlyWhenTheyHaveTools(t *testing.T) {
 }
 
 func TestARolesKindSaysWhereItsReplyGoes(t *testing.T) {
-	if !Reporting(string(GeneralSub)) {
-		t.Errorf("the general subagent should report back")
-	}
 	for _, name := range []Name{FullMain, CompactMain} {
 		r, ok := RoleOf(name)
 		if !ok || !r.AnswersUser() || Reporting(string(name)) {
 			t.Errorf("%s should answer the user in its own conversation: %+v", name, r)
 		}
 	}
-	for _, name := range []Name{ExploreSub, VerifySub} {
+	for _, name := range []Name{GeneralSub, VerifySub} {
 		if !Reporting(string(name)) {
 			t.Errorf("%s should report back to the agent that launched it", name)
 		}
@@ -187,7 +183,7 @@ func offers(tools []policy.Tool, name string) bool {
 	return slices.ContainsFunc(tools, func(t policy.Tool) bool { return t.Name == name })
 }
 
-func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
+func TestRestrictedTurnsCannotEdit(t *testing.T) {
 	box := policy.Toolbox{Tools: []policy.Tool{
 		{Name: ReadFileTool, Provider: WorkspaceProvider},
 		{Name: RunCommandTool, Provider: WorkspaceProvider, Content: true},
@@ -196,12 +192,15 @@ func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
 		{Name: "browser_click", Provider: BrowserProvider},
 	}}
 	cases := map[Name][]string{
-		ExploreSub: {ReadFileTool, RunCommandTool, "browser_click"},
-		VerifySub:  {ReadFileTool, RunCommandTool, "browser_click"},
+		legacyInvestigator: {ReadFileTool, RunCommandTool, "browser_click"},
+		VerifySub:          {ReadFileTool, RunCommandTool, "browser_click"},
 	}
 	edit := Having(policy.Tool{Name: EditFileTool, Provider: WorkspaceProvider})
 	for name, want := range cases {
-		role, _ := RoleOf(name)
+		role, ok := ResolveTurn(name, RoleOf)
+		if !ok || !RestrictedCommands(role.Name) {
+			t.Fatalf("%s did not retain restricted commands", name)
+		}
 		checker, err := policy.New(slices.Concat(role.Own, []policy.Layer{{Of: "deployment", Settings: policy.Settings{ApprovalPolicy: string(policy.OnRequest)}}}), nil, box)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -219,5 +218,15 @@ func TestReadersAndTheVerifierCannotEdit(t *testing.T) {
 	}
 	if !slices.Contains(edit, GeneralSub) {
 		t.Errorf("Having(edit_file) = %v", edit)
+	}
+}
+
+func TestInvestigationIsGeneralWork(t *testing.T) {
+	if _, ok := RoleOf(legacyInvestigator); ok || slices.Contains(Names, legacyInvestigator) {
+		t.Fatal("retired investigator is still selectable")
+	}
+	general, ok := ResolveTurn(GeneralSub, RoleOf)
+	if !ok || RestrictedCommands(general.Name) || !strings.Contains(general.Rules, "Cite each finding") {
+		t.Fatal("General should be able to implement and investigate")
 	}
 }

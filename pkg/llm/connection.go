@@ -216,11 +216,15 @@ func (c connection) begin(ctx context.Context, req ChatRequest) (int, func(), er
 	if err != nil {
 		return 0, nil, err
 	}
+	return limits.outputFor(req), release, nil
+}
+
+func (limits Limits) outputFor(req ChatRequest) int {
 	tokens := limits.Answer(req.InputTokens)
 	if req.OutputLimit > 0 {
 		tokens = min(tokens, req.OutputLimit)
 	}
-	return tokens, release, nil
+	return tokens
 }
 
 // CallSlots shares a connection limit between direct callers and the scheduler.

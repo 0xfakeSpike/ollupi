@@ -19,7 +19,7 @@ func TestRulesAskOnlyWhereTheRoleCanAndHeedRuntimeNotices(t *testing.T) {
 		if !strings.Contains(r.Rules, "[runtime]") {
 			t.Errorf("%s does not count runtime notices among its instructions", name)
 		}
-		readOnly := name == agent.ExploreSub || name == agent.VerifySub
+		readOnly := name == agent.VerifySub
 		if canAsk := !readOnly; canAsk != strings.Contains(strings.ToLower(r.Rules), "ask with "+agent.AskTool) {
 			t.Errorf("%s: can ask %v, but its rules disagree about asking with %s", name, canAsk, agent.AskTool)
 		}
@@ -86,9 +86,9 @@ func TestHavingNamesTheRolesThatKeepATool(t *testing.T) {
 		{agent.ConversationsProvider, []agent.Name{agent.FullMain, agent.CompactMain, HubMain}},
 		{agent.SubagentsProvider, []agent.Name{agent.FullMain, agent.CompactMain}},
 		{"github", []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, HubMain}},
-		{agent.WebProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, agent.ExploreSub, HubMain}},
-		{agent.WorkspaceProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, agent.ExploreSub, agent.VerifySub, HubMain}},
-		{agent.LoaderProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, agent.ExploreSub, agent.VerifySub, HubMain}},
+		{agent.WebProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, HubMain}},
+		{agent.WorkspaceProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, agent.VerifySub, HubMain}},
+		{agent.LoaderProvider, []agent.Name{agent.FullMain, agent.CompactMain, agent.GeneralSub, agent.VerifySub, HubMain}},
 	}
 	for _, c := range cases {
 		if got := Having(policy.Tool{Name: "x", Provider: c.provider}); !slices.Equal(got, c.want) {

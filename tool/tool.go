@@ -107,7 +107,9 @@ type Result struct {
 }
 
 type Launch struct {
-	Role  string
-	Title string
-	Task  string
+	// Background lets the parent continue after launch. The child always reports.
+	Background bool
+	Role       string
+	Title      string
+	Task       string
 }

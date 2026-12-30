@@ -12,6 +12,17 @@ type Client interface {
 	Limits(model string) (Limits, error)
 }
 
+// A TokenCounter measures a rendered request without generating an answer.
+// It is optional, even for OpenAI-compatible connections.
+type TokenCounter func(context.Context, ChatRequest) (int, error)
+
+func CounterFor(c Client, model string) TokenCounter {
+	if p, ok := c.(interface{ TokenCounter(string) TokenCounter }); ok {
+		return p.TokenCounter(model)
+	}
+	return nil
+}
+
 type Role string
 
 const (

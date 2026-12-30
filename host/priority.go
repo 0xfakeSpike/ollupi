@@ -61,6 +61,10 @@ type scheduledClient struct {
 	background bool
 }
 
+func (c scheduledClient) TokenCounter(model string) llm.TokenCounter {
+	return llm.CounterFor(c.Client, model)
+}
+
 func (c scheduledClient) InlineTools(model string) bool {
 	return llm.InlineTools(c.Client, model)
 }

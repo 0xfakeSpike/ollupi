@@ -181,6 +181,10 @@ func (c reservedClient) Chat(ctx context.Context, req llm.ChatRequest, delta fun
 	return c.Client.Chat(ctx, req, delta)
 }
 
+func (c reservedClient) TokenCounter(model string) llm.TokenCounter {
+	return llm.CounterFor(c.Client, model)
+}
+
 func (c reservedClient) InlineTools(model string) bool {
 	return llm.InlineTools(c.Client, model)
 }

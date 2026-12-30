@@ -323,7 +323,7 @@ func (x *Execution) next(rd store.Reader) (*step, error) {
 	if x.runner.profile != nil {
 		resolve = x.runner.profile.Resolve
 	}
-	role, ok := resolve(agent.Name(s.turn.Role))
+	role, ok := agent.ResolveTurn(agent.Name(s.turn.Role), resolve)
 	if !ok {
 		return nil, fmt.Errorf("run: turn %s names unknown role %q", s.turn.ID, s.turn.Role)
 	}
@@ -430,12 +430,20 @@ func (s *step) prepare(ctx context.Context, r *Runner, set tool.Set) error {
 		return fmt.Errorf("run: the permission settings: %w", err)
 	}
 	// Read-only roles never inherit unrestricted commands by default.
-	s.fullAccess = checker.FullAccess() && s.role.Name != agent.ExploreSub && s.role.Name != agent.VerifySub
+	s.fullAccess = checker.FullAccess() && !agent.RestrictedCommands(s.role.Name)
 	var visible []prompt.Tool
-	for _, t := range agent.Launchable(checker.Tools()) {
-		spec, ok := s.specs[t.Name]
-		if !ok {
-			continue
+	// The product profile can remove tools from this turn's registry.
+	authorized := slices.DeleteFunc(slices.Clone(checker.Tools()), func(t policy.Tool) bool {
+		_, ok := s.specs[t.Name]
+		return !ok
+	})
+	for _, t := range agent.Launchable(authorized) {
+		spec := s.specs[t.Name]
+		if spec.Provider == agent.SubagentsProvider && spec.Name == string(agent.VerifySub) {
+			spec.Description += verificationAccess(authorized)
+		}
+		if spec.Provider == agent.WorkspaceProvider && agent.RestrictedCommands(s.role.Name) {
+			spec = nonInteractive(spec)
 		}
 		if s.fullAccess && spec.Provider == agent.WorkspaceProvider && spec.Name == agent.RunCommandTool {
 			// The registry is shared by concurrent conversations. Customize

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -36,7 +37,21 @@ def same_number(got, expected):
     return type(got) in (int, float) and math.isclose(got, expected, rel_tol=0, abs_tol=1e-7)
 
 
-def run(check, said, items):
+def workspace_path(tool, args, workspace):
+    # Both the container path and the local sandbox path refer to the fixture.
+    # Normalize lexically. Never follow links in an agent-controlled directory.
+    path = Path(args.get("path") or ".")
+    if tool == "glob":
+        path /= args.get("pattern") or "."
+    path = Path(os.path.normpath(path))
+    if path.is_absolute():
+        for root in (workspace or Path.cwd(), Path("/app")):
+            if path.is_relative_to(root):
+                return path.relative_to(root)
+    return path
+
+
+def run(check, said, items, *, workspace=None):
     kind = check["kind"]
     if kind == "handoffs":
         calls = [it for it in items if it["type"] == "toolCall"]
@@ -53,7 +68,7 @@ def run(check, said, items):
             if call["tool"] not in (*EDITS, "read_file", "glob", "grep"):
                 continue
             args = json.loads(call.get("arguments") or "{}")
-            path = Path(args.get("path") or args.get("pattern") or ".")
+            path = workspace_path(call["tool"], args, workspace)
             for target in check.get("owned", []):
                 if path.is_relative_to(target):
                     return False, f"parent repeated work assigned to a child in {target}"
@@ -87,6 +102,8 @@ def run(check, said, items):
         if r.returncode:
             return False, "exit %d: %s" % (r.returncode, r.stderr[-500:])
         return same_number(json.loads(r.stdout), check["value"]), "unexpected amount for %s" % check["input"]
+    if kind == "exact":
+        return said[-1].strip() == check["value"], "expected %r" % check["value"]
     if kind == "any":
         text = folded(said[check.get("turn", -1)])
         return any(folded(n) in text for n in check["of"]), "none of %s" % check["of"]

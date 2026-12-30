@@ -48,7 +48,7 @@ func Packages() ([]skill.Package, error) {
 			return nil, fmt.Errorf("bundled skill %s: invalid resources %v", name, skipped)
 		}
 		p.Roles = []string{string(agent.FullMain), string(agent.CompactMain)}
-		for _, role := range []agent.Name{agent.ExploreSub, agent.GeneralSub, agent.VerifySub} {
+		for _, role := range []agent.Name{agent.GeneralSub, agent.VerifySub} {
 			if slices.Contains(config.Subagents[string(role)], name) {
 				p.Roles = append(p.Roles, string(role))
 			}

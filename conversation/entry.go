@@ -208,6 +208,9 @@ type ToolResult struct {
 	Artifacts   []Artifact
 	Error       string
 	Declined    bool
+	// A launch receipt can defer the next model call until its report.
+	// Older receipts omit this flag and let the caller continue.
+	WaitForReport bool `json:",omitempty"`
 }
 
 type ChildLaunched struct {

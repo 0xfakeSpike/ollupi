@@ -93,7 +93,7 @@ func TestAMessageSentMidTurnUndoesTheAnswer(t *testing.T) {
 	}
 }
 
-func TestATurnWaitsOnItsSubagentsOnlyOnceItHasAnswered(t *testing.T) {
+func TestLegacyAndBackgroundLaunchesWaitOnlyAfterAnswer(t *testing.T) {
 	l := &log{t: t}
 	l.append("t1", "", TurnQueued{})
 	l.append("t1", "m1", UserMessage{Text: "look into it"})
@@ -215,4 +215,40 @@ func fold(entries []Entry) View {
 		v.Apply(e)
 	}
 	return v
+}
+
+func TestToolReceiptsWaitAfterTheLastBatch(t *testing.T) {
+	l := &log{t: t}
+	l.append("t", "", TurnQueued{})
+	l.append("t", "user", UserMessage{Text: "check both"})
+	l.append("t", "", ModelResponded{Response: "r"})
+	for _, id := range []string{"a", "b", "c"} {
+		l.append("t", id, ToolCall{Response: "r", Call: id, Tool: "tool"})
+	}
+	l.append("t", "a", ToolStarted{})
+	l.refused("t", "a", ToolResult{WaitForReport: true})
+	l.append("t", "a", ChildLaunched{Child: "agent"})
+	l.append("t", "a", ToolResult{WaitForReport: true})
+	if !l.v.Runnable() {
+		t.Fatal("waiting before dispatching the remaining calls")
+	}
+	l.append("t", "b", ToolStarted{})
+	l.append("t", "b", TaskLaunched{Task: "task"})
+	l.append("t", "b", ToolResult{WaitForReport: true})
+	l.append("t", "c", ToolStarted{})
+	if !l.v.Runnable() {
+		t.Fatal("parked with a tool still in progress")
+	}
+	l.append("t", "c", ToolResult{})
+	if l.v.Waiting() != WaitReports {
+		t.Fatal("not waiting for reports")
+	}
+	l.append("t", "report-a", ChildReported{Launch: "a", Child: "agent"})
+	if l.v.Waiting() != WaitReports {
+		t.Fatal("woke before the other tool reported")
+	}
+	l.append("t", "report-b", TaskReported{Launch: "b", Task: "task", Error: "failed"})
+	if !l.v.Runnable() {
+		t.Fatal("failed report did not release wait")
+	}
 }

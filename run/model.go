@@ -50,7 +50,15 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 	} else if !a.NoTools && len(in.Tools) > 0 {
 		in.Tail = append(in.Tail, s.delegation...)
 	}
+	choice := llm.ToolChoiceAuto
+	if a.NoTools {
+		choice = llm.ToolChoiceNone
+	}
+	in.CountTokens = r.promptCounter(ctx, s, in.Tools, choice, limit)
 	req, err := s.window.Next(in)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		if recovering {
 			return r.modelFailure(ctx, s, b, err, nil)
@@ -61,10 +69,6 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		return r.compact(ctx, s, req)
 	}
 
-	choice := llm.ToolChoiceAuto
-	if a.NoTools {
-		choice = llm.ToolChoiceNone
-	}
 	ans := modelAnswer{response: uuid.NewString(), message: cmp.Or(b.item, uuid.NewString()), reasoning: uuid.NewString(), sent: time.Now().UTC(), said: utf16Len(b.text)}
 	publish := func(d llm.Delta) {
 		if ctx.Err() != nil {
@@ -339,7 +343,7 @@ func latestUserText(items []conversation.Item) string {
 func (r *Runner) input(ctx context.Context, s *step) (prompt.Context, error) {
 	var skills []skill.Summary
 	err := r.st.Read(ctx, func(rd store.Reader) (err error) {
-		skills, err = rd.SkillCatalog(s.th.User, string(s.role.Name))
+		skills, err = rd.SkillCatalog(s.th.User, string(agent.CurrentName(s.role.Name)))
 		return err
 	})
 	if err != nil {
@@ -403,12 +407,38 @@ func (r *Runner) compact(ctx context.Context, s *step, req prompt.Request) error
 		conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: conversation.Compacted{Summary: strings.TrimSpace(resp.Message.Content), Through: req.Through, ThroughSeq: req.ThroughSeq, Response: response, Stats: req.Stats}})
 }
 
-func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, limit int, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
-	if err := ctx.Err(); err != nil {
-		return llm.ChatResponse{}, err
+// A failed optional measurement leaves the ordinary estimator in charge.
+// Stop probing the same connection for the rest of this step on failure.
+func (r *Runner) promptCounter(ctx context.Context, s *step, tools []llm.ToolSpec, choice llm.ToolChoice, limit int) func(prompt.Request) int {
+	count := llm.CounterFor(s.client, s.turn.Model.Name)
+	if count == nil {
+		return nil
 	}
+	return func(req prompt.Request) int {
+		if count == nil || ctx.Err() != nil {
+			return 0
+		}
+		specs, mode, ceiling := tools, choice, limit
+		if req.NeedsCompaction {
+			specs, mode, ceiling = nil, llm.ToolChoiceNone, 0
+		}
+		chat, _, err := r.prepareChat(ctx, s, req, specs, mode, ceiling, redact.New(s.settings.RedactionKey))
+		if err != nil {
+			return 0
+		}
+		n, err := count(ctx, chat)
+		if err != nil || n <= 0 {
+			count = nil
+			return 0
+		}
+		return n
+	}
+}
+
+// Counting and generation use identical masking, attachments and tool declarations.
+// Only the request sent for generation goes into the conversation log.
+func (r *Runner) prepareChat(ctx context.Context, s *step, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, limit int, redactor *redact.Redactor) (llm.ChatRequest, []string, error) {
 	var err error
-	redactor := redact.New(s.settings.RedactionKey)
 	mask := func(text string) string { return text }
 	if s.settings.Redaction {
 		mask = redactor.Mask
@@ -431,7 +461,7 @@ func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Requ
 	for _, m := range req.Messages {
 		m.Content, m.ReasoningContent = mask(m.Content), mask(m.ReasoningContent)
 		if m.Parts, err = r.parts(ctx, m.Parts, mask); err != nil {
-			return llm.ChatResponse{}, err
+			return llm.ChatRequest{}, nil, err
 		}
 		m.ToolCalls = slices.Clone(m.ToolCalls)
 		for i := range m.ToolCalls {
@@ -439,12 +469,24 @@ func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Requ
 		}
 		messages = append(messages, m)
 	}
-	if err := r.recordPrompt(ctx, s, call, req, parts, messages[1:], tools); err != nil {
+	return llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
+		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, Recovery: limit > 0}, parts, nil
+}
+
+func (r *Runner) send(ctx context.Context, s *step, call string, req prompt.Request, tools []llm.ToolSpec, choice llm.ToolChoice, limit int, onDelta func(llm.Delta)) (llm.ChatResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return llm.ChatResponse{}, err
+	}
+	redactor := redact.New(s.settings.RedactionKey)
+	chat, parts, err := r.prepareChat(ctx, s, req, tools, choice, limit, redactor)
+	if err != nil {
+		return llm.ChatResponse{}, err
+	}
+	if err := r.recordPrompt(ctx, s, call, req, parts, chat.Messages[1:], tools); err != nil {
 		return llm.ChatResponse{}, err
 	}
 	content, reasoning := redactor.Stream(), redactor.Stream()
-	resp, err := s.client.Chat(ctx, llm.ChatRequest{Model: s.turn.Model, Messages: messages, Tools: tools, ToolChoice: choice,
-		InputTokens: req.Stats.CalibratedTokens, OutputLimit: limit, Recovery: limit > 0}, func(d llm.Delta) {
+	resp, err := s.client.Chat(ctx, chat, func(d llm.Delta) {
 		llm.Emit(onDelta, llm.Delta{Content: content.Write(d.Content), Reasoning: reasoning.Write(d.Reasoning)})
 	})
 	llm.Emit(onDelta, llm.Delta{Content: content.Flush(), Reasoning: reasoning.Flush()})

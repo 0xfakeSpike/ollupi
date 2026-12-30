@@ -173,3 +173,45 @@ func clip(s string, budget int, spans func(string) [][2]int, marker func(from, t
 	head, tail := redact.Cuts(s, spans(s), 2*lo/3, len(runes)-(2*lo-2*lo/3))
 	return string(runes[:head]) + marker(head, tail) + string(runes[tail:])
 }
+
+const minReadReferenceBytes = 320
+
+// fileReads belongs to one rendering of the visible transcript. Never cache a
+// reference on the item: a checkpoint or a smaller budget can hide its source.
+type fileReads map[string]*llm.ChatMessage
+
+func (reads fileReads) observe(it conversation.Item, result *llm.ChatMessage, full string, shorter map[*llm.ChatMessage]string) {
+	if !completedCall(it) || it.Call.Server != agent.WorkspaceProvider || it.Call.Call == "" ||
+		len(it.Attachments) != 0 || len(it.Result.Artifacts) != 0 || full != result.Content {
+		return
+	}
+	var file struct {
+		Path, Version, Text                                        string
+		StartLine, EndLine, TotalLines, NextOffset, ShortenedLines int
+		Binary, TotalLinesAtLeast, Truncated                       bool
+	}
+	if json.Unmarshal(it.Result.Output, &file) != nil || file.Path == "" || file.Version == "" || file.Text == "" ||
+		file.Binary || file.TotalLinesAtLeast || file.Truncated || file.ShortenedLines != 0 || file.NextOffset != 0 ||
+		file.StartLine != 1 || file.EndLine < 1 || file.EndLine != file.TotalLines {
+		return
+	}
+
+	first := reads[file.Path]
+	if first == nil || first.Content != full {
+		reads[file.Path] = result
+		return
+	}
+	// Keep small results verbatim. Match the whole observation, including
+	// version, numbering and line endings, before referencing the first call.
+	if len(full) < minReadReferenceBytes || first.ToolCallID == result.ToolCallID {
+		return
+	}
+	ref, _ := json.Marshal(map[string]string{
+		"path": file.Path, "version": file.Version, "same_result_as": first.ToolCallID,
+	})
+	if len(ref) < len(full) {
+		result.Content = string(ref)
+		// The optional old-turn trim must not clip the source of a reference.
+		delete(shorter, first)
+	}
+}

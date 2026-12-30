@@ -166,7 +166,8 @@ func TestMix(t *testing.T) {
 
 func TestFanout(t *testing.T) {
 	out := bench(t, append([]string{"fanout", "-parents", "4", "-n", "4", "-slots", "4", "-calls", "8"}, fast...)...)
-	want(t, out[0], "subagents", "16", "turns_ended", "20", "failed_turns", "0")
+	// Each parent delegates once and integrates once, without a waiting response.
+	want(t, out[0], "subagents", "16", "turns_ended", "20", "failed_turns", "0", "parent_responses", "8")
 }
 
 func TestSoak(t *testing.T) {

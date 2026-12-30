@@ -69,7 +69,6 @@ type toolSchemas struct {
 var builtinTools = map[string]struct{ arguments, output reflect.Type }{
 	agent.PlanTool:                  {arguments: reflect.TypeFor[plan.Plan]()},
 	string(agent.GeneralSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
-	string(agent.ExploreSub):        {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
 	string(agent.VerifySub):         {arguments: reflect.TypeFor[subagent.Call](), output: reflect.TypeFor[run.Launched]()},
 	ask.Tool:                        {arguments: reflect.TypeFor[ask.Request](), output: reflect.TypeFor[ask.Answers]()},
 	hubrole.ReadWorkspaceReadmeTool: {arguments: reflect.TypeFor[hub.ReadmeArgs](), output: reflect.TypeFor[hub.Readme]()},
