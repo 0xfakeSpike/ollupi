@@ -134,8 +134,8 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		}
 		entries = ans.entries(s.turn.ID, *m, record)
 		var seen map[string]bool
-		if b.guard && len(m.ToolCalls) > 0 {
-			seen = priorCalls(s, m.ToolCalls)
+		if b.toolCutSeq != 0 && len(m.ToolCalls) > 0 {
+			seen = priorCalls(s, m.ToolCalls, b.toolCutSeq)
 		}
 		for _, call := range m.ToolCalls {
 			entries = append(entries, r.decide(ctx, s, ans.response, call, seen)...)

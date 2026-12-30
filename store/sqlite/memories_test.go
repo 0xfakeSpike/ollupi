@@ -189,3 +189,10 @@ func TestExplicitUseSurvivesAnUpdateFromAnOlderSnapshot(t *testing.T) {
 		t.Fatalf("use: %+v, %v", got, err)
 	}
 }
+
+func downgradeToV49(t *testing.T, s *Store) {
+	t.Helper()
+	if err := s.g.Exec("DROP TRIGGER invalidate_memory_embedding; DROP TABLE memory_embeddings; PRAGMA user_version=49").Error; err != nil {
+		t.Fatal(err)
+	}
+}

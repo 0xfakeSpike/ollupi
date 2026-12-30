@@ -136,7 +136,8 @@ func TestRecoveryWithoutVisibleOutput(t *testing.T) {
 	}
 }
 
-func TestRecoveryRealFileEdits(t *testing.T) {
+func recoveryWorkspace(t *testing.T) (*fixture, string) {
+	t.Helper()
 	dir := t.TempDir()
 	box, err := harnessbox.New(dir)
 	if err != nil {
@@ -153,6 +154,11 @@ func TestRecoveryRealFileEdits(t *testing.T) {
 	f := setup(t, nil)
 	f.r.tools = func(context.Context, string) (tool.Set, error) { return reg, nil }
 	f.r.deployment.ApprovalPolicy = string(policy.Never)
+	return f, dir
+}
+
+func TestRecoveryRealFileEdits(t *testing.T) {
+	f, dir := recoveryWorkspace(t)
 	prefix := strings.Repeat("// section\n", 500) + "start"
 	raw, _ := json.Marshal(workspace.WriteFile{Path: "example", Content: prefix})
 	write := llm.ToolCall{ID: "create", Name: agent.WriteFileTool, Arguments: string(raw)}
@@ -197,6 +203,91 @@ func TestRecoveryRealFileEdits(t *testing.T) {
 	}
 	if len(v.Items) != 7 || !strings.Contains(v.Items[3].Error, "duplicate") || !strings.Contains(v.Items[5].Error, "duplicate") || v.Items[2].Status != conversation.Done {
 		t.Fatalf("items %s", kinds(v))
+	}
+}
+
+func TestRecoveryAllowsRecheckingAnEditedFile(t *testing.T) {
+	check := func(id string) llm.ChatResponse {
+		return reply("", llm.ToolCall{ID: id, Name: agent.RunCommandTool, Arguments: `{"program":"grep","args":["-q","good","value"]}`})
+	}
+	edit := reply("", llm.ToolCall{ID: "fix", Name: agent.EditFileTool,
+		Arguments: `{"path":"value","edits":[{"old_text":"bad","new_text":"good"}]}`})
+	tools := limited("", llm.ToolCall{ID: "partial", Name: agent.EditFileTool, Arguments: `{"path":`})
+	reasoning := limited("")
+	reasoning.Usage.ReasoningTokens = 7
+	for name, steps := range map[string][]llm.ChatResponse{
+		"reasoning":          {check("before"), reasoning, edit},
+		"tools":              {check("before"), tools, edit},
+		"before first check": {tools, check("before"), edit},
+		"after fix":          {check("before"), edit, reasoning},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, dir := recoveryWorkspace(t)
+			if err := os.WriteFile(filepath.Join(dir, "value"), []byte("bad"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			steps = append(steps, check("after"), answer("done"))
+			n := 0
+			f.m.answer = func(req llm.ChatRequest) llm.ChatResponse {
+				if req.Recovery && strings.Contains(req.Messages[len(req.Messages)-1].Content, "Never repeat") {
+					t.Error("recovery guidance forbids rechecking changed inputs")
+				}
+				n++
+				return steps[n-1]
+			}
+			f.ask("th", "Fix value and check it again")
+			f.run("th")
+			v := f.view("th")
+			var exits []int
+			for _, it := range v.Items {
+				if it.Call == nil || it.Call.Tool != agent.RunCommandTool {
+					continue
+				}
+				if it.Status != conversation.Done || it.Result == nil {
+					t.Fatalf("check did not run: %s", it.Error)
+				}
+				var result workspace.CommandOutput
+				if err := json.Unmarshal(it.Result.Output, &result); err != nil {
+					t.Fatal(err)
+				}
+				exits = append(exits, result.ExitCode)
+			}
+			if len(exits) != 2 || exits[0] != 1 || exits[1] != 0 {
+				t.Fatalf("check exit codes %v, want [1 0]", exits)
+			}
+		})
+	}
+}
+
+func TestRecoveryDoesNotReplayCommandsWhileResuming(t *testing.T) {
+	f, dir := recoveryWorkspace(t)
+	appendOnce := func(id string) llm.ToolCall {
+		return llm.ToolCall{ID: id, Name: agent.RunCommandTool, Arguments: `{"program":"sh","args":["-c","echo once >> log"]}`}
+	}
+	cut := limited("", llm.ToolCall{ID: "partial", Name: agent.EditFileTool, Arguments: `{"path":`})
+	edit := llm.ToolCall{ID: "edit", Name: agent.EditFileTool, Arguments: `{"path":"log","edits":[{"old_text":"once","new_text":"done"}]}`}
+	steps := []llm.ChatResponse{
+		reply("", appendOnce("first")),
+		cut,
+		reply("", llm.ToolCall{ID: "inspect", Name: agent.ReadFileTool, Arguments: `{"path":"log"}`}),
+		reply("", llm.ToolCall{ID: "failed", Name: agent.EditFileTool, Arguments: `{"path":"missing","edits":[{"old_text":"a","new_text":"b"}]}`}),
+		reply("", edit, appendOnce("replay")),
+		cut,
+		reply("", appendOnce("again")),
+		answer("done"),
+	}
+	n := 0
+	f.m.answer = func(llm.ChatRequest) llm.ChatResponse { n++; return steps[n-1] }
+	f.ask("th", "Append once and edit the log")
+	f.run("th")
+	data, err := os.ReadFile(filepath.Join(dir, "log"))
+	if err != nil || string(data) != "done\n" {
+		t.Fatalf("unexpected log %q, %v", data, err)
+	}
+	v := f.view("th")
+	if len(v.Items) != 8 || v.Items[3].Status != conversation.Errored ||
+		!strings.Contains(v.Items[5].Error, "duplicate") || !strings.Contains(v.Items[6].Error, "duplicate") {
+		t.Fatalf("unexpected recovery history: %s", kinds(v))
 	}
 }
 

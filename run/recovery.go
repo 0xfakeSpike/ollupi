@@ -26,7 +26,8 @@ type recovery struct {
 	kind, text, item, response         string
 	consecutive, stalled, total, calls int
 	remaining                          int64
-	guard, stoppedEmpty                bool
+	toolCutSeq                         int64
+	stoppedEmpty                       bool
 }
 
 func recoveryOf(s *step) recovery {
@@ -61,10 +62,12 @@ func recoveryOf(s *step) recovery {
 			b.consecutive, b.stalled, b.stoppedEmpty = 0, 0, false
 			continue
 		}
-		// An empty response interrupted no call, so repeating one later, such
-		// as a test after an edit, is not a replay to refuse.
+		// Only a truncated tool batch can cause a call to be replayed.
+		// Keep its boundary across retries and read-only inspections.
+		if cut.Kind == "tools" {
+			b.toolCutSeq = response.Seq
+		}
 		b.stoppedEmpty = cut.StoppedEmpty
-		b.guard = b.guard || !cut.StoppedEmpty
 		b.kind, b.item, b.response = cut.Kind, cut.Item, response.ID
 		b.consecutive++
 		b.text += cut.Text
@@ -121,7 +124,7 @@ func (b recovery) tail(noTools bool) []llm.ChatMessage {
 	case b.stoppedEmpty:
 		hint += "Use completed results. If work remains, make the next call now. Otherwise give the answer."
 	default:
-		hint += "Use completed results. Never repeat a command or write. If work remains, issue one small complete call now. Check the current file before resuming with a targeted edit. Otherwise finish concisely."
+		hint += "Reuse completed results. Avoid replaying side effects. Recheck affected inputs after changes. If work remains, issue one small complete call now. Check the current file before resuming with a targeted edit. Otherwise finish concisely."
 	}
 	return append(messages, llm.ChatMessage{Role: llm.RoleUser, Content: hint})
 }

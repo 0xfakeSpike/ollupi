@@ -70,6 +70,7 @@ func TestAUsersSkillIsTheirsAndReplacedWhole(t *testing.T) {
 
 func downgradeToV48(t *testing.T, s *Store) {
 	t.Helper()
+	downgradeToV49(t, s)
 	if err := s.g.Exec("ALTER TABLE skills DROP COLUMN short_description; PRAGMA user_version=48").Error; err != nil {
 		t.Fatal(err)
 	}

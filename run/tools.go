@@ -52,7 +52,7 @@ func callKey(name string, args map[string]any) string {
 	return name + "\x00" + string(raw)
 }
 
-func priorCalls(s *step, calls []llm.ToolCall) map[string]bool {
+func priorCalls(s *step, calls []llm.ToolCall, toolCutSeq int64) map[string]bool {
 	wanted := map[string]bool{}
 	for _, call := range calls {
 		wanted[call.Name] = true
@@ -66,7 +66,14 @@ func priorCalls(s *step, calls []llm.ToolCall) map[string]bool {
 		if it.Kind != conversation.ItemToolCall {
 			continue
 		}
-		read := s.specs[it.Call.Tool].Annotations.ReadOnlyHint
+		spec, known := s.specs[it.Call.Tool]
+		read := spec.Annotations.ReadOnlyHint
+		// An inspection or rejected attempt can still be part of resuming
+		// the interrupted batch. Once a new action has committed, later
+		// requests are normal work (including rerunning checks after edits).
+		if it.Seq > toolCutSeq && known && !read && it.Status == conversation.Done && it.Result != nil {
+			return nil
+		}
 		// A later mutation may make a fresh file observation necessary.
 		if read && (changed || it.Status != conversation.Done) {
 			continue
