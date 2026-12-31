@@ -655,3 +655,27 @@ func TestRepositoryWorkspaceRunsConversationsInDifferentEnvironments(t *testing.
 		t.Errorf("an environment nothing is in: %v", err)
 	}
 }
+
+func TestDeleteThreadWaitsForChildFollowup(t *testing.T) {
+	f := setup(t)
+	parent := must[store.Thread](t)(f.a.StartThread(f.ctx, "u", "", "", ""))
+	f.launch(parent, "child", agent.GeneralSub, "initial")
+	if err := f.st.Update(f.ctx, func(tx store.Tx) error {
+		return tx.Advance("child", conversation.Entry{Turn: "child-t1", Body: conversation.TurnEnded{Status: conversation.Completed}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	turn := sent(t)(f.a.Send(f.ctx, "u", "child", Input{Text: "follow up"}))
+	if err := f.a.DeleteThread(f.ctx, "u", parent.ID); !errors.Is(err, ErrThreadBusy) {
+		t.Fatalf("delete with active child: %v", err)
+	}
+	if active, ok := f.view("child").Active(); !ok || active.ID != turn.ID {
+		t.Fatal("lost the child's follow-up")
+	}
+	if err := f.a.Interrupt(f.ctx, "u", "child", turn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.a.DeleteThread(f.ctx, "u", parent.ID); err != nil {
+		t.Fatalf("delete after child stopped: %v", err)
+	}
+}

@@ -299,6 +299,11 @@ func (a *App) DeleteThread(ctx context.Context, user, id string) error {
 			return err
 		}
 		for _, c := range children {
+			// An idle parent can have a child running a follow-up turn.
+			// The delete cascades to that child in this same transaction.
+			if c.Status != conversation.ThreadIdle {
+				return ErrThreadBusy
+			}
 			gone = append(gone, c.ID)
 		}
 		return tx.DeleteThread(id)

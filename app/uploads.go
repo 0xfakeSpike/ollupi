@@ -27,7 +27,7 @@ const (
 type upload struct {
 	user string
 	att  conversation.Attachment
-	at   time.Time
+	at   time.Time // zero while the upload holds a slot but is still being written
 }
 
 type uploads struct {
@@ -57,8 +57,7 @@ func (a *App) Upload(ctx context.Context, user, name, mime string, data []byte) 
 	if err != nil {
 		return conversation.Attachment{}, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
 	}
-	now := time.Now()
-	a.dropExpiredUploads(ctx, now)
+	a.dropExpiredUploads(ctx, time.Now())
 	a.uploads.mu.Lock()
 	held := 0
 	for _, u := range a.uploads.pending {
@@ -66,21 +65,28 @@ func (a *App) Upload(ctx context.Context, user, name, mime string, data []byte) 
 			held++
 		}
 	}
-	a.uploads.mu.Unlock()
 	if held >= maxPendingUploads {
+		a.uploads.mu.Unlock()
 		return conversation.Attachment{}, fmt.Errorf("%w: %d files wait to be sent already; send them first", ErrInvalidMessage, held)
 	}
-	ctx, cancel := context.WithTimeout(ctx, attachmentTimeout)
-	defer cancel()
-	if err := a.attachments.Put(ctx, uploadKey(user, att.ID), data); err != nil {
-		return conversation.Attachment{}, fmt.Errorf("keep upload %s: %w", att.Name, err)
-	}
-	a.uploads.mu.Lock()
 	if a.uploads.pending == nil {
 		a.uploads.pending = map[string]upload{}
 	}
-	a.uploads.pending[att.ID] = upload{user: user, att: att, at: now}
+	u := upload{user: user, att: att}
+	a.uploads.pending[att.ID] = u
 	a.uploads.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, attachmentTimeout)
+	defer cancel()
+	err = a.attachments.Put(ctx, uploadKey(user, att.ID), data)
+	a.uploads.mu.Lock()
+	defer a.uploads.mu.Unlock()
+	if err != nil {
+		delete(a.uploads.pending, att.ID)
+		return conversation.Attachment{}, fmt.Errorf("keep upload %s: %w", att.Name, err)
+	}
+	u.at = time.Now()
+	a.uploads.pending[att.ID] = u
 	return att, nil
 }
 
@@ -89,7 +95,7 @@ func (a *App) Upload(ctx context.Context, user, name, mime string, data []byte) 
 func (a *App) takeUpload(ctx context.Context, user, id string) (conversation.Attachment, []byte, error) {
 	a.uploads.mu.Lock()
 	u, ok := a.uploads.pending[id]
-	if ok && u.user == user && time.Since(u.at) <= uploadTTL {
+	if ok && u.user == user && !u.at.IsZero() && time.Since(u.at) <= uploadTTL {
 		delete(a.uploads.pending, id)
 	} else {
 		ok = false
@@ -112,7 +118,7 @@ func (a *App) dropExpiredUploads(ctx context.Context, now time.Time) {
 	a.uploads.mu.Lock()
 	var expired []upload
 	for _, id := range slices.Collect(maps.Keys(a.uploads.pending)) {
-		if u := a.uploads.pending[id]; now.Sub(u.at) > uploadTTL {
+		if u := a.uploads.pending[id]; !u.at.IsZero() && now.Sub(u.at) > uploadTTL {
 			expired = append(expired, u)
 			delete(a.uploads.pending, id)
 		}
