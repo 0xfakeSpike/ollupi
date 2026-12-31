@@ -109,9 +109,16 @@ func TestTaskDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	system := strings.Join(request.System, "\n")
+	_, directory, ok := strings.Cut(system, "# AVAILABLE SKILLS\n")
+	if !ok {
+		t.Fatal("missing starter skill directory")
+	}
 	for _, p := range pkgs {
-		if !strings.Contains(system, "\n- "+p.Name+": ") {
-			t.Errorf("starter skill %s missing from the first request", p.Name)
+		if p.ShortDescription == "" || !strings.Contains(directory, "- "+p.Name+": "+p.ShortDescription+"\n") {
+			t.Errorf("starter skill %s missing its short description in the first request", p.Name)
+		}
+		if strings.Contains(directory, "- "+p.Name+": "+p.Description+"\n") {
+			t.Errorf("full description for %s loaded before search", p.Name)
 		}
 		if strings.Contains(system, p.Instructions) {
 			t.Errorf("instructions for %s loaded before activation", p.Name)

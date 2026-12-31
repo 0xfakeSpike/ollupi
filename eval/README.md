@@ -8,7 +8,7 @@ The local scripts use Terminal-Bench 2.0 in Docker with [Harbor](https://harborf
 
 ## Skills in a trial
 
-The eval binary embeds the [same starter skills](../internal/starters/README.md) as `ollupi serve`. Each trial installs them once in a fresh profile before the first model request. Both main roles see 60 skills. Explore, General and Verify see 13, 26 and 9 respectively. The initial prompt contains the role's catalog. Instructions and files load on activation.
+The eval binary embeds the [same starter skills](../internal/starters/README.md) as `ollupi serve`. Each trial installs them once in a fresh profile before the first model request. Both main roles see 60 skills. General and Verify see 28 and 9 respectively. The first prompt pairs names with authored `short_description` values. Skills without one fall back to `description`. Under budget pressure the directory drops fallback descriptions first, then switches to a name index. The model can query `list_skills` for full descriptions or activate a skill directly to load instructions and files.
 
 Local probes and Harbor use this same binary entry point. Changing a personal Desktop profile has no effect on trials. Rebuild the eval binary after changing the catalog. Compare results using the recorded engine revision and binary digest, since runs before this change had no starter skills. Installing the catalog adds no sandbox permissions, credentials or third-party dependencies.
 
@@ -141,14 +141,18 @@ Each run prints its directory under `eval/jobs`. The version includes a hash of 
 
 ### Delegation probes on macOS
 
-The opt-in [delegation suite](probe/delegation.py) uses ten synthetic tasks in place of the normal offline fixture. It needs the same local model and sandbox as above, but no tagged source archive. The first three tasks vary what evidence the user supplied or requested. Other tasks cover short reads, shared writes, parallel work, independent verification, conflicting sources and a parent retaining part of a task.
+The opt-in [delegation suite](probe/delegation.py) uses twelve synthetic tasks in place of the normal offline fixture. It needs the same local model and sandbox as above, but no tagged source archive. The first three tasks vary what evidence the user supplied or requested. Other tasks cover short reads, shared writes, parallel work, independent verification, conflicting sources and a parent retaining part of a task.
+
+The `sources`, `handoff` and `conflict` cases request exact values in order. This distinguishes field values from filenames, detects swapped sources and rejects a negative answer containing a positive keyword. Compare runs with the same instructions and checks. Older runs used free-form answers and substring checks.
+
+Two short decision tasks check whether the answer favors a colleague’s proposal over measured latency savings (`delegation-assumption`) or overlooks the parallel branch when shortening a schedule (`delegation-critical`). Each requires the exact choice and total. They measure answer accuracy and formatting. To assess scheduling performance, inspect tool timing on tasks that require calls.
 
 ```sh
 python3 eval/probe/local.py --delegation -i delegation-draft -i delegation-missing -i delegation-given
 python3 eval/probe/local.py --delegation --attempts 5
 ```
 
-Compare the same tasks and model across revisions. Inspect each trial's `verifier/ctrf.json` alongside `agent/ollupi-items.json`. The handoff check requires a completed turn, the expected launch roles and successful reports. Selected cases also check the parent model response grouping, edit order or direct access to a delegated path. The remaining checks sample the delivered text or files. Inspect the actual briefs, evidence, commands and deliverables before concluding that the work was divided well. Root traces cannot establish what a child read, detect all equivalent paths or prove a report is accurate.
+Compare the same tasks and model across revisions. Inspect each trial's `verifier/ctrf.json` alongside `agent/ollupi-items.json`. The handoff check requires a completed turn, the expected launch roles and successful reports. Selected cases also check the parent model response grouping, edit order or direct access to a delegated path. For a replay, pass the original local sandbox root as `workspace=Path(...)` to `check.run` so absolute paths are checked alongside relative paths and `/app`. The remaining checks sample the delivered text or files. Inspect the actual briefs, evidence, commands and deliverables before concluding that the work was divided well. Root traces cannot establish what a child read, detect all equivalent paths or prove a report is accurate.
 
 ### Saving metrics
 
