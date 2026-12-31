@@ -139,7 +139,7 @@ func label(args []string) int {
 	users := []string{*user}
 	if *user == "" {
 		err := st.Read(context.Background(), func(rd store.Reader) (err error) {
-			users, err = rd.Users()
+			users, err = rd.UserIDs()
 			return err
 		})
 		if err != nil {

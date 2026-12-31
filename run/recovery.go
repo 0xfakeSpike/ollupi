@@ -31,10 +31,10 @@ type recovery struct {
 }
 
 func recoveryOf(s *step) recovery {
-	var user int64
+	var lastUserMessageSeq int64
 	for _, it := range slices.Backward(s.items) {
 		if it.Kind == conversation.ItemUserMessage {
-			user = it.Seq
+			lastUserMessageSeq = it.Seq
 			break
 		}
 	}
@@ -53,7 +53,7 @@ func recoveryOf(s *step) recovery {
 			}
 			b.remaining -= spent
 		}
-		if response.Seq < user {
+		if response.Seq < lastUserMessageSeq {
 			continue
 		}
 		cut := response.Truncated
