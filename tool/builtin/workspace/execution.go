@@ -30,12 +30,13 @@ type commandArgs struct {
 
 func (commandArgs) Constrain(s *jsonschema.Schema) {
 	constrainRun(s)
-	s.Properties["program"].Pattern = `\S`
+	// Some decoders treat a bare \S as a one-character limit. Check whitespace at runtime.
+	s.Properties["program"].MinLength = jsonschema.Ptr(1)
 	s.If = &jsonschema.Schema{Required: []string{"interactive"}, Properties: map[string]*jsonschema.Schema{"interactive": {Enum: []any{true}}}}
 	s.Then = &jsonschema.Schema{Required: []string{"background"}, Properties: map[string]*jsonschema.Schema{"background": {Enum: []any{true}}}}
 	s.DependentSchemas = map[string]*jsonschema.Schema{"sandbox_permissions": {
 		If:   &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"sandbox_permissions": {Enum: []any{sandboxRequireEscalated}}}},
-		Then: &jsonschema.Schema{Required: []string{"justification"}, Properties: map[string]*jsonschema.Schema{"justification": {Pattern: `\S`}, "interactive": {Enum: []any{false}}}},
+		Then: &jsonschema.Schema{Required: []string{"justification"}, Properties: map[string]*jsonschema.Schema{"justification": {MinLength: jsonschema.Ptr(1)}, "interactive": {Enum: []any{false}}}},
 	}}
 	s.Properties["sandbox_permissions"].Enum = []any{sandboxUseDefault, sandboxRequireEscalated}
 }
@@ -119,6 +120,9 @@ func (r *Provider) prepareCommand(ctx context.Context, call tool.Call) (*Prepare
 }
 
 func escalation(box sandbox.Box, a commandArgs, fullAccess bool) (bool, error) {
+	if a.SandboxPermissions == sandboxRequireEscalated && strings.TrimSpace(a.Justification) == "" {
+		return false, fmt.Errorf("workspace: sandbox_permissions %q needs a justification for the user", sandboxRequireEscalated)
+	}
 	// Interactive stdin stays confined. A provider may never grant host
 	// access, even when the conversation requests it.
 	if fullAccess && !a.Interactive && supportsFullAccess(box) {
@@ -132,9 +136,6 @@ func escalation(box sandbox.Box, a commandArgs, fullAccess bool) (bool, error) {
 	}
 	if !box.CanEscalate() {
 		return false, fmt.Errorf("workspace: this sandbox cannot give a command full access; omit sandbox_permissions")
-	}
-	if strings.TrimSpace(a.Justification) == "" {
-		return false, fmt.Errorf("workspace: sandbox_permissions %q needs a justification for the user", sandboxRequireEscalated)
 	}
 	return true, nil
 }

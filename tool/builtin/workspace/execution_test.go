@@ -57,3 +57,31 @@ func TestACommandSaysTheLimitItWasStoppedAt(t *testing.T) {
 		t.Errorf("the limit is described as %q", d)
 	}
 }
+
+func TestCommandProgramSchemaAndValidation(t *testing.T) {
+	program := (&Provider{}).inputSchema().Properties["program"]
+	if program.Pattern != "" || program.MinLength == nil || *program.MinLength != 1 {
+		t.Fatal("program must advertise a nonempty string without a regex")
+	}
+	for _, name := range []string{"git", "python3", "/bin/sh"} {
+		args, err := commandOf(map[string]any{"program": name})
+		if err != nil || args.Program != name {
+			t.Fatalf("program %q: got %q, %v", name, args.Program, err)
+		}
+	}
+	for _, name := range []string{"", "  ", "\t"} {
+		if _, err := commandOf(map[string]any{"program": name}); err != errProgram {
+			t.Fatalf("program %q: expected errProgram, got %v", name, err)
+		}
+	}
+}
+
+func TestExplicitEscalationRejectsBlankJustification(t *testing.T) {
+	box := sandbox.Remote(machineWith(nil), []string{machineRoot}, "cloud")
+	for _, full := range []bool{false, true} {
+		args := commandArgs{SandboxPermissions: sandboxRequireEscalated, Justification: " \t\n"}
+		if _, err := escalation(box, args, full); err == nil || !strings.Contains(err.Error(), "justification") {
+			t.Errorf("fullAccess=%v: expected a missing justification error, got %v", full, err)
+		}
+	}
+}

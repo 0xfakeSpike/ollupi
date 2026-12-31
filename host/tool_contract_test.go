@@ -33,6 +33,15 @@ func TestBuiltInToolContracts(t *testing.T) {
 		if strings.TrimSpace(s.Description) == "" {
 			t.Errorf("%s has no description", s.Name)
 		}
+		// Include nested conditions. Local validation accepts multi-character
+		// values for a bare \S, but some model servers generate just one character.
+		raw, err := json.Marshal(s.Schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"pattern":"\\S"`) {
+			t.Errorf("%s: use minLength and reject whitespace at runtime", s.Name)
+		}
 		properties, _ := s.Schema["properties"].(map[string]any)
 		for field, v := range properties {
 			p := v.(map[string]any)
@@ -54,7 +63,7 @@ func TestBuiltInToolContracts(t *testing.T) {
 			},
 			[]string{
 				`{}`,
-				`{"query":" "}`,
+				`{"query":""}`,
 				`{"names":["read_file"],"query":"test"}`,
 			},
 		},
@@ -79,10 +88,12 @@ func TestBuiltInToolContracts(t *testing.T) {
 				`{"program":"git","sandbox_permissions":"require_escalated","justification":"reason"}`,
 			},
 			[]string{
+				`{"program":""}`,
 				`{"program":"python3","args":"-V"}`,
 				`{"program":"sh","interactive":true}`,
 				`{"program":"sh","interactive":true,"background":false}`,
 				`{"program":"sh","sandbox_permissions":"require_escalated"}`,
+				`{"program":"sh","sandbox_permissions":"require_escalated","justification":""}`,
 			},
 		},
 		{

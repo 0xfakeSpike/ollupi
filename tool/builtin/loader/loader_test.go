@@ -12,6 +12,15 @@ import (
 	"github.com/ollupi/ollupi/tool/kit"
 )
 
+func TestLoadToolsRejectsWhitespaceQuery(t *testing.T) {
+	for _, query := range []string{" ", "\t\n", "\u3000"} {
+		c := tool.Call{Tool: agent.LoadToolsTool, Arguments: map[string]any{"query": query}}
+		if _, err := (Provider{}).Invoke(t.Context(), c); err == nil || !strings.Contains(err.Error(), "supply names or query") {
+			t.Errorf("query %q: expected a missing query error, got %v", query, err)
+		}
+	}
+}
+
 func TestDiscoveryIsLimitedToAuthorizedTools(t *testing.T) {
 	r, err := kit.New(t.Context(), nil, Provider{})
 	if err != nil {

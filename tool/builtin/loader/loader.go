@@ -22,7 +22,7 @@ type loadArgs struct {
 
 func (loadArgs) Constrain(s *jsonschema.Schema) {
 	s.MinProperties, s.MaxProperties = jsonschema.Ptr(1), jsonschema.Ptr(1)
-	s.Properties["query"].Pattern = `\S`
+	s.Properties["query"].MinLength = jsonschema.Ptr(1)
 	names := s.Properties["names"]
 	names.MinItems = jsonschema.Ptr(1)
 	names.Items.Pattern = `^\S+$`
