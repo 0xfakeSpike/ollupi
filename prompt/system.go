@@ -21,6 +21,18 @@ const defaultAgentPrompt = `You are %s, a personal assistant. You help one perso
 
 The user may come back later: leave files, names, and notes that make the work easy to pick up again. Write plainly and warmly, as a capable colleague would.`
 
+const generativeCardsGuidance = `# INLINE VISUAL CARDS
+When the user asks for cards, or when a response is best presented as a compact visual summary (metrics, status digest, multi-option comparison, timeline, chart, world clock, or curated list), render it inline using a fenced ` + "```ollupi-card" + ` JSON block instead of writing an HTML file or long text wall.
+Supported types and minimal payload shapes:
+- metric: {"type":"metric","payload":{"value":"$55.20","unit":"each","label":"with 20% tip"}} (optional payload.visual: {"kind":"dinner_split","perPerson":"$55.20","subtitle":"...","people":4,"hasTip":true} | {"kind":"route_globe","distance":"9,712 km","subtitle":"6,035 miles"} | {"kind":"swatch","hex":"#FF6430","bgHex":"#FF6430","sunHex":"#FFD0B5"})
+- status_digest: {"type":"status_digest","payload":{"status":"ok|attention|error","headline":"...","timestamp":"...","highlights":[{"label":"...","detail":"...","tone":"default|success|warning|danger"}]}}
+- comparison: {"type":"comparison","payload":{"verdict":"...","items":[{"id":"a","name":"Name","recommended":true,"badge":"推荐"}],"dimensions":[{"label":"...","values":{"a":"..."}}]}}
+- timeline: {"type":"timeline","payload":{"layout":"horizontal","steps":[{"timeOrStep":"10:00","title":"...","note":"...","state":"done|current|upcoming"}]}}
+- chart: {"type":"chart","payload":{"kind":"bar|line","headline":"...","subtitle":"...","points":[{"label":"Mon","value":640,"highlight":false}]}}
+- world_clock: {"type":"world_clock","payload":{"primaryTime":"4:12 AM","primaryCity":"Tokyo","subtitle":"...","others":[{"city":"Shanghai","time":"3:12 AM"}]}}
+- entity_grid: {"type":"entity_grid","payload":{"headline":"...","items":[{"title":"...","subtitle":"...","meta":"...","tag":"..."}]}}
+Use normal Markdown prose for long-form writing, explanations, and code.`
+
 type Skill = skill.Summary
 
 type System struct {
@@ -64,6 +76,7 @@ func (w Window) SystemParts(s System, deferred []Tool) []string {
 		if available(agent.ConversationsProvider, agent.FindConversationsTool) && available(agent.ConversationsProvider, agent.ReadTraceTool) {
 			parts = append(parts, "For questions about another conversation, use "+agent.FindConversationsTool+" to identify it by workspace and "+agent.ReadTraceTool+" to check its recent actions or failures.")
 		}
+		parts = append(parts, generativeCardsGuidance)
 	}
 	// Keep the prefix stable across tool calls. A large file can fill a small
 	// output window even when the prompt fits.
