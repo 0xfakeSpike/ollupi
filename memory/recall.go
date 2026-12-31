@@ -22,9 +22,13 @@ const (
 )
 
 func Recall(memories []Memory, budget int, query string) conversation.Recalled {
+	return Semantic(nil).Recall(memories, budget, query)
+}
+
+func (s Semantic) Recall(memories []Memory, budget int, query string) conversation.Recalled {
 	terms := recallTerms(query)
 	var profile, matches, index []Memory
-	for _, r := range rank(memories, func(m Memory) int { return recallScore(m, terms) }) {
+	for _, r := range s.fuse(memories, func(m Memory) int { return recallScore(m, terms) }) {
 		m := r.memory
 		switch {
 		case m.Status != Active:
@@ -217,6 +221,10 @@ func render(recalled []conversation.MemoryRef) string {
 }
 
 func Search(memories []Memory, query string, limit int) []Memory {
+	return Semantic(nil).Search(memories, query, limit)
+}
+
+func (s Semantic) Search(memories []Memory, query string, limit int) []Memory {
 	// A topic in the workspace index also has an exact ID.
 	for _, m := range memories {
 		if limit > 0 && m.Status == Active && m.ID == strings.TrimSpace(query) {
@@ -225,7 +233,7 @@ func Search(memories []Memory, query string, limit int) []Memory {
 	}
 	terms := searchTerms(query)
 	out := []Memory{}
-	for _, r := range rank(memories, func(m Memory) int { return matchScore(m, terms) }) {
+	for _, r := range s.fuse(memories, func(m Memory) int { return matchScore(m, terms) }) {
 		if r.score == 0 || len(out) == limit {
 			break
 		}

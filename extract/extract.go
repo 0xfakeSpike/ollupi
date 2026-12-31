@@ -47,7 +47,7 @@ func (x *Extractor) Run(ctx context.Context) error {
 	sub := x.st.Feed().SubscribeAll(x.hear)
 	defer sub.Close()
 	var users []string
-	if err := x.st.Read(ctx, func(r store.Reader) (err error) { users, err = r.Users(); return err }); err != nil {
+	if err := x.st.Read(ctx, func(r store.Reader) (err error) { users, err = r.UserIDs(); return err }); err != nil {
 		return err
 	}
 	x.markDirty(users...)
@@ -55,7 +55,7 @@ func (x *Extractor) Run(ctx context.Context) error {
 	for {
 		for _, u := range x.takeDirty() {
 			delete(retry, u)
-			due, err := x.readAll(ctx, u)
+			due, err := x.processUserQueue(ctx, u)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -137,7 +137,7 @@ func earliest(retry map[string]time.Time) (time.Time, bool) {
 var ErrBusy = errors.New("the model is serving a foreground request")
 
 // Do one bounded piece per wake so another user, thread, or retry can run.
-func (x *Extractor) readAll(ctx context.Context, user string) (time.Time, error) {
+func (x *Extractor) processUserQueue(ctx context.Context, user string) (time.Time, error) {
 	var state memory.State
 	var settings account.Settings
 	var ended, audit []memory.Cursor

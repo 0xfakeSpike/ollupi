@@ -111,7 +111,7 @@ func TestATurnTeachesANoteAndIsReadOnce(t *testing.T) {
 	}}
 	x, st := setup(t, m)
 	converse(t, st, "u", "th")
-	if _, err := x.readAll(context.Background(), "u"); err != nil {
+	if _, err := x.processUserQueue(context.Background(), "u"); err != nil {
 		t.Fatal(err)
 	}
 	notes := read(t, st, func(r store.Reader) ([]memory.Memory, error) { return r.Memories("u") })
@@ -122,7 +122,7 @@ func TestATurnTeachesANoteAndIsReadOnce(t *testing.T) {
 	if state.Cursor.Thread != "th" || state.LastSuccess == nil {
 		t.Errorf("state %+v", state)
 	}
-	if _, err := x.readAll(context.Background(), "u"); err != nil || m.calls != 2 {
+	if _, err := x.processUserQueue(context.Background(), "u"); err != nil || m.calls != 2 {
 		t.Errorf("read again: %d calls, %v", m.calls, err)
 	}
 }
@@ -144,7 +144,7 @@ func TestAUserWithMemoryOrLearningOffIsPassedOver(t *testing.T) {
 				off(&s)
 				return tx.SetSettings("u", s)
 			})
-			if _, err := x.readAll(context.Background(), "u"); err != nil {
+			if _, err := x.processUserQueue(context.Background(), "u"); err != nil {
 				t.Fatal(err)
 			}
 			state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
@@ -159,7 +159,7 @@ func TestAFailedTurnIsTriedAgainLater(t *testing.T) {
 	m := &model{answer: func(string) (string, error) { return "", errors.New("down") }}
 	x, st := setup(t, m)
 	converse(t, st, "u", "th")
-	due, err := x.readAll(context.Background(), "u")
+	due, err := x.processUserQueue(context.Background(), "u")
 	if err != nil || !due.After(time.Now()) {
 		t.Fatalf("due %v, %v", due, err)
 	}
@@ -167,7 +167,7 @@ func TestAFailedTurnIsTriedAgainLater(t *testing.T) {
 	if state.Attempts != 1 || state.LastFailure == nil || state.LastFailure.Code != memory.ModelRequest || state.Cursor.Thread != "th" || len(state.Jobs) != 1 {
 		t.Errorf("state %+v", state)
 	}
-	if _, err := x.readAll(context.Background(), "u"); err != nil || m.calls != 1 {
+	if _, err := x.processUserQueue(context.Background(), "u"); err != nil || m.calls != 1 {
 		t.Errorf("tried before it was due: %d calls, %v", m.calls, err)
 	}
 }
@@ -189,7 +189,7 @@ func TestTheUsersEditMeanwhileComesFirst(t *testing.T) {
 		update(t, st, func(tx store.Tx) error { return tx.PutMemory(edited) })
 		return `{"operations":[{"action":"update","id":"k","topic":"editor","kind":"preference","text":"Uses vim.","sources":[{"thread":"th","item":"m1"}]}]}`, nil
 	}
-	if _, err := x.readAll(context.Background(), "u"); err != nil {
+	if _, err := x.processUserQueue(context.Background(), "u"); err != nil {
 		t.Fatal(err)
 	}
 	notes := read(t, st, func(r store.Reader) ([]memory.Memory, error) { return r.Memories("u") })
@@ -248,7 +248,7 @@ func TestRetryDoesNotBlockAnotherConversation(t *testing.T) {
 	converse(t, st, "u", "bad")
 	converse(t, st, "u", "th")
 	for range 2 {
-		if _, err := x.readAll(t.Context(), "u"); err != nil {
+		if _, err := x.processUserQueue(t.Context(), "u"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -272,14 +272,14 @@ func TestReviewCanRejectCandidateAndPreemptionIsNotFailure(t *testing.T) {
 		}
 		return `{"operations":[]}`, nil
 	}
-	if due, err := x.readAll(t.Context(), "u"); err != nil || due.IsZero() {
+	if due, err := x.processUserQueue(t.Context(), "u"); err != nil || due.IsZero() {
 		t.Fatalf("busy: %v %v", due, err)
 	}
 	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
 	if state.Attempts != 0 || state.LastFailure != nil {
 		t.Fatalf("busy counted as failure: %+v", state)
 	}
-	if _, err := x.readAll(t.Context(), "u"); err != nil {
+	if _, err := x.processUserQueue(t.Context(), "u"); err != nil {
 		t.Fatal(err)
 	}
 	notes := read(t, st, func(r store.Reader) ([]memory.Memory, error) { return r.Memories("u") })
@@ -312,7 +312,7 @@ func TestLegacyAuditUsesOnlyCitationsOnce(t *testing.T) {
 		return tx.PutMemory(memory.Memory{ID: "old", Place: memory.Local(scratch), User: "u", Topic: "editor", Kind: memory.Preference, Status: memory.Active, Text: "Uses vim.", Sources: []memory.Source{{Thread: "th", Item: "m1"}}, Created: time.Now(), Updated: time.Now()})
 	})
 	for range 2 {
-		if _, err := x.readAll(t.Context(), "u"); err != nil {
+		if _, err := x.processUserQueue(t.Context(), "u"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -349,7 +349,7 @@ func TestLongTurnResumesAfterCommittedSlice(t *testing.T) {
 		}
 		return `{"operations":[]}`, nil
 	}
-	if _, err := x.readAll(t.Context(), "u"); err != nil {
+	if _, err := x.processUserQueue(t.Context(), "u"); err != nil {
 		t.Fatal(err)
 	}
 	state := read(t, st, func(r store.Reader) (memory.State, error) { return r.MemoryState("u") })
@@ -357,7 +357,7 @@ func TestLongTurnResumesAfterCommittedSlice(t *testing.T) {
 		t.Fatalf("no checkpoint: %+v", state)
 	}
 	restarted := New(st, x.memory, x.client)
-	if due, err := restarted.readAll(t.Context(), "u"); err != nil || !due.IsZero() || m.calls != 2 {
+	if due, err := restarted.processUserQueue(t.Context(), "u"); err != nil || !due.IsZero() || m.calls != 2 {
 		t.Fatalf("resume: %v, %v, calls=%d", due, err, m.calls)
 	}
 }
@@ -377,7 +377,7 @@ func TestMemoryReviewWithoutNewTurnsAndManualRestart(t *testing.T) {
 	}
 	step := func() {
 		t.Helper()
-		if _, err := x.readAll(ctx, "u"); err != nil {
+		if _, err := x.processUserQueue(ctx, "u"); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -17,13 +17,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func (r reader) Users() ([]string, error) {
+func (r reader) UserIDs() ([]string, error) {
 	var out []string
 	err := r.g.Raw("SELECT id FROM users ORDER BY id").Scan(&out).Error
 	return out, err
 }
 
-func (r reader) UserList() ([]account.User, error) {
+func (r reader) ListUsers() ([]account.User, error) {
 	var out []account.User
 	err := r.g.Raw("SELECT id, name FROM users ORDER BY id").Scan(&out).Error
 	if err != nil {

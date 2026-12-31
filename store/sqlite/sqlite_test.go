@@ -242,7 +242,7 @@ func TestDeletingAUserRemovesTheirConversationData(t *testing.T) {
 		t.Fatalf("threads = %v", threads)
 	}
 	var users []string
-	if err := s.Read(ctx, func(r store.Reader) (err error) { users, err = r.Users(); return err }); err != nil {
+	if err := s.Read(ctx, func(r store.Reader) (err error) { users, err = r.UserIDs(); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if len(users) != 0 {

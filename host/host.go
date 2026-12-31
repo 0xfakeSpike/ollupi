@@ -20,6 +20,7 @@ import (
 	"github.com/ollupi/ollupi/environment"
 	"github.com/ollupi/ollupi/extract"
 	"github.com/ollupi/ollupi/gateway"
+	"github.com/ollupi/ollupi/memory/local"
 	"github.com/ollupi/ollupi/pkg/llm"
 	"github.com/ollupi/ollupi/pkg/sandbox"
 	"github.com/ollupi/ollupi/policy"
@@ -92,6 +93,7 @@ type Host struct {
 	scheduler *schedule.Scheduler
 	tasks     *schedule.Scheduler
 	extractor *extract.Extractor
+	memories  *local.Service
 	usage     *usage.Recorder
 	cal       cron.Calendar
 	Gateway   *gateway.Server
@@ -129,7 +131,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 		return nil, fmt.Errorf("host: %w", err)
 	}
 
-	h := &Host{Store: st, models: modelSet, envs: envs, cal: cron.NewCalendar(cmp.Or(cfg.Location, time.Local))}
+	h := &Host{Store: st, memories: local.New(st, cfg.Home), models: modelSet, envs: envs, cal: cron.NewCalendar(cmp.Or(cfg.Location, time.Local))}
 	builtins, bind := h.builtins(cfg, commands)
 	h.Devices = device.New()
 	h.Users = mcp.NewUsers(ctx, mcp.Client{Name: cfg.Name, Version: version()}, st, envs.In, h.Devices, builtins...)
@@ -144,7 +146,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	ending := &turnEnd{st: st, lifecycle: lifecycle, prepare: h.App.PrepareWorkspace}
 	h.App.SetBeforeEnd(ending.BeforeEnd)
 	runner := run.New(st, modelSet, h.Users.Tools, files,
-		run.Deployment{AllTools: cfg.AllTools || os.Getenv("OLLUPI_TOOL_MODE") == "all", Profile: products.Profile{}, Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
+		run.Deployment{Memory: h.memories, AllTools: cfg.AllTools || os.Getenv("OLLUPI_TOOL_MODE") == "all", Profile: products.Profile{}, Name: cfg.Name, Prompt: cfg.Prompt, Permissions: cfg.Permissions, Allowlist: cfg.Allowlist, OptIn: cfg.OptIn,
 			Environment: h.describe, PrepareWorkspace: h.App.PrepareWorkspace, Lifecycle: lifecycle, Devices: h.Devices})
 	pool := &schedule.ToolPool{}
 	h.tasks = schedule.New(st, schedule.Tools(runner.Task, pool), cmp.Or(cfg.TaskSlots, defaultTaskSlots),
@@ -154,6 +156,7 @@ func New(ctx context.Context, cfg Config) (*Host, error) {
 	slots := cmp.Or(cfg.Slots, defaultSlots)
 	h.scheduler = schedule.New(st, threads, slots, cmp.Or(cfg.UserSlots, slots), cmp.Or(cfg.RunLimit, defaultRunLimit))
 	h.extractor = extract.New(st, modelSet.memory, modelSet.learningClient, "")
+	h.App.SetMemorySearch(h.memories.PrepareLibrarySearch)
 	h.App.SetMemoryReviewer(h.extractor.RequestReview)
 	if cfg.Gateway != nil {
 		opts := *cfg.Gateway
@@ -173,6 +176,7 @@ func (h *Host) Run(ctx context.Context) error {
 	g.Go(func() error { return cron.Run(ctx, h.Store, h.cal, h.App.Scheduled) })
 	g.Go(func() error { return h.usage.Run(ctx) })
 	g.Go(func() error { return h.extractor.Run(ctx) })
+	g.Go(func() error { return h.memories.Run(ctx) })
 	g.Go(func() error { return h.App.ExpireDeviceCalls(ctx) })
 	err := g.Wait()
 	if errors.Is(err, context.Canceled) {

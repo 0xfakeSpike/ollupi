@@ -24,7 +24,7 @@ func (h *Host) builtins(cfg Config, commands kit.Provider) ([]kit.Provider, func
 	st := h.Store
 	hubTools := &hub.Provider{St: st}
 	builtins := append(slices.Clone(cfg.Tools), commands, plan.Provider{}, ask.Provider{}, loader.Provider{}, subagent.Provider{},
-		conversations.New(st), outputs.New(st), memorytool.New(st), web.New(h.envs.In), skills.New(st, h.envs.In))
+		conversations.New(st), outputs.New(st), memorytool.New(h.memories), web.New(h.envs.In), skills.New(st, h.envs.In))
 	if cfg.Hub {
 		builtins = append(builtins, hubTools)
 	}

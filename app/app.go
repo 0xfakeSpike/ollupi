@@ -10,6 +10,7 @@ import (
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/cron"
 	"github.com/ollupi/ollupi/environment"
+	"github.com/ollupi/ollupi/memory/lookup"
 	"github.com/ollupi/ollupi/pkg/llm"
 	"github.com/ollupi/ollupi/policy"
 	"github.com/ollupi/ollupi/store"
@@ -71,6 +72,7 @@ type App struct {
 	checkouts      singleflight.Group
 	beforeEnd      BeforeEnd
 	reviewMemories func(context.Context, string) error
+	memorySearch   MemorySearch
 }
 
 // BeforeEnd is told that a turn is about to end outside the runner, as an
@@ -85,7 +87,7 @@ func (a *App) SetBeforeEnd(fn BeforeEnd) { a.beforeEnd = fn }
 // New makes the app of a deployment whose conversations run in the
 // environments of envs.
 func New(st store.Store, catalog Catalog, tools tool.Tools, statuses Statuses, envs *environment.Boxes, attachments Attachments, cal cron.Calendar, deployment policy.Settings, hubEnabled bool) *App {
-	return &App{st: st, catalog: catalog, tools: tools, statuses: statuses, envs: envs, attachments: attachments, cal: cal, deployment: deployment, hubEnabled: hubEnabled}
+	return &App{st: st, memorySearch: lookup.Service{Store: st}.PrepareLibrarySearch, catalog: catalog, tools: tools, statuses: statuses, envs: envs, attachments: attachments, cal: cal, deployment: deployment, hubEnabled: hubEnabled}
 }
 
 // EnsureUser makes user, with their first environment, unless they are.

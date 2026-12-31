@@ -34,7 +34,7 @@ func TestAUserIsMadeNamedAndRenamedAndEveryoneHearsIt(t *testing.T) {
 	if len(heard) != 2 || heard[0] != (account.User{ID: "new", Name: "Work"}) || heard[1] != (account.User{ID: "old", Name: "Me"}) {
 		t.Fatalf("heard %+v", heard)
 	}
-	list := read(t, s, func(r store.Reader) ([]account.User, error) { return r.UserList() })
+	list := read(t, s, func(r store.Reader) ([]account.User, error) { return r.ListUsers() })
 	if len(list) != 2 || list[0] != (account.User{ID: "new", Name: "Work"}) || list[1] != (account.User{ID: "old", Name: "Me"}) {
 		t.Fatalf("users %+v", list)
 	}

@@ -196,3 +196,48 @@ func downgradeToV49(t *testing.T, s *Store) {
 		t.Fatal(err)
 	}
 }
+
+func TestEmbeddingMigrationAndInvalidation(t *testing.T) {
+	home := t.TempDir()
+	s := open(t, home)
+	start(t, s, "u", "th")
+	downgradeToV49(t, s)
+	now := time.Now().UTC()
+	m := memory.Memory{User: "u", ID: "a", Topic: "design", Text: "Minimal", Status: memory.Active, Kind: memory.Fact, Place: memory.Local("w"), Created: now, Updated: now}
+	update(t, s, func(tx store.Tx) error { return tx.PutMemory(m) })
+	s.Close()
+	s = open(t, home)
+	pending := read(t, s, func(r store.Reader) ([]memory.Memory, error) { return r.MissingEmbeddings("v1", "", 2) })
+	if len(pending) != 1 || pending[0].Text != m.Text {
+		t.Fatalf("lost note on migration: %+v", pending)
+	}
+	write := func(source memory.Memory) {
+		update(t, s, func(tx store.Tx) error { return tx.PutMemoryEmbedding(source, "v1", []byte{0, 0, 128, 63}) })
+	}
+	count := func(want int) {
+		t.Helper()
+		got := read(t, s, func(r store.Reader) ([]store.MemoryEmbedding, error) {
+			return r.MemoryEmbeddings("u", "v1", memory.Local("w"))
+		})
+		if len(got) != want {
+			t.Fatalf("got %d vectors, want %d", len(got), want)
+		}
+	}
+	write(m)
+	count(1)
+	edited, err := memory.Edit(m, "More color", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	update(t, s, func(tx store.Tx) error { return tx.PutMemory(edited) })
+	write(m) // Late result even though the clock did not advance.
+	count(0)
+	write(edited)
+	count(1)
+	update(t, s, func(tx store.Tx) error { return tx.PutMemory(memory.Forget(edited, now)) })
+	write(edited)
+	var n int64
+	if err := s.g.Table("memory_embeddings").Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("forgotten vector still stored: %d, %v", n, err)
+	}
+}

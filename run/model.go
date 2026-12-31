@@ -32,7 +32,12 @@ func (r *Runner) callModel(ctx context.Context, s *step, a agent.CallModel) erro
 		return err
 	}
 	if recalled != nil {
-		return r.append(ctx, s.th.ID, conversation.Entry{Turn: s.turn.ID, Item: uuid.NewString(), Body: *recalled})
+		// A steer during retrieval invalidates this snapshot. Leave the new
+		// message last so the next step ranks notes for it.
+		_, err := r.commitGeneration(ctx, s, nil, []conversation.Entry{
+			{Turn: s.turn.ID, Item: uuid.NewString(), Body: *recalled},
+		}, false)
+		return err
 	}
 	in, err := r.input(ctx, s)
 	if err != nil {
@@ -315,16 +320,13 @@ func (r *Runner) recall(ctx context.Context, s *step) (*conversation.Recalled, e
 			break
 		}
 	}
-	place := memory.Local(s.th.Workspace)
-	var memories []memory.Memory
-	err := r.st.Read(ctx, func(rd store.Reader) (err error) {
-		memories, err = rd.Memories(s.th.User, memory.GlobalPlace, place)
-		return err
+	recalled, err := r.memory.Recall(ctx, memory.RecallRequest{
+		User: s.th.User, Workspace: s.th.Workspace,
+		Query: latestUserText(s.items), TokenBudget: s.window.MemoryBudget(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	recalled := memory.Recall(memories, s.window.MemoryBudget(), latestUserText(s.items))
 	if previous.Text == recalled.Text && slices.Equal(previous.Memories, recalled.Memories) {
 		return nil, nil
 	}

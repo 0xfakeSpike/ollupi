@@ -16,7 +16,7 @@ import (
 // themself (User).
 func (a *App) Users(ctx context.Context) (users []account.User, seq int64, err error) {
 	err = a.st.Read(ctx, func(r store.Reader) error {
-		if users, err = r.UserList(); err != nil {
+		if users, err = r.ListUsers(); err != nil {
 			return err
 		}
 		seq, err = r.Seq()
@@ -61,7 +61,7 @@ func (a *App) DeleteUser(ctx context.Context, operator, id string) error {
 	var threads []string
 	var envs []account.Environment
 	err := a.st.Update(ctx, func(tx store.Tx) error {
-		users, err := tx.Users()
+		users, err := tx.UserIDs()
 		if err != nil {
 			return err
 		}

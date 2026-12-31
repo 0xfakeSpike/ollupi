@@ -292,6 +292,51 @@ func TestUnmatchedWorkspaceTopicOnlyShowsItsTitle(t *testing.T) {
 	}
 }
 
+func TestGlobalFactsRequireCurrentUserEvidence(t *testing.T) {
+	existing := kept("role", GlobalPlace, "role", Fact, "Backend engineer")
+	user := Source{Thread: "th", Item: "user"}
+	tool := Source{Thread: "th", Item: "tool"}
+	b := Batch{Place: Local("w"), Existing: []Memory{existing}, Evidence: []Evidence{
+		{Source: user, Data: []byte(`{"type":"userMessage","text":"I am a designer."}`)},
+		{Source: tool, Data: []byte(`{"type":"toolCall"}`)},
+		{Source: Source{Thread: "th", Item: "agent"}, Data: []byte(`{"type":"agentMessage"}`)},
+		{Source: Source{Thread: "th", Item: "hub"}, Data: []byte(`{"type":"delegated"}`)},
+	}}
+	parse := func(op Operation) []Operation {
+		t.Helper()
+		data, err := json.Marshal(map[string][]Operation{"operations": {op}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ops, err := Parse(string(data), b, same)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ops
+	}
+	for _, op := range []Operation{
+		{Action: Add, Scope: "global", Topic: "occupation", Kind: Fact, Text: "Designer", Profile: true},
+		{Action: Update, ID: "role", Kind: Fact, Text: "Designer", Profile: true},
+		{Action: Retire, ID: "role"},
+	} {
+		for _, e := range b.Evidence[1:] {
+			op.Sources = []Source{existing.Sources[0], e.Source}
+			if got := parse(op); len(got) != 0 {
+				t.Errorf("%s accepted indirect evidence: %+v", op.Action, got)
+			}
+		}
+		op.Sources = []Source{user, tool}
+		got := parse(op)
+		if len(got) != 1 || got[0].Scope != "global" || got[0].Profile || len(got[0].Sources) != 1 || got[0].Sources[0] != user {
+			t.Errorf("%s: expected only the user's evidence and no automatic inclusion: %+v", op.Action, got)
+		}
+	}
+	local := Operation{Action: Add, Scope: "workspace", Topic: "build", Kind: Fact, Text: "Uses make.", Sources: []Source{tool}}
+	if got := parse(local); len(got) != 1 || got[0].Scope != "" {
+		t.Errorf("lost a tool-backed workspace fact: %+v", got)
+	}
+}
+
 func TestProfileRequiresRepeatedHumanEvidence(t *testing.T) {
 	b := Batch{Place: Local("w")}
 	makeNote := func(kind, item, condition string) []Memory {

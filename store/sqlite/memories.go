@@ -8,6 +8,7 @@ import (
 	"github.com/ollupi/ollupi/conversation"
 	"github.com/ollupi/ollupi/memory"
 	"github.com/ollupi/ollupi/store"
+	"gorm.io/gorm"
 )
 
 type memoryRow struct {
@@ -47,8 +48,8 @@ func (row memoryRow) memory() (memory.Memory, error) {
 	return m, nil
 }
 
-func (r reader) Memories(owner string, places ...memory.Place) ([]memory.Memory, error) {
-	q := r.g.Table("memories").Where("user_id = ?", owner)
+func (r reader) scopedMemories(owner string, places []memory.Place) *gorm.DB {
+	q := r.g.Table("memories").Where("memories.user_id = ?", owner)
 	if len(places) > 0 {
 		at := r.g.Where("1 = 0")
 		for _, p := range places {
@@ -56,6 +57,11 @@ func (r reader) Memories(owner string, places ...memory.Place) ([]memory.Memory,
 		}
 		q = q.Where(at)
 	}
+	return q
+}
+
+func (r reader) Memories(owner string, places ...memory.Place) ([]memory.Memory, error) {
+	q := r.scopedMemories(owner, places)
 	out, err := each(q.Order("updated_at DESC, id"), memoryRow.memory)
 	if err != nil {
 		return nil, fmt.Errorf("store: the memories of user %s: %w", owner, err)
@@ -183,4 +189,34 @@ func (r reader) LearningView(thread, turn string, after int64) (v conversation.V
 	v.Items, err = decodeRows[conversation.Item](r.g, `SELECT body FROM items WHERE thread_id=? AND turn_id=? AND seq>?
         AND kind IN ? ORDER BY seq`, thread, turn, after, []conversation.ItemKind{conversation.ItemUserMessage, conversation.ItemAgentMessage, conversation.ItemToolCall, conversation.ItemError})
 	return v, err
+}
+
+// MissingEmbeddings also recovers interrupted work on startup and model changes.
+func (r reader) MissingEmbeddings(model, after string, limit int) ([]memory.Memory, error) {
+	q := r.g.Raw(`SELECT m.* FROM memories m
+		JOIN settings s ON s.user_id = m.user_id AND s.memory = 1
+		LEFT JOIN memory_embeddings e ON e.memory_id = m.id AND e.model = ?
+		WHERE m.status = 'active' AND m.id > ? AND e.memory_id IS NULL
+		ORDER BY m.id LIMIT ?`, model, after, limit)
+	return each(q, memoryRow.memory)
+}
+
+func (r reader) MemoryEmbeddings(user, model string, places ...memory.Place) ([]store.MemoryEmbedding, error) {
+	var rows []store.MemoryEmbedding
+	err := r.scopedMemories(user, places).
+		Select("e.memory_id, e.vector").
+		Joins("JOIN memory_embeddings e ON e.memory_id = memories.id AND e.model = ?", model).
+		Joins("JOIN settings s ON s.user_id = memories.user_id AND s.memory = 1").
+		Where("memories.status = 'active'").Scan(&rows).Error
+	return rows, err
+}
+
+// Inference happens outside the transaction. Check the actual inputs as well
+// as the version so even an edit with the same timestamp wins the race.
+func (t *tx) PutMemoryEmbedding(m memory.Memory, model string, vector []byte) error {
+	return t.g.Exec(`INSERT OR REPLACE INTO memory_embeddings(memory_id, model, vector)
+		SELECT m.id, ?, ? FROM memories m JOIN settings s ON s.user_id = m.user_id AND s.memory = 1
+		WHERE m.id = ? AND m.user_id = ? AND m.status = 'active' AND m.updated_at = ?
+		AND m.topic = ? AND m.text = ? AND m.applies_to = ? AND m.scope = ? AND m.workspace_id = ?`,
+		model, vector, m.ID, m.User, m.Updated.UTC(), m.Topic, m.Text, m.AppliesTo, m.Scope, m.Workspace).Error
 }

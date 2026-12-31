@@ -217,7 +217,7 @@ func Profiles(ctx context.Context, st store.Store) []string {
 	var users []string
 	_ = st.Read(ctx, func(r store.Reader) error {
 		var err error
-		users, err = r.Users()
+		users, err = r.UserIDs()
 		return err
 	})
 	return users

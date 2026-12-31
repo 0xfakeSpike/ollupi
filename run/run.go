@@ -11,6 +11,8 @@ import (
 	"github.com/ollupi/ollupi/account"
 	"github.com/ollupi/ollupi/agent"
 	"github.com/ollupi/ollupi/conversation"
+	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/memory/lookup"
 	"github.com/ollupi/ollupi/pkg/llm"
 	"github.com/ollupi/ollupi/policy"
 	"github.com/ollupi/ollupi/prompt"
@@ -46,6 +48,7 @@ type Profile interface {
 }
 
 type Runner struct {
+	memory           memory.Recaller
 	allTools         bool
 	profile          Profile
 	st               store.Store
@@ -64,6 +67,7 @@ type Runner struct {
 }
 
 type Deployment struct {
+	Memory      memory.Recaller
 	AllTools    bool
 	Profile     Profile
 	Name        string
@@ -83,7 +87,10 @@ type Deployment struct {
 }
 
 func New(st store.Store, models Models, tools tool.Tools, attachments Attachments, d Deployment) *Runner {
-	return &Runner{allTools: d.AllTools, profile: d.Profile, st: st, models: models, tools: tools, attachments: attachments,
+	if d.Memory == nil {
+		d.Memory = lookup.Service{Store: st}
+	}
+	return &Runner{memory: d.Memory, allTools: d.AllTools, profile: d.Profile, st: st, models: models, tools: tools, attachments: attachments,
 		name: d.Name, prompt: d.Prompt, deployment: d.Permissions, allowlist: d.Allowlist, optIn: d.OptIn, environment: d.Environment,
 		devices: d.Devices, prepareWorkspace: d.PrepareWorkspace, lifecycle: d.Lifecycle}
 }

@@ -36,9 +36,9 @@ type Store interface {
 // UserReader reads the deployment's users and the settings of one of them.
 // Reader and Tx are the whole view of the store; this is one part of it.
 type UserReader interface {
-	Users() ([]string, error)
-	// UserList is every user with their name, by id.
-	UserList() ([]account.User, error)
+	UserIDs() ([]string, error)
+	// ListUsers returns users with their names, ordered by ID.
+	ListUsers() ([]account.User, error)
 	User(id string) (account.User, error)
 	Settings(user string) (account.Settings, error)
 }
@@ -190,9 +190,17 @@ type TodoWriter interface {
 	PutTodo(user string, t account.Todo) error
 }
 
+// MemoryEmbedding contains little-endian float32 components, without any note text.
+type MemoryEmbedding struct {
+	MemoryID string
+	Vector   []byte
+}
+
 // MemoryReader reads memories and how far they have been extracted. Reader and
 // Tx are the whole view of the store; this is one part of it.
 type MemoryReader interface {
+	MissingEmbeddings(model, after string, limit int) ([]memory.Memory, error)
+	MemoryEmbeddings(user, model string, places ...memory.Place) ([]MemoryEmbedding, error)
 	Memories(user string, places ...memory.Place) ([]memory.Memory, error)
 	Memory(user, id string) (memory.Memory, error)
 	MemoryState(user string) (memory.State, error)
@@ -205,6 +213,7 @@ type MemoryReader interface {
 // MemoryWriter writes memories and their extraction state. Reader and Tx are
 // the whole view of the store; this is one part of the writes Tx adds.
 type MemoryWriter interface {
+	PutMemoryEmbedding(source memory.Memory, model string, vector []byte) error
 	PutMemory(m memory.Memory) error
 	UseMemories(user string, ids []string, at time.Time) error
 	SetMemoryState(user string, s memory.State) error

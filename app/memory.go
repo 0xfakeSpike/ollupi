@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ollupi/ollupi/memory"
+	"github.com/ollupi/ollupi/memory/lookup"
 	"github.com/ollupi/ollupi/store"
 )
 
@@ -59,6 +60,10 @@ func (a *App) MemoryStatus(ctx context.Context, user string) (MemoryStatus, erro
 	})
 	return s, err
 }
+
+type MemorySearch func(context.Context, memory.SearchRequest) (lookup.LibrarySearch, error)
+
+func (a *App) SetMemorySearch(search MemorySearch) { a.memorySearch = search }
 
 func (a *App) SetMemoryReviewer(fn func(context.Context, string) error) { a.reviewMemories = fn }
 
@@ -118,21 +123,20 @@ func (a *App) Search(ctx context.Context, user, query, workspace string, limit i
 	}
 	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
 	defer cancel()
+	search, err := a.memorySearch(ctx, memory.SearchRequest{User: user, Workspace: workspace, Query: query, Limit: limit})
 	var found store.Found
 	var notes []memory.Memory
-	err := a.st.Read(ctx, func(r store.Reader) (err error) {
-		if found, err = r.Search(user, terms, workspace, limit); err != nil {
+	if err == nil {
+		err = a.st.Read(ctx, func(r store.Reader) (err error) {
+			if found, err = r.Search(user, terms, workspace, limit); err != nil {
+				return err
+			}
+			notes, err = search(r)
 			return err
-		}
-		var places []memory.Place
-		if workspace != "" {
-			places = append(places, memory.GlobalPlace, memory.Local(workspace))
-		}
-		notes, err = r.Memories(user, places...)
-		return err
-	})
+		})
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return store.Found{}, nil, ErrSearchTimedOut
 	}
-	return found, memory.Search(notes, query, limit), err
+	return found, notes, err
 }
