@@ -42,7 +42,7 @@ func TestAUserIsReadyWithSettingsAndThisMachine(t *testing.T) {
 		return tx.EnsureUser("u", account.NewEnvironment("This computer", "local", nil))
 	})
 	settings := read(t, s, func(r store.Reader) (account.Settings, error) { return r.Settings("u") })
-	if !settings.Redaction || !settings.Memory || len(settings.RedactionKey) < 16 {
+	if settings.Redaction || !settings.Memory || len(settings.RedactionKey) < 16 {
 		t.Errorf("settings %+v", settings)
 	}
 	envs := read(t, s, func(r store.Reader) ([]account.Environment, error) { return r.Environments("u") })
@@ -58,6 +58,25 @@ func TestAUserIsReadyWithSettingsAndThisMachine(t *testing.T) {
 	}
 	if len(heard) != 1 || heard[0].Owned == nil || heard[0].Owned.Settings == nil || heard[0].Seq == 0 {
 		t.Errorf("heard %+v", heard)
+	}
+}
+
+func TestRedactionIsOptInAndSurvivesUserSetup(t *testing.T) {
+	s := open(t, t.TempDir())
+	first := account.NewEnvironment("This computer", "local", nil)
+	update(t, s, func(tx store.Tx) error {
+		return tx.CreateUser(account.User{ID: "u", Name: "User"}, first)
+	})
+	settings := read(t, s, func(r store.Reader) (account.Settings, error) { return r.Settings("u") })
+	if settings.Redaction {
+		t.Fatal("new user has redaction enabled")
+	}
+	settings.Redaction = true
+	update(t, s, func(tx store.Tx) error { return tx.SetSettings("u", settings) })
+	update(t, s, func(tx store.Tx) error { return tx.EnsureUser("u", first) })
+	got := read(t, s, func(r store.Reader) (account.Settings, error) { return r.Settings("u") })
+	if !got.Redaction || got.RedactionKey != settings.RedactionKey {
+		t.Fatal("user setup changed the saved redaction preference or key")
 	}
 }
 

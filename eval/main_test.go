@@ -19,6 +19,7 @@ import (
 
 // Harbor tasks can start in a plain folder with no repository or remote.
 func TestTaskDirectory(t *testing.T) {
+	const instruction = "Contact test@example.com at 192.0.2.1"
 	if os.Getenv("OLLUPI_TEST_CHILD") == "1" {
 		os.Args = []string{os.Args[0], "-out", "items.json", "-atif-trajectory", "trajectory.json", "-reasoning-effort", "high"}
 		main()
@@ -46,6 +47,9 @@ func TestTaskDirectory(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&data); err != nil || data["reasoning_effort"] != "high" {
 				t.Error("missing requested reasoning effort")
 			}
+			if !strings.Contains(fmt.Sprint(data["messages"]), instruction) {
+				t.Error("model did not receive the original email and IP in the task")
+			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: "+`{"id":"x","object":"chat.completion.chunk","created":1,"model":"fake","choices":[{"index":0,"delta":{"content":"task completed"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":2,"total_tokens":32}}`+"\n\ndata: [DONE]\n\n")
@@ -55,7 +59,7 @@ func TestTaskDirectory(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTaskDirectory$")
 	cmd.Dir = dir
-	cmd.Env = []string{"OLLUPI_TEST_CHILD=1", "OLLUPI_REQUEST_METRICS=1", "OLLUPI_CONTEXT=1000000", "OLLUPI_OUTPUT=32768", "OLLUPI_BASE_URL=" + srv.URL, "OLLUPI_API_KEY=test", "OLLUPI_MODEL=fake", "OLLUPI_INSTRUCTION=hello", "TMPDIR=" + t.TempDir(), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
+	cmd.Env = []string{"OLLUPI_TEST_CHILD=1", "OLLUPI_REQUEST_METRICS=1", "OLLUPI_CONTEXT=1000000", "OLLUPI_OUTPUT=32768", "OLLUPI_BASE_URL=" + srv.URL, "OLLUPI_API_KEY=test", "OLLUPI_MODEL=fake", "OLLUPI_INSTRUCTION=" + instruction, "TMPDIR=" + t.TempDir(), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
 	if runtime.GOOS == "linux" {
 		bin := os.Getenv("OLLUPI_LINUX_SANDBOX_BIN")
 		if bin == "" {

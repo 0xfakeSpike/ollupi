@@ -555,7 +555,7 @@ func (t *tx) makeUser(u account.User, first account.Environment) error {
 	if err := t.g.Exec("INSERT INTO users(id, name, created_at) VALUES (?, ?, ?)", id, u.Name, now).Error; err != nil {
 		return fmt.Errorf("store: user %s: %w", id, err)
 	}
-	if err := t.g.Exec("INSERT INTO settings(user_id, redaction, redaction_key, memory) VALUES (?, 1, ?, 1)", id, rand.Text()).Error; err != nil {
+	if err := t.g.Exec("INSERT INTO settings(user_id, redaction, redaction_key, memory) VALUES (?, 0, ?, 1)", id, rand.Text()).Error; err != nil {
 		return fmt.Errorf("store: the settings of user %s: %w", id, err)
 	}
 	first.Created, first.Updated = now, now
