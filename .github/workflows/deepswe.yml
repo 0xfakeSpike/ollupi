@@ -1,0 +1,175 @@
+name: DeepSWE v1.1
+run-name: "DeepSWE · ${{ inputs.mode }} · ${{ inputs.tasks }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe = no inference, tb = existing TB endpoint, other modes use paid HF inference"
+        type: choice
+        options: [probe, tb, deepseek, glm, inkling]
+        default: probe
+        required: true
+      tasks:
+        description: "One name, comma-separated names from eval/deepswe-lite.json, or all (50 jobs)"
+        type: string
+        default: ofetch-per-origin-circuit-breaker
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deepswe-v1-1
+  cancel-in-progress: false
+
+env:
+  MODE: ${{ inputs.mode }}
+  SANDBOX_REVISION: a0caabd1e1f56038f81897c713276549031d7f94
+  OLLUPI_EVAL_PROFILE: container
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tasks: ${{ steps.plan.outputs.tasks }}
+      revision: ${{ steps.plan.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Check selection and model configuration
+        env:
+          TASKS: ${{ inputs.tasks }}
+          MODEL_URL: ${{ vars.TB_BASE_URL }}
+          MODEL: ${{ vars.TB_MODEL }}
+          HAS_HF: ${{ secrets.HF_TOKEN != '' }}
+        run: |
+          if [[ "$MODE" == tb ]]; then
+            if [[ -z "$MODEL_URL" || -z "$MODEL" ]]; then
+              echo "::error::Set TB_BASE_URL and TB_MODEL first"
+              exit 1
+            fi
+          elif [[ "$MODE" != probe && "$HAS_HF" != true ]]; then
+            echo "::error::Set the HF_TOKEN Actions secret for HF inference"
+            exit 1
+          fi
+          tasks=$(python3 eval/deepswe.py plan "$TASKS" --mode "$MODE")
+          revision=$(python3 -c 'import json; print(json.load(open("eval/deepswe-lite.json"))["commit"])')
+          echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ollupi/ollupi-sandbox-linux
+          ref: ${{ env.SANDBOX_REVISION }}
+          path: eval/build/linux-source
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build one native pair for this revision
+        env:
+          ARCHES: amd64
+          OLLUPI_SANDBOX_LINUX_SRC: ${{ github.workspace }}/eval/build/linux-source
+        run: |
+          python3 -B -m unittest discover -s eval -p 'test_deepswe.py'
+          go test ./eval/tbproxy
+          CGO_ENABLED=0 go build -o eval/build/tbproxy ./eval/tbproxy
+          mkdir -p "$(go env GOMODCACHE)/cache/download"
+          eval/build.sh
+          if [[ "$MODE" != probe && "$MODE" != tb ]]; then
+            PYTHONPATH=eval python3 -c 'import deepswe; deepswe.fetch_meter()'
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deepswe-linux
+          path: |
+            eval/build/ollupi-eval-linux-amd64
+            eval/build/ollupi-sandbox-linux-amd64
+            eval/build/manifest-amd64.json
+            eval/build/tbproxy
+            eval/build/meter.py
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  trial:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        task: ${{ fromJSON(needs.prepare.outputs.tasks) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 315
+    env:
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: datacurve-ai/deep-swe
+          ref: ${{ needs.prepare.outputs.revision }}
+          path: eval/build/deep-swe
+          persist-credentials: false
+          sparse-checkout: |
+            /tasks/${{ matrix.task }}/task.toml
+            /tasks/${{ matrix.task }}/instruction.md
+            /tasks/${{ matrix.task }}/tests/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deepswe-linux
+          path: eval/build
+      - name: Check runner and reclaim unused SDK space on the disposable VM
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(docker version -f '{{.Server.Arch}}')" = amd64
+          test "$(docker info -f '{{.MemTotal}}')" -ge 8589934592
+          chmod +x eval/build/ollupi-*-amd64 eval/build/tbproxy
+          if (( $(df -BG --output=avail /var/lib/docker | tail -1 | tr -dc '0-9') < 45 )); then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
+          df -h /var/lib/docker
+      - name: Run one offline task with a separate verifier
+        env:
+          TB_MODEL: ${{ vars.TB_MODEL }}
+          TB_BASE_URL: ${{ inputs.mode == 'tb' && vars.TB_BASE_URL || '' }}
+          TB_API_KEY: ${{ inputs.mode == 'tb' && secrets.TB_API_KEY || '' }}
+          HF_TOKEN: ${{ inputs.mode != 'probe' && inputs.mode != 'tb' && secrets.HF_TOKEN || '' }}
+        run: python3 eval/deepswe.py run "$TASK" --mode "$MODE"
+      - name: Publish only the filtered result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deepswe-result-${{ inputs.mode }}-${{ matrix.task }}
+          path: eval/build/deepswe-results/${{ matrix.task }}.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  summary:
+    if: always() && needs.prepare.result == 'success'
+    needs: [prepare, trial]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deepswe-result-${{ inputs.mode }}-*
+          merge-multiple: true
+          path: eval/build/deepswe-results
+      - name: Count graded results separately from infrastructure failures
+        if: always()
+        env:
+          TASKS: ${{ inputs.tasks }}
+        run: python3 eval/deepswe.py report "$TASKS" --mode "$MODE" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,106 @@
+{
+  "subset": "2026-12-18b",
+  "space": "fb89b1863c12c87f35aa0ec39380053fa7848b70",
+  "benchmark": "DeepSWE v1.1",
+  "commit": "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea",
+  "attempts": 1,
+  "setups": {
+    "glm": {
+      "model": "zai-org/GLM-5.3-Flash:zai-org",
+      "effort": "low",
+      "limits": {
+        "context_window": 1048576,
+        "max_output_tokens": 131072,
+        "strict_window": false,
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "max_completion_tokens_as_max_tokens": false
+      },
+      "upstream": "zai-org/GLM-5.3-Flash:baseten"
+    },
+    "deepseek": {
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash:deepinfra",
+      "effort": "low",
+      "limits": {
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "strict_window": true,
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "max_completion_tokens_as_max_tokens": false
+      },
+      "upstream": "deepseek-ai/DeepSeek-V4.1-Flash:coreweave"
+    },
+    "inkling": {
+      "model": "thinkingmachines/Inkling-2-Mini:deepinfra",
+      "effort": "max",
+      "limits": {
+        "context_window": 1048576,
+        "max_output_tokens": 943718,
+        "strict_window": false,
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "max_completion_tokens_as_max_tokens": false
+      },
+      "upstream": "thinkingmachines/Inkling-2-Mini:deepinfra"
+    }
+  },
+  "tasks": [
+    "ofetch-per-origin-circuit-breaker",
+    "go-critic-doc-link-checker",
+    "vitest-duration-sharding",
+    "awilix-async-container-initialization",
+    "cattrs-partial-structuring-recovery",
+    "claude-code-by-agents-recursive-delegation",
+    "anko-default-function-arguments",
+    "eicrud-keyset-pagination-cursor",
+    "query-persist-restored-query-state",
+    "go-genai-streamed-function-args",
+    "actionlint-action-pinning-lint",
+    "ytt-jsonpath-query-api",
+    "task-task-graph-export",
+    "python-statemachine-state-data-scoping",
+    "participle-grammar-conflict-analysis",
+    "dynamodb-toolbox-lazy-recursive-schemas",
+    "httpx-streaming-json-iteration",
+    "dynamodb-toolbox-conditional-attribute-requirements",
+    "sql-formatter-bigquery-pipe-formatting",
+    "fastapi-implicit-head-options",
+    "prometheus-transactional-reload-status",
+    "mobly-grouped-test-barriers",
+    "wazero-multi-module-snapshots",
+    "mashumaro-flattened-dataclass-fields",
+    "numba-stencil-boundary-modes",
+    "goreleaser-retry-publish-auditing",
+    "sqlite-utils-safe-import-checkpoints",
+    "yjs-map-conflict-detection",
+    "bandit-incremental-cache-control",
+    "httpx-deterministic-cookie-store",
+    "boa-hierarchical-evaluation-cancellation",
+    "drizzle-orm-window-function-builders",
+    "returns-validated-error-accumulation",
+    "ts-pattern-match-each",
+    "true-myth-iterable-collection-combinators",
+    "abs-module-cache-flags",
+    "mnamer-daemon-watch-lifecycle",
+    "valibot-recursive-schema-composition",
+    "cliffy-config-file-parsing",
+    "csstree-shorthand-expansion-compression",
+    "helm-array-merge-strategies",
+    "wasmi-trap-coredumps",
+    "happy-dom-abort-pending-body-reads",
+    "arcane-drift-detection-baselines",
+    "tomlkit-toml-table-converters",
+    "quill-shared-toolbar-focus",
+    "psd-tools-blend-range-api",
+    "igel-persist-feature-schema",
+    "expr-try-catch-errors",
+    "updo-policy-alerting"
+  ]
+}
